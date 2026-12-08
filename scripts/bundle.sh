@@ -39,6 +39,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSAppleEventsUsageDescription</key><string>Meet Recorder apre una scheda di iTerm per continuare le note in Claude.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Meet Recorder registra la tua voce nelle call di Meet, in una traccia separata da quella degli altri.</string>
 </dict>
 </plist>
@@ -65,7 +66,7 @@ case "$(grep -c . <<<"$FOUND" || true)" in
     ;;
 esac
 
-# Hardened runtime needs the audio-input entitlement for the microphone. No secure timestamp: a local build, not notarized.
+# Hardened runtime needs the audio-input entitlement for the microphone and apple-events for the iTerm tab. No secure timestamp: a local build, not notarized.
 codesign --force --options runtime --timestamp=none --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 if [[ "$IDENTITY" != "-" ]]; then

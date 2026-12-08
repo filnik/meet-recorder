@@ -41,6 +41,14 @@ public struct NotesRequest: Codable, Sendable, Equatable {
         let name = URL(fileURLWithPath: configDir).lastPathComponent
         return name.hasPrefix(".") ? String(name.dropFirst()) : name
     }
+    /// Writes `notes-request.json` in the shape of docs/contracts.md, nulls written out.
+    public func write(to url: URL) throws {
+        try NotesJSON.write(
+            [
+                "version": version, "questions": questions, "project_root": projectRoot,
+                "account_config_dir": accountConfigDir ?? NSNull(), "created": NotesJSON.iso(created),
+            ] as [String: Any], to: url)
+    }
 }
 
 /// `notes-run.json`, written by the app.

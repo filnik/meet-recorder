@@ -51,4 +51,66 @@ public enum Settings {
     public static var logDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MeetRecorder", isDirectory: true)
     }
+
+    // User settings (the Settings window)
+    public static let quarantineDaysKey = "quarantineDays"
+    public static let saveFolderKey = "defaultSaveFolder"
+
+    /// Days before an unsaved video and its call folder are deleted.
+    public static func quarantineDays(_ defaults: UserDefaults = .standard) -> Int {
+        let days = defaults.integer(forKey: quarantineDaysKey)
+        return days > 0 ? days : Int(retentionDays)
+    }
+
+    /// Where "Salva…" opens the first time.
+    public static func saveFolder(_ defaults: UserDefaults = .standard) -> String {
+        defaults.string(forKey: saveFolderKey)
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Call").path
+    }
+
+    /// The notes projects, outside the repository: `~/Library/Application Support/MeetRecorder/projects.json`.
+    public static var projectsFile: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/MeetRecorder/projects.json")
+    }
+
+    /// The projects the notes can run in; none while the file is missing or unreadable.
+    public static func projects(file: URL = projectsFile) -> [NotesProject] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        return (try? JSONDecoder().decode([NotesProject].self, from: data)) ?? []
+    }
+
+    public static func setProjects(_ projects: [NotesProject], file: URL = projectsFile) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(projects).write(to: file, options: .atomic)
+    }
+}
+
+/// A project of the notes picker: the `claude` run starts in `path` with `CLAUDE_CONFIG_DIR = accountConfigDir`.
+public struct NotesProject: Codable, Equatable, Sendable {
+    public var name: String
+    /// Absolute path of the project root.
+    public var path: String
+    /// Absolute path of the Claude account dir; nil = the default `~/.claude`.
+    public var accountConfigDir: String?
+
+    public init(name: String, path: String, accountConfigDir: String?) {
+        self.name = name
+        self.path = path
+        self.accountConfigDir = accountConfigDir
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, path
+        case accountConfigDir = "account_config_dir"
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(path, forKey: .path)
+        try c.encode(accountConfigDir, forKey: .accountConfigDir)
+    }
 }

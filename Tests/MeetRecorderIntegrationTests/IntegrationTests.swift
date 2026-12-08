@@ -1,0 +1,189 @@
+import Foundation
+import MeetRecorderCore
+import MeetRecorderNotes
+import MeetRecorderUI
+import Testing
+@testable import MeetRecorderIntegration
+
+private func temporaryRoot() throws -> URL {
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("meet-recorder-integration-tests/\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+private func freshDefaults() -> UserDefaults {
+    UserDefaults(suiteName: "meet-recorder-integration-\(UUID().uuidString)")!
+}
+
+/// A finished call: 46 minutes, a 3 MB video, one Meet frame, interrupted at 40 minutes.
+private func makeCall(root: URL, start: Date, title: String = "Meet - Orbit Daily") throws -> CallFolder {
+    let (folder, created) = try CallFolder.create(root: root, start: start, title: MeetTitle(title))
+    var meta = created
+    meta.end = start.addingTimeInterval(46 * 60)
+    meta.durationS = 46 * 60
+    meta.interruptedAtS = 40 * 60
+    try folder.write(meta)
+    try Data(count: 3_000_000).write(to: folder.video)
+    try Data(count: 1_000).write(to: folder.whisperAudio)
+    try FileManager.default.createDirectory(at: folder.frames, withIntermediateDirectories: true)
+    try Data(count: 10).write(to: folder.url.appendingPathComponent("frames/t_0.jpg"))
+    let manifest: [String: Any] = [
+        "video": "call.mp4", "duration_s": 46 * 60, "source_resolution": NSNull(), "has_audio": true, "mode": "live",
+        "tier": 1, "frame_count": 1, "max_frames": 240, "truncated": false, "sheets": [],
+        "frames": [["file": "frames/t_0.jpg", "t_s": 0]],
+    ]
+    try JSONSerialization.data(withJSONObject: manifest).write(to: folder.framesManifest)
+    return folder
+}
+
+struct SessionMapperTests {
+    let header = CallHeader(title: "Orbit Daily", code: nil)
+
+    @Test func recordingCarriesElapsedLevelsAndTheScreenSwitch() {
+        let since = Date(timeIntervalSince1970: 1000)
+        let session = SessionMapper.session(
+            status: .recording(since: since), header: header, levels: LiveLevels(mic: -40, call: -20),
+            recordsDisplay: true, frames: 3, bytes: 42, screenGranted: true, now: since.addingTimeInterval(768))
+        #expect(session == .recording(RecordingInfo(
+            header: header, elapsed: 768, micDB: -40, callDB: -20, frames: 3, bytes: 42, recordsPresentedScreen: true)))
+    }
+
+    @Test func idleWithoutScreenRecordingIsTheDeniedCardAndSavingKeepsTheHeader() {
+        let denied = SessionMapper.session(
+            status: .waiting, header: nil, levels: .silent, recordsDisplay: false, frames: 0, bytes: 0,
+            screenGranted: false, now: Date())
+        #expect(denied == .permissionDenied)
+        let saving = SessionMapper.session(
+            status: .saving, header: header, levels: .silent, recordsDisplay: false, frames: 0, bytes: 0,
+            screenGranted: true, now: Date())
+        #expect(saving == .saving(header))
+    }
+}
+
+@MainActor
+struct CallLibraryTests {
+    let project = ProjectOption(name: "helios-product", path: "/p/helios-product", accountConfigDir: "/u/.claude-work")
+
+    @Test func recapReadsSizesFramesPreviewInterruptionAndCommand() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let start = Date().addingTimeInterval(-3600)
+        let folder = try makeCall(root: root, start: start)
+        let call = try #require(CallLibrary.read(folder.url))
+        let recap = CallLibrary.recap(call, projects: [project], selectedProject: nil)
+        #expect(recap.header == CallHeader(title: "Orbit Daily", code: nil))
+        #expect(recap.videoBytes == 3_000_000)
+        #expect(recap.audioBytes == 1_000)
+        #expect(recap.frames == 1)
+        #expect(recap.preview == .image(folder.url.appendingPathComponent("frames/t_0.jpg")))
+        #expect(recap.interruptedAt == call.meta.start.addingTimeInterval(40 * 60))
+        #expect(recap.video == .undecided)
+        #expect(recap.selectedProjectPath == project.path)
+        #expect(recap.command.hasPrefix("cd '/p/helios-product' && CLAUDE_CONFIG_DIR='/u/.claude-work' "))
+        #expect(recap.command.hasSuffix("'/call-notes \(folder.url.path)'"))
+        let without = CallLibrary.recap(call, projects: [], selectedProject: nil)
+        #expect(without.selectedProjectPath == nil)
+        #expect(without.command.hasPrefix("Nessun progetto: aggiungilo in Impostazioni… o in "))
+    }
+
+    @Test func recentKeepsTheLastSevenDaysNewestFirstAndSkipsOpenRows() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = Date()
+        let old = try makeCall(root: root, start: now.addingTimeInterval(-8 * 86400), title: "Meet - Old")
+        let yesterday = try makeCall(root: root, start: now.addingTimeInterval(-86400), title: "Meet - Yesterday")
+        let today = try makeCall(root: root, start: now.addingTimeInterval(-600), title: "Meet - Today")
+        let open = try makeCall(root: root, start: now.addingTimeInterval(-300), title: "Meet - Open")
+        let recent = CallLibrary.recent(root: root, now: now, excluding: [open.url.path])
+        #expect(recent.map(\.id) == [today.url.path, yesterday.url.path])
+        #expect(!recent.contains { $0.id == old.url.path })
+    }
+
+    @Test func diskFullAndAMissingFolderBecomeTheirOwnFailures() {
+        let destination = URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)/call.mp4")
+        let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        #expect(CallLibrary.moveFailure(full, destination: destination) == .diskFull)
+        let other = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)
+        #expect(CallLibrary.moveFailure(other, destination: destination) == .folderGone(destination.deletingLastPathComponent()))
+    }
+}
+
+@MainActor
+struct CoordinatorTests {
+    @Test func notSavingAndClosingKeepTheVideoInQuarantineForTheDaysSet() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = freshDefaults()
+        defaults.set(3, forKey: Settings.quarantineDaysKey)
+        let coordinator = AppCoordinator(root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        let first = try makeCall(root: root, start: Date().addingTimeInterval(-7200), title: "Meet - First")
+        let second = try makeCall(root: root, start: Date().addingTimeInterval(-3600), title: "Meet - Second")
+        coordinator.addRecap(first.url)
+        coordinator.addRecap(second.url)
+        #expect(coordinator.menu.recaps.map(\.id) == [second.url.path, first.url.path])
+
+        coordinator.handle(.dontSaveVideo(first.url.path))
+        let meta = try first.readMeta()
+        #expect(meta.videoState == .quarantine)
+        #expect(meta.deleteAfter == meta.start.addingTimeInterval(3 * 86400))
+        #expect(coordinator.recap(first.url.path)?.video == .notSaved)
+        #expect(coordinator.recap(first.url.path)?.quarantineUntil == meta.deleteAfter)
+
+        coordinator.handle(.closeRecap(second.url.path))
+        #expect(coordinator.menu.recaps.map(\.id) == [first.url.path])
+        #expect(try second.readMeta().deleteAfter == second.readMeta().start.addingTimeInterval(3 * 86400))
+        #expect(defaults.stringArray(forKey: AppCoordinator.openRecapsKey) == [first.url.path])
+        #expect(coordinator.menu.recent.map(\.id) == [second.url.path])
+    }
+
+    @Test func makingNotesWritesTheRequestOfTheChosenProjectAndStartsTheRun() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectsFile = root.appendingPathComponent("projects.json")
+        try Settings.setProjects(
+            [
+                NotesProject(name: "a", path: "/p/a", accountConfigDir: nil),
+                NotesProject(name: "b", path: "/p/b", accountConfigDir: "/u/.claude-work"),
+            ], file: projectsFile)
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: projectsFile)
+        var started: [URL] = []
+        coordinator.startRunner = { started.append($0.callFolder) }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let id = call.url.path
+
+        coordinator.handle(.selectProject(id, projectPath: "/p/b"))
+        #expect(coordinator.recap(id)?.command.contains("CLAUDE_CONFIG_DIR='/u/.claude-work'") == true)
+        coordinator.handle(.makeNotes(id, projectPath: "/p/b", questions: ["Data del rilascio?"]))
+
+        let url = call.url.appendingPathComponent(CallFile.request)
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        #expect(object["project_root"] as? String == "/p/b")
+        #expect(object["account_config_dir"] as? String == "/u/.claude-work")
+        #expect(object["questions"] as? [String] == ["Data del rilascio?"])
+        #expect(object["version"] as? Int == 1)
+        #expect(coordinator.recap(id)?.notes == .started)
+        #expect(started == [call.url])
+        #expect(coordinator.slots.row?(id) != nil)
+    }
+
+    @Test func savingMovesTheVideoAndMarksItSaved() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(
+            root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let destination = root.appendingPathComponent("saved/Orbit Daily.mp4")
+
+        await coordinator.move(recap, to: destination)
+
+        #expect(recap.video == .saved(destination))
+        #expect(FileManager.default.fileExists(atPath: destination.path))
+        let meta = try call.readMeta()
+        #expect(meta.videoState == .saved)
+        #expect(meta.video == destination.path)
+    }
+}

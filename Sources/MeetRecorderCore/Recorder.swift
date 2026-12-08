@@ -51,6 +51,11 @@ public struct LiveLevels: Sendable, Equatable {
     public var mic: Double
     public var call: Double
 
+    public init(mic: Double, call: Double) {
+        self.mic = mic
+        self.call = call
+    }
+
     public static let silent = LiveLevels(mic: LevelTrack.silence, call: LevelTrack.silence)
 }
 
@@ -272,7 +277,9 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
                 log.emit("display_capture_error", ["desc": "no display"])
                 return
             }
-            let filter = SCContentFilter(display: display, excludingWindows: [])
+            // The app's own windows (the pill) stay out: SCK ignores `sharingType = .none` for its own process.
+            let own = content.applications.filter { $0.processID == getpid() }
+            let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
             let scale = Double(filter.pointPixelScale)
             let width = filter.contentRect.width * scale
             let height = filter.contentRect.height * scale

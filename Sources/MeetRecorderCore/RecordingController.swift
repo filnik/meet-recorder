@@ -54,11 +54,12 @@ public final class RecordingController {
 
     // MARK: Launch
 
-    public func launch() {
+    /// `requestPermissions: false` when the app asks for them itself (the first-launch window).
+    public func launch(requestPermissions: Bool = true) {
         guard loop == nil else { return }
         Task {
             var mic = AVCaptureDevice.authorizationStatus(for: .audio)
-            if mic == .notDetermined {
+            if requestPermissions, mic == .notDetermined {
                 _ = await AVCaptureDevice.requestAccess(for: .audio)
                 mic = AVCaptureDevice.authorizationStatus(for: .audio)
             }
@@ -70,7 +71,7 @@ public final class RecordingController {
                 "macos": ProcessInfo.processInfo.operatingSystemVersionString,
             ])
             if !screen {
-                _ = CGRequestScreenCaptureAccess()
+                if requestPermissions { _ = CGRequestScreenCaptureAccess() }
                 notice = "Serve il permesso Registrazione schermo: Impostazioni > Privacy e sicurezza, poi riapri l'app."
             } else if mic != .authorized {
                 notice = "Microfono non consentito: la traccia mic resterà vuota."
@@ -154,7 +155,8 @@ public final class RecordingController {
         let start = Date()
         let created: (CallFolder, CallMeta)
         do {
-            created = try CallFolder.create(root: root, start: start, title: MeetTitle(window.title))
+            created = try CallFolder.create(
+                root: root, start: start, title: MeetTitle(window.title), days: Double(Settings.quarantineDays()))
         } catch {
             log.emit("error", ["where": "create call folder"].merging(error.logInfo) { a, _ in a })
             notice = "Non riesco a creare la cartella in \(root.path)."
@@ -226,6 +228,12 @@ public final class RecordingController {
         guard let folder, let meta, let recorder else { return }
         let marker = try folder.addMarker(note: note, at: Date(), start: recorder.videoStartDate ?? meta.start)
         log.emit("marker", ["t_s": JSON.number(marker.tS, 1), "has_note": marker.note != nil])
+    }
+
+    /// The note of the pill's last marker.
+    public func noteLastMarker(_ note: String?) throws {
+        guard let folder else { return }
+        try folder.noteLastMarker(note)
     }
 
     /// "Salva…" from the recap: moves `call.mp4` out of the call folder.
@@ -318,7 +326,7 @@ public final class RecordingController {
     // MARK: Retention
 
     private func sweep(now: Date) {
-        let report = Retention(root: root, logDirectory: Settings.logDirectory).sweep(now: now, active: folder?.url)
+        let report = Retention(root: root, logDirectory: Settings.logDirectory, days: Double(Settings.quarantineDays())).sweep(now: now, active: folder?.url)
         if !report.deleted.isEmpty || !report.keptForSavedVideo.isEmpty {
             log.emit("retention", ["deleted": report.deleted, "kept_for_saved_video": report.keptForSavedVideo])
         }

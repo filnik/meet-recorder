@@ -1,95 +1,186 @@
 import AppKit
-import MeetRecorderCore
+import MeetRecorderIntegration
+import MeetRecorderNotes
+import MeetRecorderUI
 import SwiftUI
+import UserNotifications
 
-/// Minimal shell so the core runs end to end; the real UI comes from the design canvas in phase 2.
 @main
-struct MeetRecorderApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+@MainActor
+enum MeetRecorderMain {
+    static let delegate = AppDelegate()
 
-    var body: some Scene {
-        MenuBarExtra {
-            MenuContent(controller: delegate.controller)
-        } label: {
-            MenuLabel(controller: delegate.controller, clock: delegate.clock)
-        }
+    static func main() {
+        let app = NSApplication.shared
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
     }
 }
 
+/// The AppKit side: the status item and its popover, the pill, Settings, the first-launch and "Documento" windows,
+/// the notifications. Everything else is in `AppCoordinator`.
 @MainActor
-@Observable
-final class Clock {
-    var now = Date()
-}
-
-@MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    let controller = RecordingController()
-    let clock = Clock()
-    private var timer: Timer?
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate, AppShell {
+    let coordinator = AppCoordinator()
+    private var statusItem: NSStatusItem?
+    private let popover = NSPopover()
+    private var settingsWindow: NSWindow?
+    private var permissionsWindow: NSWindow?
+    private var notesWindows: [URL: NSWindow] = [:]
+    private var appearanceObservation: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        controller.launch()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.clock.now = Date() }
+        coordinator.shell = self
+        if SystemPermissions.notificationsAvailable {
+            let center = UNUserNotificationCenter.current()
+            center.delegate = self
+            center.setNotificationCategories(MeetNotifications.categories())
         }
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.target = self
+        item.button?.action = #selector(togglePopover)
+        statusItem = item
+        // The label is an image drawn for the menu bar's appearance: redraw it when that changes.
+        appearanceObservation = item.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.redrawStatusItem() }
+        }
+
+        let content = PopoverView(model: coordinator.menu, onAction: coordinator.sink)
+            .environment(\.notesSlots, coordinator.slots)
+        let host = NSHostingController(rootView: content)
+        host.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = host
+        popover.behavior = .transient
+        popover.animates = true
+        popover.delegate = self
+
+        coordinator.start()
+        redrawStatusItem()
     }
 
-    /// A recording in progress is closed properly before quitting.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard controller.status != .idle, controller.status != .waiting else { return .terminateNow }
+        guard coordinator.needsShutdown else { return .terminateNow }
         Task {
-            await controller.shutdown()
+            await coordinator.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
-}
 
-struct MenuLabel: View {
-    let controller: RecordingController
-    let clock: Clock
+    // MARK: Status item and popover
 
-    var body: some View {
-        switch controller.status {
-        case .recording(let since):
-            Image(systemName: "record.circle.fill")
-            Text(Self.elapsed(clock.now.timeIntervalSince(since)))
-        case .saving:
-            Image(systemName: "arrow.down.circle")
-        case .idle, .waiting:
-            Image(systemName: controller.notice == nil ? "video" : "video.badge.exclamationmark")
-        }
+    @objc private func togglePopover() {
+        popover.isShown ? closePopover() : showPopover()
     }
 
-    static func elapsed(_ seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds))
-        return total >= 3600
-            ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
-            : String(format: "%d:%02d", total / 60, total % 60)
-    }
-}
-
-struct MenuContent: View {
-    let controller: RecordingController
-
-    var body: some View {
-        Text(statusText)
-        if let notice = controller.notice { Text(notice) }
-        if case .recording = controller.status {
-            Button("Ferma") { Task { await controller.stop() } }
-        }
-        Divider()
-        Button("Esci") { NSApplication.shared.terminate(nil) }
-            .keyboardShortcut("q")
+    private func redrawStatusItem() {
+        guard let button = statusItem?.button else { return }
+        StatusItemLabel.apply(coordinator.menu.menuBarState, to: button)
     }
 
-    private var statusText: String {
-        switch controller.status {
-        case .idle: "In attesa di una call di Meet"
-        case .waiting: "Call trovata, parto fra poco"
-        case .recording: "Sto registrando"
-        case .saving: "Sto salvando la call"
+    func statusItemChanged(_ state: MenuBarState) {
+        guard let button = statusItem?.button else { return }
+        StatusItemLabel.apply(state, to: button)
+    }
+
+    func showPopover() {
+        guard let button = statusItem?.button, !popover.isShown else { return }
+        coordinator.popoverWillOpen()
+        NSApp.activate()
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    func closePopover() {
+        if popover.isShown { popover.performClose(nil) }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        coordinator.popoverDidClose()
+    }
+
+    // MARK: Windows
+
+    func showSettings() {
+        let window = settingsWindow ?? makeWindow(
+            title: "Impostazioni", content: SettingsView(model: coordinator.settings, onAction: coordinator.sink))
+        settingsWindow = window
+        present(window)
+    }
+
+    func showPermissions() {
+        let window = permissionsWindow ?? makeWindow(
+            title: "Meet Recorder", content: PermissionsView(model: coordinator.permissions, onAction: coordinator.sink))
+        permissionsWindow = window
+        Task { await coordinator.refreshPermissions() }
+        present(window)
+    }
+
+    func closePermissions() {
+        permissionsWindow?.close()
+    }
+
+    func showNotes(_ model: NotesWindowModel) {
+        let key = model.callFolder.standardizedFileURL
+        let window = notesWindows[key] ?? {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 760, height: 820),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered, defer: false)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.title = model.title
+            window.isReleasedWhenClosed = false
+            window.contentViewController = NSHostingController(rootView: NotesWindowView(model: model))
+            window.setContentSize(NSSize(width: 760, height: 820))
+            window.center()
+            window.setFrameAutosaveName("notes")
+            return window
+        }()
+        notesWindows[key] = window
+        present(window)
+    }
+
+    private func makeWindow<Content: View>(title: String, content: Content) -> NSWindow {
+        let host = NSHostingController(rootView: content)
+        host.sizingOptions = [.preferredContentSize]
+        let window = NSWindow(contentViewController: host)
+        window.title = title
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }
+
+    private func present(_ window: NSWindow) {
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Notifications
+
+    func post(_ content: UNMutableNotificationContent, id: String) {
+        guard SystemPermissions.notificationsAvailable else { return }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        let action = response.actionIdentifier
+        let content = response.notification.request.content
+        let category = content.categoryIdentifier
+        let folder = content.userInfo[MeetNotifications.callFolderKey] as? String
+        await MainActor.run {
+            coordinator.handleNotification(action: action, category: category, callFolder: folder)
         }
     }
 }

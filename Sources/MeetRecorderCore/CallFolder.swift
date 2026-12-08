@@ -149,7 +149,9 @@ public struct CallFolder: Sendable {
     }
 
     /// Creates the folder (adding " (2)", " (3)"… when the name is taken), writes `meta.json` and points `latest` at it.
-    public static func create(root: URL, start: Date, title: MeetTitle) throws -> (CallFolder, CallMeta) {
+    public static func create(
+        root: URL, start: Date, title: MeetTitle, days: Double = Settings.retentionDays
+    ) throws -> (CallFolder, CallMeta) {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let base = name(start: start, title: title)
@@ -163,7 +165,7 @@ public struct CallFolder: Sendable {
         let folder = CallFolder(url: candidate)
         let meta = CallMeta(
             title: title.name, meetCode: title.code, start: start, video: folder.video.path,
-            deleteAfter: start.addingTimeInterval(Settings.retentionDays * 86400))
+            deleteAfter: start.addingTimeInterval(days * 86400))
         try folder.write(meta)
         try folder.pointLatest(root: root)
         return (folder, meta)
@@ -196,6 +198,24 @@ public struct CallFolder: Sendable {
         file.markers.append(marker)
         try JSON.write(file, to: markers)
         return marker
+    }
+
+    /// The note typed on the pill after "Segna": it belongs to the last marker. An empty note clears it.
+    public func noteLastMarker(_ note: String?) throws {
+        var file = try JSON.read(MarkersFile.self, from: markers)
+        guard !file.markers.isEmpty else { return }
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        file.markers[file.markers.count - 1].note = trimmed?.isEmpty == false ? trimmed : nil
+        try JSON.write(file, to: markers)
+    }
+
+    /// "Non salvare", or the recap closed without a choice: the video stays in quarantine until `days` after the start.
+    public func keepInQuarantine(days: Int) throws {
+        var meta = try readMeta()
+        guard meta.videoState != .saved else { return }
+        meta.videoState = .quarantine
+        meta.deleteAfter = meta.start.addingTimeInterval(Double(days) * 86400)
+        try write(meta)
     }
 
     /// "Salva…": moves `call.mp4` to `destination` and records it in `meta.json`. Retention never touches it again.
