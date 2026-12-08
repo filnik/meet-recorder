@@ -1,0 +1,6 @@
+{"phase":"transcribe","progress":0.0,"message":"whisper.cpp large-v3-turbo-q5_0 · Metal"}
+{"phase":"transcribe","progress":0.42,"message":"19:20 di 46:00"}
+whisper_init_from_file_with_params_no_state: loading model
+{"phase":"transcribe","progress":1.0,"message":"copertura ok"}
+{"phase":"speakers","progress":0.5,"message":"turni da voice-activity.json"}
+{"phase":"done","progress":1.0,"message":"prepared.json scritto"}

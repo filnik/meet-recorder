@@ -1,0 +1,189 @@
+import Darwin
+import Foundation
+import Testing
+
+@testable import MeetRecorderNotes
+
+/// A call folder, a project and fake prepare.py / claude / verify_quotes.py written as shell scripts.
+struct FakeSetup {
+    let root: URL
+    let folder: URL
+    let project: URL
+    let scripts: URL
+
+    init() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("notes-\(UUID().uuidString)")
+        folder = root.appendingPathComponent("2026-12-07 0945 Orbit Daily")
+        project = root.appendingPathComponent("helios-product")
+        scripts = root.appendingPathComponent("scripts")
+        for dir in [folder, scripts, project.appendingPathComponent("meetings")] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try Data("# Orbit Daily\n".utf8).write(
+            to: project.appendingPathComponent("meetings/meeting-2026-12-07-0945-orbit-daily.md"))
+        let request: [String: Any] = [
+            "version": 1, "questions": ["Abbiamo fissato la data del rilascio?"], "project_root": project.path,
+            "account_config_dir": NSNull(), "created": "2026-12-07T10:32:00+01:00",
+        ]
+        try JSONSerialization.data(withJSONObject: request).write(to: folder.appendingPathComponent("notes-request.json"))
+        try #"{"model":"claude-sonnet-5-5","permission_mode":"dontAsk","allowed_tools":["Read"],"disallowed_tools":[]}"#
+            .write(to: scripts.appendingPathComponent("run.json"), atomically: true, encoding: .utf8)
+        try "{}".write(to: scripts.appendingPathComponent("notes.schema.json"), atomically: true, encoding: .utf8)
+        try script("prepare.sh", "cat '\(Fixture.url("prepare-progress.jsonl").path)'")
+        try script("verify.sh", "echo \"$3: ok 3, screen 0, without anchor 0\"; echo 'failed 1'; exit 1")
+    }
+
+    func script(_ name: String, _ body: String) throws {
+        let url = scripts.appendingPathComponent(name)
+        try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+
+    var paths: NotesPaths {
+        NotesPaths(
+            python: "sh", prepareScript: scripts.appendingPathComponent("prepare.sh").path,
+            verifyScript: scripts.appendingPathComponent("verify.sh").path,
+            claude: scripts.appendingPathComponent("claude").path,
+            schema: scripts.appendingPathComponent("notes.schema.json").path,
+            runConfig: scripts.appendingPathComponent("run.json").path)
+    }
+
+    func json(_ name: String) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(name))) as? [String: Any])
+    }
+
+    func pid(_ name: String) -> pid_t? {
+        (try? String(contentsOf: scripts.appendingPathComponent(name), encoding: .utf8))
+            .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    func remove() { try? FileManager.default.removeItem(at: root) }
+}
+
+@MainActor
+func waitUntil(_ seconds: Double = 10, _ condition: () -> Bool) async throws {
+    let deadline = Date().addingTimeInterval(seconds)
+    while !condition() {
+        guard Date() < deadline else { throw CancellationError() }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+}
+
+@MainActor
+struct RunnerTests {
+    @Test func fullRunEndsAtExitAndWritesNotesAndRun() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        // A grandchild keeps stdout open after claude exits, like a background task.
+        try setup.script(
+            "claude",
+            """
+            { pwd; echo "$1|$2|$7|${CLAUDE_CONFIG_DIR-unset}"; cat; } > '\(setup.scripts.path)/seen.txt'
+            cat '\(Fixture.url("two-results.jsonl").path)'
+            sleep 20 &
+            echo $! > '\(setup.scripts.path)/bg.pid'
+            """)
+        let runner = NotesRunner(
+            callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": "/x"])
+        let started = Date()
+        await runner.run()
+        defer { setup.pid("bg.pid").map { _ = kill($0, SIGKILL) } }
+
+        #expect(Date().timeIntervalSince(started) < 10)
+        #expect(runner.state == .done(NotesSummary(title: "Orbit Daily", decisions: 2, actions: 3, proposals: 4)))
+        #expect(runner.sessionId == "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14")
+        let notes = try setup.json("notes.json")
+        #expect(notes["verify"] as? [String: Int] == ["passed": 3, "failed": 1])
+        #expect((notes["files"] as? [String: Any])?["tickets"] is NSNull)
+        let run = try setup.json("notes-run.json")
+        #expect(run["state"] as? String == "done")
+        #expect(run["session_id"] as? String == "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14")
+        #expect(run["ended"] is String)
+        let seen = try String(contentsOf: setup.scripts.appendingPathComponent("seen.txt"), encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(seen[0].hasSuffix("/helios-product"))
+        #expect(seen[1] == "-p|/call-notes \(setup.folder.path)|{}|unset")
+        #expect(seen[2].isEmpty)
+        let log = try String(contentsOf: runner.logURL, encoding: .utf8)
+        #expect(log.contains("task_notification"))
+    }
+
+    @Test func rateLimitFailsWithItsResetAndKeepsTheTranscript() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("claude", "cat '\(Fixture.url("rate-limit.jsonl").path)'; exit 1")
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        let failure = NotesFailure(
+            kind: .usageLimit(resetsAt: Date(timeIntervalSince1970: 1_796_738_400)), phase: .write, transcriptReady: true,
+            logURL: runner.logURL)
+        #expect(runner.state == .failed(failure))
+        let run = try setup.json("notes-run.json")
+        #expect(run["state"] as? String == "failed")
+        #expect((run["error"] as? String)?.hasPrefix("Limite di Claude raggiunto, riprova") == true)
+        #expect(run["log"] as? String == runner.logURL.path)
+    }
+
+    @Test func missingClaudeIsNotFound() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        guard case .failed(let failure) = runner.state else { Issue.record("not failed"); return }
+        #expect(failure.kind == .claudeNotFound)
+    }
+
+    @Test func failedMinuteIsPartialAndRetryRunsOnlyTheMinute() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("prepare.sh", "echo prepare >> '\(setup.scripts.path)/calls.txt'; cat '\(Fixture.url("prepare-progress.jsonl").path)'")
+        try setup.script("claude", "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s-1\"}'; exit 1")
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        guard case .failed(let failure) = runner.state else { Issue.record("not failed"); return }
+        #expect(failure.kind == .minuteFailed)
+        #expect(try setup.json("notes-run.json")["state"] as? String == "partial")
+
+        try setup.script("claude", "cat '\(Fixture.url("two-results.jsonl").path)'")
+        runner.retry()
+        try await waitUntil { if case .done = runner.state { return true } else { return false } }
+        let calls = try String(contentsOf: setup.scripts.appendingPathComponent("calls.txt"), encoding: .utf8)
+        #expect(calls == "prepare\n")
+    }
+
+    @Test func prepareErrorStopsBeforeClaude() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("prepare.sh", "cat '\(Fixture.url("prepare-error.jsonl").path)'; exit 1")
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        guard case .failed(let failure) = runner.state else { Issue.record("not failed"); return }
+        #expect(failure.kind == .transcriptionFailed("whisper-cli non trovato in PATH"))
+        #expect(failure.phase == .transcribe)
+        #expect(!failure.transcriptReady)
+    }
+
+    @Test func cancelKillsTheProcessTree() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script(
+            "claude",
+            """
+            echo '{"type":"system","subtype":"init","session_id":"s-2"}'
+            sh -c 'sleep 30' &
+            echo $! > '\(setup.scripts.path)/child.pid'
+            wait
+            """)
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        let task = Task { await runner.run() }
+        try await waitUntil { runner.sessionId == "s-2" && setup.pid("child.pid") != nil }
+        let child = try #require(setup.pid("child.pid"))
+        runner.cancel()
+        await task.value
+        guard case .failed(let failure) = runner.state else { Issue.record("not failed"); return }
+        #expect(failure.kind == .interrupted)
+        #expect(failure.phase == .write)
+        #expect(failure.message(accountName: "claude") == "Note interrotte durante «Scrivo la minuta». La trascrizione è salvata.")
+        try await waitUntil(5) { kill(child, 0) != 0 }
+    }
+}

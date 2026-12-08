@@ -1,0 +1,229 @@
+import AppKit
+import SwiftUI
+
+/// What the buttons of the progress and error states do.
+@MainActor
+public struct NotesRunActions {
+    public var cancel: () -> Void
+    public var retry: () -> Void
+    public var retryMinute: () -> Void
+    public var showLog: () -> Void
+    public var openInITerm: () -> Void
+    public var openTranscript: () -> Void
+
+    public init(
+        cancel: @escaping () -> Void, retry: @escaping () -> Void, retryMinute: @escaping () -> Void,
+        showLog: @escaping () -> Void, openInITerm: @escaping () -> Void, openTranscript: @escaping () -> Void
+    ) {
+        self.cancel = cancel
+        self.retry = retry
+        self.retryMinute = retryMinute
+        self.showLog = showLog
+        self.openInITerm = openInITerm
+        self.openTranscript = openTranscript
+    }
+
+    /// The runner's own actions; "Apri in iTerm" opens the manual run, or copies it when iTerm does not answer.
+    public static func runner(_ runner: NotesRunner, openTranscript: @escaping () -> Void) -> NotesRunActions {
+        NotesRunActions(
+            cancel: { runner.cancel() }, retry: { runner.retry() }, retryMinute: { runner.start(.minuteOnly) },
+            showLog: { NSWorkspace.shared.open(runner.logURL) },
+            openInITerm: {
+                guard let request = runner.request else { return }
+                let command = ClaudeCommands.manualRun(
+                    projectRoot: request.projectRoot, accountConfigDir: request.accountConfigDir,
+                    callFolder: runner.callFolder.path)
+                Task {
+                    do { try await ClaudeCommands.openInITerm(command) } catch { ClaudeCommands.copy(command) }
+                }
+            }, openTranscript: openTranscript)
+    }
+}
+
+/// The "Note" section of the recap row while the notes run, and its error states.
+public struct NotesRunSection: View {
+    var runner: NotesRunner
+    var actions: NotesRunActions
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.notesNow) private var fixedNow
+
+    public init(runner: NotesRunner, actions: NotesRunActions) {
+        self.runner = runner
+        self.actions = actions
+    }
+
+    public init(runner: NotesRunner, onOpenTranscript: @escaping () -> Void) {
+        self.init(runner: runner, actions: .runner(runner, openTranscript: onOpenTranscript))
+    }
+
+    public var body: some View {
+        let theme = NotesTheme(scheme)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text("Note").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.fg)
+                Spacer(minLength: 0)
+                if let request = runner.request {
+                    Text("\(request.projectName) · \(request.accountName)").font(.mono(11))
+                        .foregroundStyle(theme.secondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            NotesRunBody(
+                state: runner.state, accountName: runner.request?.accountName ?? "claude", actions: actions,
+                fixedNow: fixedNow)
+        }
+    }
+}
+
+/// Phase list plus the running footer or the error box; shared by the row and the window.
+struct NotesRunBody: View {
+    var state: NotesRunState
+    var accountName: String
+    var actions: NotesRunActions
+    var fixedNow: Date?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let theme = NotesTheme(scheme)
+        VStack(alignment: .leading, spacing: 8) {
+            switch state {
+            case .idle:
+                EmptyView()
+            case .running(let progress):
+                PhaseList(current: progress.phase, failed: false)
+                HStack(spacing: 10) {
+                    Elapsed(since: progress.startedAt, fixedNow: fixedNow) { elapsed in
+                        "\(elapsed) · di solito 10–20 min per un'ora di call"
+                    }
+                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(theme.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                    Button("Interrompi", action: actions.cancel).buttonStyle(PillButtonStyle(height: 24))
+                }
+                Text("Puoi chiudere il popover: quando sono pronte arriva una notifica.")
+                    .font(.system(size: 11)).foregroundStyle(theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .done:
+                PhaseList(current: nil, failed: false)
+            case .failed(let failure):
+                if failure.kind != .claudeNotFound {
+                    PhaseList(current: failure.phase, failed: true)
+                }
+                FailureBox(failure: failure, accountName: accountName, actions: actions, now: fixedNow ?? Date())
+            }
+        }
+    }
+}
+
+struct FailureBox: View {
+    var failure: NotesFailure
+    var accountName: String
+    var actions: NotesRunActions
+    var now: Date
+
+    var body: some View {
+        ErrorBox(
+            message: failure.message(accountName: accountName, now: now), detail: failure.detail(accountName: accountName),
+            onShowLog: actions.showLog
+        ) {
+            switch failure.kind {
+            case .usageLimit:
+                Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .claudeNotFound:
+                Button("Apri in iTerm", action: actions.openInITerm)
+                    .buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .minuteFailed:
+                Button("Apri trascrizione", action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
+                Button("Riprova la minuta", action: actions.retryMinute)
+                    .buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .interrupted:
+                Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .transcriptionFailed:
+                Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+            }
+        }
+    }
+}
+
+/// The four steps: done, running (or failed), still to do. `current == nil` means all done.
+struct PhaseList: View {
+    var current: NotesPhase?
+    var failed: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let theme = NotesTheme(scheme)
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(NotesPhase.allCases, id: \.self) { phase in
+                let kind = kind(of: phase)
+                HStack(spacing: 9) {
+                    PhaseIcon(kind: kind)
+                    Text(phase.title)
+                        .font(.system(size: 12, weight: kind == .running || kind == .failed ? .semibold : .regular))
+                        .foregroundStyle(kind == .failed ? theme.error : kind == .running ? theme.fg : theme.secondary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Fasi delle note")
+    }
+
+    private func kind(of phase: NotesPhase) -> PhaseIcon.Kind {
+        guard let current else { return .done }
+        if phase < current { return .done }
+        if phase == current { return failed ? .failed : .running }
+        return .pending
+    }
+}
+
+/// `6:12`, ticking every second; fixed in renders.
+struct Elapsed: View {
+    var since: Date
+    var fixedNow: Date?
+    var text: (String) -> String
+
+    var body: some View {
+        if let fixedNow {
+            Text(text(Self.format(fixedNow.timeIntervalSince(since))))
+        } else {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(text(Self.format(context.date.timeIntervalSince(since))))
+            }
+        }
+    }
+
+    static func format(_ seconds: TimeInterval) -> String {
+        NotesFormat.clock(max(0, seconds), callDuration: seconds)
+    }
+}
+
+/// "Note di Orbit Daily · Scrivo la minuta · 6:12", the small status in the popover while the notes run.
+public struct NotesStatusStrip: View {
+    var runner: NotesRunner
+    var title: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.notesNow) private var fixedNow
+
+    public init(runner: NotesRunner, title: String) {
+        self.runner = runner
+        self.title = title
+    }
+
+    public var body: some View {
+        let theme = NotesTheme(scheme)
+        if case .running(let progress) = runner.state {
+            HStack(spacing: 8) {
+                Spinner(size: 13)
+                Elapsed(since: progress.startedAt, fixedNow: fixedNow) { "Note di \(title) · \(progress.phase.title) · \($0)" }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(theme.fg)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 10).fill(theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(theme.edge, lineWidth: 0.5))
+        }
+    }
+}

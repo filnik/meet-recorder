@@ -1,0 +1,100 @@
+import Foundation
+import Testing
+
+@testable import MeetRecorderNotes
+
+struct CommandTests {
+    let project = "/Users/test/Documents/projects/helios/helios-product"
+    let account = "/Users/test/.claude-work"
+    let session = "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14"
+
+    @Test func resumeCommandCarriesProjectAccountAndSession() {
+        #expect(
+            ClaudeCommands.resume(projectRoot: project, accountConfigDir: account, sessionId: session)
+                == "cd '\(project)' && CLAUDE_CONFIG_DIR='\(account)' ~/.local/bin/claude --resume \(session)")
+    }
+
+    @Test func resumeWithoutAccountLeavesTheVariableOut() {
+        #expect(
+            ClaudeCommands.resume(projectRoot: project, accountConfigDir: nil, sessionId: session)
+                == "cd '\(project)' && ~/.local/bin/claude --resume \(session)")
+    }
+
+    @Test func singleQuotesInPathsAreEscaped() {
+        let path = "/Users/test/Movies/Meet/2026-12-07 0945 Marta's sync"
+        #expect(ClaudeCommands.quote(path) == #"'/Users/test/Movies/Meet/2026-12-07 0945 Marta'\''s sync'"#)
+        #expect(
+            ClaudeCommands.manualRun(projectRoot: project, accountConfigDir: nil, callFolder: path)
+                == #"cd '/Users/test/Documents/projects/helios/helios-product' && ~/.local/bin/claude '/call-notes /Users/test/Movies/Meet/2026-12-07 0945 Marta'\''s sync'"#
+        )
+    }
+
+    @Test func unsafeSessionIdIsQuotedAndSafeOneIsNot() {
+        #expect(ClaudeCommands.word(session) == session)
+        #expect(ClaudeCommands.word("x; rm -rf ~") == "'x; rm -rf ~'")
+        #expect(ClaudeCommands.word("") == "''")
+    }
+
+    @Test func quotedCommandRoundTripsThroughTheShell() throws {
+        let folder = "/tmp/a b/it's $HOME `x`"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "printf %s \(ClaudeCommands.quote(folder))"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        #expect(String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == folder)
+    }
+
+    @Test func claudeArgumentsPutThePromptBeforeTheToolLists() {
+        let config = SkillRunConfig(
+            model: "claude-sonnet-5-5", permissionMode: "dontAsk", allowedTools: ["Read", "Bash(python3:*)"],
+            disallowedTools: ["WebFetch"])
+        let args = RunCommand.claudeArguments(callFolder: "/f/2026-12-07 0945 Orbit Daily", schema: "{}", config: config)
+        #expect(
+            args == [
+                "-p", "/call-notes /f/2026-12-07 0945 Orbit Daily", "--output-format", "stream-json", "--verbose",
+                "--json-schema", "{}", "--model", "claude-sonnet-5-5", "--permission-mode", "dontAsk", "--allowedTools",
+                "Read", "Bash(python3:*)", "--disallowedTools", "WebFetch",
+            ])
+    }
+
+    @Test func environmentPutsHomebrewAndLocalBinFirstAndSetsTheAccount() {
+        let base = ["PATH": "/usr/bin:/opt/homebrew/bin:/bin", "CLAUDECODE": "1", "CLAUDE_CONFIG_DIR": "/old", "LANG": "it_IT"]
+        let env = RunCommand.environment(base: base, home: "/Users/test", accountConfigDir: account)
+        #expect(env["PATH"] == "/opt/homebrew/bin:/Users/test/.local/bin:/usr/bin:/bin")
+        #expect(env["CLAUDE_CONFIG_DIR"] == account)
+        #expect(env["CLAUDECODE"] == nil)
+        #expect(env["LANG"] == "it_IT")
+        #expect(env["HOME"] == "/Users/test")
+        #expect(RunCommand.environment(base: base, home: "/Users/test", accountConfigDir: nil)["CLAUDE_CONFIG_DIR"] == nil)
+    }
+
+    @Test func verifyRunsOnTheFilesOfTheNotesResolvedInTheProject() throws {
+        let notes = try NotesDocument.decode(Data(contentsOf: Fixture.url("notes-sample.json")))
+        let files = ResolvedFiles(notes.files, projectRoot: project)
+        #expect(
+            RunCommand.verifyArguments(script: "/s/verify_quotes.py", files: files) == [
+                "/s/verify_quotes.py", "--strict", "\(project)/meetings/meeting-2026-12-07-0945-orbit-daily.md",
+                "\(project)/media/2026-12-07-0945-orbit-daily/transcript.srt",
+                "\(project)/media/2026-12-07-0945-orbit-daily/PROVENANCE.md",
+                "\(project)/media/2026-12-07-0945-orbit-daily/product-updates.md",
+            ])
+        var absolute = notes.files
+        absolute.minute = "/elsewhere/m.md"
+        #expect(ResolvedFiles(absolute, projectRoot: project).minute == "/elsewhere/m.md")
+    }
+
+    @Test func verifyOutputIsCounted() {
+        let output = """
+            MISSING  /p/m.md:12  Diciamo venerdì
+                     · Diciamo venerdì
+            /p/m.md: ok 13, screen 0, without anchor 0
+            /p/PROVENANCE.md: ok 2, screen 0, without anchor 0
+            failed 1
+            """
+        #expect(VerifyOutput.parse(output) == NotesDocument.Verify(passed: 15, failed: 1))
+        #expect(VerifyOutput.parse("Traceback (most recent call last):") == nil)
+    }
+}
