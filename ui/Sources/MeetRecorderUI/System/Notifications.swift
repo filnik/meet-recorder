@@ -1,0 +1,67 @@
+import Foundation
+import UserNotifications
+
+/// Content and categories of the app's notifications. Scheduling and responses belong to the app.
+public enum MeetNotifications {
+    public static let recordingStartedCategory = "recording-started"
+    public static let notesReadyCategory = "notes-ready"
+    public static let stopAction = "stop"
+    public static let stopAndDiscardAction = "stop-discard"
+    /// `userInfo` key with the call folder path.
+    public static let callFolderKey = "call_folder"
+
+    /// Register once with `UNUserNotificationCenter.current().setNotificationCategories(_:)`.
+    public static func categories() -> Set<UNNotificationCategory> {
+        let stop = UNNotificationAction(identifier: stopAction, title: "Ferma", options: [])
+        let discard = UNNotificationAction(identifier: stopAndDiscardAction, title: "Ferma e scarta", options: [.destructive])
+        return [
+            UNNotificationCategory(identifier: recordingStartedCategory, actions: [stop, discard], intentIdentifiers: []),
+            UNNotificationCategory(identifier: notesReadyCategory, actions: [], intentIdentifiers: []),
+        ]
+    }
+
+    /// "Registrazione avviata" / "Orbit Daily · solo la finestra di Meet", with Ferma and Ferma e scarta.
+    public static func recordingStarted(_ header: CallHeader, callFolder: String) -> UNMutableNotificationContent {
+        let text = recordingStartedText(header)
+        return content(text, category: recordingStartedCategory, callFolder: callFolder)
+    }
+
+    /// "Note pronte · Orbit Daily" / "3 decisioni · 5 azioni · 2 proposte".
+    public static func notesReady(
+        _ header: CallHeader, decisions: Int, actions: Int, proposals: Int, callFolder: String
+    ) -> UNMutableNotificationContent {
+        let text = notesReadyText(header, decisions: decisions, actions: actions, proposals: proposals)
+        return content(text, category: notesReadyCategory, callFolder: callFolder)
+    }
+
+    public static func recordingStartedText(_ header: CallHeader) -> (title: String, body: String) {
+        ("Registrazione avviata", "\(header.displayName) · solo la finestra di Meet")
+    }
+
+    public static func notesReadyText(
+        _ header: CallHeader, decisions: Int, actions: Int, proposals: Int
+    ) -> (title: String, body: String) {
+        let parts = [
+            count(decisions, "decisione", "decisioni"),
+            count(actions, "azione", "azioni"),
+            count(proposals, "proposta", "proposte"),
+        ].compactMap { $0 }
+        return ("Note pronte · \(header.displayName)", parts.isEmpty ? "Nessuna decisione presa" : parts.joined(separator: " · "))
+    }
+
+    private static func count(_ n: Int, _ one: String, _ many: String) -> String? {
+        n <= 0 ? nil : "\(n) \(n == 1 ? one : many)"
+    }
+
+    private static func content(
+        _ text: (title: String, body: String), category: String, callFolder: String
+    ) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = text.title
+        content.body = text.body
+        content.categoryIdentifier = category
+        content.threadIdentifier = callFolder
+        content.userInfo = [callFolderKey: callFolder]
+        return content
+    }
+}

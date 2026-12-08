@@ -1,0 +1,91 @@
+import SwiftUI
+
+/// Everything the user asks for. The UI sends these; the app (core) carries them out and updates the models.
+public enum UIAction: Equatable, Sendable {
+    // Session card and popover footer
+    case stopRecording
+    case setRecordsPresentedScreen(Bool)
+    case openCallsFolder
+    case openSettings
+    case quit
+    case openRecent(CallID)
+    case openSystemSettings(PermissionKind)
+
+    // Recap row
+    /// "Salva…": close the popover, run `SaveVideoPanel`, then move the MP4.
+    case saveVideo(CallID)
+    case dontSaveVideo(CallID)
+    case revealSavedVideo(CallID)
+    case retryMove(CallID)
+    /// "Scegli un'altra cartella…": like `saveVideo`, after a failed move.
+    case chooseAnotherFolder(CallID)
+    /// The app rebuilds `RecapModel.command` for the new project.
+    case selectProject(CallID, projectPath: String)
+    case makeNotes(CallID, projectPath: String, questions: [String])
+    case openInITerm(CallID)
+    case showInFinder(CallID)
+    /// "Chiudi" on the row: the same as "Non salvare" for an undecided video.
+    case closeRecap(CallID)
+
+    // Pill
+    /// "Segna" or ⌥⌘M: the app records the marker and calls `PillPanelController.beginMarker(at:)`.
+    case mark
+    /// Enter on the marker note (nil when the note is empty or Esc closed it).
+    case markerNote(String?)
+
+    // First launch
+    case requestPermission(PermissionKind)
+    case permissionsLater
+    case permissionsDone
+
+    // Settings
+    case settingsChanged
+}
+
+/// Where the UI sends `UIAction`s.
+public struct ActionSink: Sendable {
+    let handler: @MainActor @Sendable (UIAction) -> Void
+
+    public init(_ handler: @escaping @MainActor @Sendable (UIAction) -> Void) {
+        self.handler = handler
+    }
+
+    @MainActor public func callAsFunction(_ action: UIAction) { handler(action) }
+
+    public static let ignore = ActionSink { _ in }
+}
+
+/// The hooks the notes package fills.
+public struct NotesSlots: Sendable {
+    /// Replaces the "Note" section of a recap row once `RecapModel.notes == .started`.
+    public var row: (@MainActor @Sendable (CallID) -> AnyView?)?
+    /// A status line at the top of the popover (e.g. "Note di Orbit Daily · Scrivo la minuta · 6:12").
+    public var status: (@MainActor @Sendable () -> AnyView?)?
+
+    public init(
+        row: (@MainActor @Sendable (CallID) -> AnyView?)? = nil, status: (@MainActor @Sendable () -> AnyView?)? = nil
+    ) {
+        self.row = row
+        self.status = status
+    }
+}
+
+/// Switches for the PNG renders: ImageRenderer draws no AppKit controls, so text fields and menus are drawn as
+/// look-alikes, and the "…" menu can be shown open.
+public struct RenderOptions: Equatable, Sendable {
+    public var isStatic: Bool
+    public var commandMenuOpen: Bool
+
+    public init(isStatic: Bool = false, commandMenuOpen: Bool = false) {
+        self.isStatic = isStatic
+        self.commandMenuOpen = commandMenuOpen
+    }
+
+    public static let live = RenderOptions()
+}
+
+extension EnvironmentValues {
+    @Entry public var notesSlots = NotesSlots()
+    @Entry public var renderOptions = RenderOptions.live
+    @Entry var actionSink = ActionSink.ignore
+}

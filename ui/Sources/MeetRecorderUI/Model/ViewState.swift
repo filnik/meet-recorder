@@ -1,0 +1,155 @@
+import Foundation
+
+/// The call folder path: the id every call-level action carries.
+public typealias CallID = String
+
+/// Title and meeting code of a call, as read from the Meet window.
+public struct CallHeader: Equatable, Sendable {
+    public var title: String?
+    public var code: String?
+
+    public init(title: String?, code: String?) {
+        self.title = title
+        self.code = code
+    }
+
+    /// The title when there is one, otherwise the code (shown monospaced).
+    public var hasTitle: Bool { !(title ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+    public var displayName: String { hasTitle ? title! : (code ?? "Meet") }
+}
+
+/// What the session card at the top of the popover shows.
+public enum SessionState: Equatable, Sendable {
+    case idle
+    /// Screen Recording is missing: calls are not recorded.
+    case permissionDenied
+    case recording(RecordingInfo)
+    /// Stopped; the last files are being written.
+    case saving(CallHeader)
+}
+
+public struct RecordingInfo: Equatable, Sendable {
+    public var header: CallHeader
+    public var elapsed: TimeInterval
+    /// dBFS, -120 = silence (the unit of `levels.json`).
+    public var micDB: Double
+    public var callDB: Double
+    public var frames: Int
+    public var bytes: Int64
+    public var recordsPresentedScreen: Bool
+
+    public init(
+        header: CallHeader, elapsed: TimeInterval, micDB: Double = -120, callDB: Double = -120, frames: Int = 0,
+        bytes: Int64 = 0, recordsPresentedScreen: Bool = false
+    ) {
+        self.header = header
+        self.elapsed = elapsed
+        self.micDB = micDB
+        self.callDB = callDB
+        self.frames = frames
+        self.bytes = bytes
+        self.recordsPresentedScreen = recordsPresentedScreen
+    }
+}
+
+/// The preview keyframe of a call.
+public enum PreviewFrame: Equatable, Sendable {
+    /// Meet was never visible: no frame.
+    case none
+    case image(URL)
+    /// A neutral grid of tiles, for mocks and renders.
+    case placeholder
+}
+
+/// The "Video" section of a recap row.
+public enum VideoState: Equatable, Sendable {
+    case undecided
+    /// "Non salvare" chosen: the MP4 stays in quarantine.
+    case notSaved
+    /// 0...1
+    case moving(progress: Double)
+    /// The MP4's new location.
+    case saved(URL)
+    case moveFailed(MoveFailure)
+}
+
+public enum MoveFailure: Equatable, Sendable {
+    case diskFull
+    /// The destination folder no longer exists.
+    case folderGone(URL)
+    case other(String)
+}
+
+/// The "Note" section of a recap row.
+public enum NotesState: Equatable, Sendable {
+    /// Picker, question and "Fai le note".
+    case choosing
+    /// "Fai le note" was pressed: the notes package fills the row through `NotesSlots`.
+    case started
+}
+
+/// Short feedback under the notes actions.
+public enum NotesFeedback: Equatable, Sendable {
+    case commandCopied
+    case itermUnavailable
+}
+
+/// A project the notes can run in.
+public struct ProjectOption: Identifiable, Equatable, Sendable {
+    /// The project root path.
+    public var id: String { path }
+    public var name: String
+    public var path: String
+    /// `CLAUDE_CONFIG_DIR`, nil = the default account.
+    public var accountConfigDir: String?
+
+    public init(name: String, path: String, accountConfigDir: String?) {
+        self.name = name
+        self.path = path
+        self.accountConfigDir = accountConfigDir
+    }
+
+    public var accountLabel: String { Fmt.accountLabel(configDir: accountConfigDir) }
+}
+
+/// A row of "Ultimi 7 giorni".
+public struct RecentCall: Identifiable, Equatable, Sendable {
+    public var id: CallID
+    public var header: CallHeader
+    public var start: Date
+    /// When retention deletes the call folder.
+    public var deleteAfter: Date
+    public var preview: PreviewFrame
+
+    public init(id: CallID, header: CallHeader, start: Date, deleteAfter: Date, preview: PreviewFrame) {
+        self.id = id
+        self.header = header
+        self.start = start
+        self.deleteAfter = deleteAfter
+        self.preview = preview
+    }
+}
+
+public enum PermissionKind: String, CaseIterable, Sendable {
+    case screenRecording
+    case microphone
+    case notifications
+}
+
+public enum PermissionStatus: Equatable, Sendable {
+    case notDetermined
+    case granted
+    case denied
+}
+
+/// The marker being noted on the pill.
+public struct MarkerDraft: Equatable, Sendable {
+    /// Seconds from the start of the call.
+    public var at: TimeInterval
+    public var note: String
+
+    public init(at: TimeInterval, note: String = "") {
+        self.at = at
+        self.note = note
+    }
+}

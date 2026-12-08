@@ -1,0 +1,51 @@
+import Foundation
+
+/// What the menu bar item reflects.
+public struct MenuBarState: Equatable, Sendable {
+    public enum Activity: Equatable, Sendable {
+        case idle
+        case recording(elapsed: TimeInterval)
+        /// Saving the last files after the stop (a few seconds).
+        case saving
+    }
+
+    public var activity: Activity
+    /// Calls waiting for a decision.
+    public var pending: Int
+
+    public init(activity: Activity, pending: Int = 0) {
+        self.activity = activity
+        self.pending = pending
+    }
+
+    /// The drawable label: which mark, the running time, the badge, and the VoiceOver text.
+    public var label: MenuBarLabel {
+        let badge = pending > 0 ? pending : nil
+        let pendingText = pending == 0 ? "" : ", \(pending) call da decidere"
+        switch activity {
+        case .idle:
+            return MenuBarLabel(mark: .idle, time: nil, badge: badge, accessibilityLabel: "Meet Recorder, in attesa di Meet" + pendingText)
+        case .recording(let elapsed):
+            let time = Fmt.elapsed(elapsed)
+            return MenuBarLabel(mark: .recording, time: time, badge: badge, accessibilityLabel: "Meet Recorder, registrazione \(time)" + pendingText)
+        case .saving:
+            return MenuBarLabel(mark: .saving, time: nil, badge: badge, accessibilityLabel: "Meet Recorder, salvo gli ultimi file" + pendingText)
+        }
+    }
+}
+
+public struct MenuBarLabel: Equatable, Sendable {
+    public enum Mark: Equatable, Sendable {
+        /// Ring with a small filled dot.
+        case idle
+        /// Ring with a red dot.
+        case recording
+        /// Ring with a spinning arc.
+        case saving
+    }
+
+    public var mark: Mark
+    public var time: String?
+    public var badge: Int?
+    public var accessibilityLabel: String
+}

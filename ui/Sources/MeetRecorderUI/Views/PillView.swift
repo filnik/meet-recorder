@@ -1,0 +1,255 @@
+import AppKit
+import SwiftUI
+
+/// The floating pill during a call: time, levels, "Segna", stop; or a dot when collapsed. Under it, the one-line
+/// note of the last marker.
+public struct PillView: View {
+    @Bindable var model: PillModel
+    let onAction: ActionSink
+    var onEditorEnd: @MainActor () -> Void = {}
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.renderOptions) private var render
+    @FocusState private var noteFocused: Bool
+
+    public init(model: PillModel, onAction: ActionSink) {
+        self.model = model
+        self.onAction = onAction
+    }
+
+    init(model: PillModel, onAction: ActionSink, onEditorEnd: @escaping @MainActor () -> Void) {
+        self.model = model
+        self.onAction = onAction
+        self.onEditorEnd = onEditorEnd
+    }
+
+    private var dark: Bool { scheme == .dark }
+    private var background: Color { dark ? Color(hex: 0x3A3A3E, alpha: 0.92) : Color(hex: 0x1C1C1E, alpha: 0.88) }
+    private var edge: Color { .white.opacity(dark ? 0.18 : 0.12) }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.isCollapsed { dot } else { pill }
+            if let marker = model.marker, !model.isCollapsed { markerEditor(marker) }
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var pill: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Circle().fill(Color.pillRed).frame(width: 8, height: 8)
+                Text(Fmt.elapsed(model.elapsed)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+            }
+            meter("Tu", model.micDB, "Livello microfono")
+            meter("Chiamata", model.callDB, "Livello della chiamata")
+            Button { onAction(.mark) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(Color.markerYellow)
+                    Text("Segna").font(.system(size: 12, weight: .semibold))
+                }
+                .padding(.leading, 8).padding(.trailing, 10)
+                .frame(height: 26)
+                .background(.white.opacity(0.16), in: .capsule)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Segna questo momento (\(HotKey.mark.display))")
+            Button { onAction(.stopRecording) } label: {
+                RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 9, height: 9)
+                    .frame(width: 26, height: 26)
+                    .background(.white.opacity(0.16), in: .circle)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ferma registrazione")
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, 14).padding(.trailing, 6)
+        .frame(height: 36)
+        .background(background, in: .capsule)
+        .overlay { Capsule().strokeBorder(edge, lineWidth: 0.5) }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+        .fixedSize()
+        .contentShape(.capsule)
+        .onTapGesture(count: 2) { model.isCollapsed = true }
+        .modifier(WindowDrag(enabled: !render.isStatic))
+        .contextMenu { Button("Riduci a un punto") { model.isCollapsed = true } }
+    }
+
+    private var dot: some View {
+        Button { model.isCollapsed = false } label: {
+            Circle().fill(Color.pillRed).frame(width: 10, height: 10)
+                .frame(width: 28, height: 28)
+                .background(background, in: .circle)
+                .overlay { Circle().strokeBorder(edge, lineWidth: 0.5) }
+                .compositingGroup()
+                .shadow(color: .black.opacity(0.25), radius: 9, y: 6)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .modifier(WindowDrag(enabled: !render.isStatic))
+        .accessibilityLabel("Registrazione in corso: \(Fmt.elapsed(model.elapsed)). Apri la pillola")
+    }
+
+    private func meter(_ label: String, _ dB: Double, _ accessibility: String) -> some View {
+        HStack(spacing: 5) {
+            Text(label).font(.system(size: 11)).foregroundStyle(Color(hex: 0xD1D1D6))
+            Bar(fraction: Fmt.meterFraction(dB: dB), fill: Color(hex: 0x30D158), track: .white.opacity(0.2), height: 4)
+                .frame(width: 28)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(accessibility)
+        .accessibilityValue("\(Int(Fmt.meterFraction(dB: dB) * 100))%")
+    }
+
+    private func markerEditor(_ marker: MarkerDraft) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "flag.fill").font(.system(size: 11)).foregroundStyle(Color.markerYellow)
+                Text("Segnato a \(Fmt.elapsed(marker.at))").font(.system(size: 13, weight: .semibold))
+            }
+            Group {
+                if render.isStatic {
+                    Text(marker.note.isEmpty ? "Nota (facoltativa)" : marker.note)
+                        .foregroundStyle(marker.note.isEmpty ? Color(hex: 0xC7C7CC) : .white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    TextField("Nota (facoltativa)", text: Binding(
+                        get: { model.marker?.note ?? "" }, set: { model.marker?.note = $0 }
+                    ))
+                    .textFieldStyle(.plain)
+                    .focused($noteFocused)
+                    .onSubmit { finishMarker(save: true) }
+                    .onExitCommand { finishMarker(save: false) }
+                    .onAppear { noteFocused = true }
+                }
+            }
+            .font(.system(size: 12))
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(.white.opacity(0.12), in: .rect(cornerRadius: 7))
+            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color(hex: 0x0A84FF, alpha: 0.7), lineWidth: 2) }
+            .accessibilityLabel("Nota del segno")
+            Text("Invio per salvare · \(HotKey.mark.display) segna da qualsiasi app")
+                .font(.system(size: 11))
+                .foregroundStyle(Color(hex: 0xC7C7CC))
+        }
+        .foregroundStyle(.white)
+        .padding(12)
+        .frame(width: 300, alignment: .leading)
+        .background(Color(hex: 0x1C1C1E, alpha: 0.9), in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5) }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.3), radius: 15, y: 10)
+    }
+
+    private func finishMarker(save: Bool) {
+        let note = model.marker?.note.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        model.marker = nil
+        onAction(.markerNote(save && !note.isEmpty ? note : nil))
+        onEditorEnd()
+    }
+}
+
+/// Dragging the pill moves its panel.
+private struct WindowDrag: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled { content.gesture(WindowDragGesture()) } else { content }
+    }
+}
+
+/// The pill's window: a borderless, non-activating floating panel that screen sharing and recordings never see.
+@MainActor
+public final class PillPanelController {
+    public let model: PillModel
+    private let onAction: ActionSink
+    private var panel: PillPanel?
+    /// Room around the pill for its shadow.
+    private let margin: CGFloat = 16
+
+    public init(model: PillModel, onAction: ActionSink) {
+        self.model = model
+        self.onAction = onAction
+    }
+
+    public var isVisible: Bool { panel?.isVisible ?? false }
+
+    /// Shows the pill; the first time, centred under the menu bar.
+    public func show() {
+        let panel = self.panel ?? makePanel()
+        if self.panel == nil {
+            self.panel = panel
+            resize(to: panel.contentView?.fittingSize ?? NSSize(width: 340, height: 68))
+            if let screen = NSScreen.main {
+                let visible = screen.visibleFrame
+                panel.setFrameTopLeftPoint(NSPoint(x: visible.midX - panel.frame.width / 2, y: visible.maxY - 8 + margin))
+            }
+        }
+        panel.orderFrontRegardless()
+    }
+
+    public func hide() {
+        panel?.orderOut(nil)
+    }
+
+    /// Opens the note field of a marker just taken at `seconds` and gives it the keyboard.
+    public func beginMarker(at seconds: TimeInterval) {
+        model.isCollapsed = false
+        model.marker = MarkerDraft(at: seconds)
+        show()
+        panel?.makeKey()
+    }
+
+    private func makePanel() -> PillPanel {
+        let root = PillView(model: model, onAction: onAction) { [weak self] in self?.endEditing() }
+            .padding(margin)
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] size in
+                Task { @MainActor in self?.resize(to: size) }
+            }
+        let host = NSHostingView(rootView: root)
+        host.sizingOptions = [.intrinsicContentSize]
+        let panel = PillPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 68))
+        panel.contentView = host
+        return panel
+    }
+
+    /// Keeps the top-left corner where the user left it.
+    private func resize(to size: CGSize) {
+        guard let panel, size.width > 0, size.height > 0 else { return }
+        let topLeft = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        panel.setContentSize(size)
+        panel.setFrameTopLeftPoint(topLeft)
+    }
+
+    /// Gives the keyboard back to the app the user was in.
+    private func endEditing() {
+        guard let panel, panel.isKeyWindow else { return }
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+    }
+}
+
+final class PillPanel: NSPanel {
+    init(contentRect: NSRect) {
+        super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        sharingType = .none
+        isFloatingPanel = true
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        backgroundColor = .clear
+        isOpaque = false
+        hasShadow = false
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = true
+        isReleasedWhenClosed = false
+        isMovableByWindowBackground = true
+        animationBehavior = .utilityWindow
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}

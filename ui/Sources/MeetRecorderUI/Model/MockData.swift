@@ -1,0 +1,88 @@
+import Foundation
+
+/// The canvas data (fake names), for renders and for running the UI before the core drives it.
+@MainActor
+public enum MockData {
+    public static let calendar = Calendar.current
+
+    public static func date(_ day: Int, _ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute, second: second))!
+    }
+
+    public static let now = date(7, 10, 31)
+    public static let orbit = CallHeader(title: "Orbit Daily", code: "abc-defg-hij")
+    public static let longTitle = CallHeader(
+        title: "Weekly Sync – Mobile Platform & Backend Integration (Atlas / KMP rewrite) – Q1 planning",
+        code: "abc-defg-hij"
+    )
+    public static let codeOnly = CallHeader(title: nil, code: "abc-defg-hij")
+
+    public static let projects = [
+        ProjectOption(name: "helios-product", path: "~/Documents/projects/helios/helios-product", accountConfigDir: "~/.claude-work"),
+        ProjectOption(name: "fieldnote-crm", path: "~/Documents/projects/fieldnote-crm", accountConfigDir: nil),
+    ]
+
+    public static let recent = [
+        RecentCall(
+            id: "~/Movies/Meet/2026-12-03 1500 Weekly Sync", header: longTitle, start: date(3, 15, 0),
+            deleteAfter: date(10, 15, 0), preview: .placeholder
+        ),
+        RecentCall(
+            id: "~/Movies/Meet/2026-12-03 1700 abc-defg-hij", header: codeOnly, start: date(3, 17, 0),
+            deleteAfter: date(10, 17, 0), preview: .placeholder
+        ),
+    ]
+
+    public static func recording(
+        _ header: CallHeader = orbit, elapsed: TimeInterval = 12 * 60 + 48, frames: Int = 23,
+        bytes: Int64 = 148_000_000
+    ) -> RecordingInfo {
+        RecordingInfo(header: header, elapsed: elapsed, micDB: -42, callDB: -21, frames: frames, bytes: bytes)
+    }
+
+    public static func command(for header: CallHeader, start: Date) -> String {
+        "cd '~/Documents/projects/helios/helios-product' && claude-work '/meeting-notes \"~/Movies/Meet/\(Fmt.callName(start: start, header: header, calendar: calendar))\"'"
+    }
+
+    public static func recap(
+        _ header: CallHeader = orbit, video: VideoState = .undecided, pending: Bool = false,
+        interrupted: Bool = false, preview: PreviewFrame = .placeholder, question: String = "",
+        feedback: NotesFeedback? = nil, notes: NotesState = .choosing
+    ) -> RecapModel {
+        let start: Date
+        let end: Date
+        let sizes: (Int64, Int64, Int)
+        if header == longTitle {
+            start = date(7, 7, 2); end = date(7, 10, 0, 13); sizes = (1_400_000_000, 163_000_000, 1024)
+        } else if header == codeOnly {
+            start = date(7, 11, 2, 18); end = date(7, 11, 3); sizes = (3_000_000, 1_000_000, 2)
+        } else if interrupted {
+            start = date(7, 9, 45); end = date(7, 10, 12); sizes = (223_000_000, 25_000_000, 51)
+        } else {
+            start = date(7, 9, 45); end = date(7, 10, 31); sizes = (380_000_000, 42_000_000, 87)
+        }
+        return RecapModel(
+            id: "~/Movies/Meet/" + Fmt.callName(start: start, header: header, calendar: calendar),
+            header: header, start: start, end: end, videoBytes: sizes.0, audioBytes: sizes.1, frames: sizes.2,
+            preview: preview, quarantineUntil: date(14, 9, 45), isPending: pending,
+            interruptedAt: interrupted ? end : nil, video: video,
+            selectedProjectPath: projects[0].path, question: question, command: command(for: header, start: start),
+            notes: notes, notesFeedback: feedback
+        )
+    }
+
+    public static func menu(session: SessionState, recaps: [RecapModel] = [], recent: [RecentCall] = recent) -> MenuModel {
+        MenuModel(session: session, recaps: recaps, recent: recent, projects: projects, now: now)
+    }
+
+    public static func settings() -> SettingsModel {
+        SettingsModel(
+            projects: projects.map { ProjectSetting(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir) },
+            accountChoices: [nil, "~/.claude-work"],
+            defaultSaveFolder: NSHomeDirectory() + "/Documents/Call",
+            quarantineDays: 7
+        )
+    }
+
+    public static let savedVideo = URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Call/2026-12-07 0945 Orbit Daily.mp4")
+}

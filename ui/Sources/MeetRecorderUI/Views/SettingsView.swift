@@ -1,0 +1,213 @@
+import AppKit
+import SwiftUI
+
+/// Settings: projects (name, folder, account), the default folder of "Salva…", the quarantine days.
+public struct SettingsView: View {
+    @Bindable var model: SettingsModel
+    let onAction: ActionSink
+    @Environment(\.colorScheme) private var scheme
+
+    public init(model: SettingsModel, onAction: ActionSink) {
+        self.model = model
+        self.onAction = onAction
+    }
+
+    public var body: some View {
+        let p = Palette.of(scheme)
+        VStack(alignment: .leading, spacing: 16) {
+            section("Progetti", note: "Il comando delle note parte nella cartella del progetto, con il suo account.", p) {
+                projects(p)
+            }
+            section("Video", note: nil, p) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Cartella per «Salva…»")
+                        Text("Poi riparte dall'ultima cartella usata").font(.system(size: 11)).foregroundStyle(p.sec)
+                    }
+                    Spacer(minLength: 0)
+                    Button { chooseFolder(start: model.defaultSaveFolder) { model.defaultSaveFolder = $0 } } label: {
+                        HStack(spacing: 7) {
+                            Text(Fmt.tildePath(model.defaultSaveFolder)).font(.mono(11)).lineLimit(1).truncationMode(.middle)
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(p.ter)
+                        }
+                    }
+                    .buttonStyle(SmallButtonStyle(fontSize: 11, horizontalPadding: 9))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+            }
+            section("Quarantena", note: nil, p) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Giorni prima di cancellare")
+                        Text("Per i video non salvati e le cartelle di lavoro delle call").font(.system(size: 11)).foregroundStyle(p.sec)
+                    }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 6) {
+                        FieldBox(placeholder: "7", text: Binding(
+                            get: { String(model.quarantineDays) },
+                            set: { if let days = Int($0.filter(\.isNumber)) { model.quarantineDays = days } }
+                        ), fontSize: 13)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 44)
+                        .accessibilityLabel("Giorni prima di cancellare")
+                        VStack(spacing: 0) {
+                            stepButton("chevron.up", "Più giorni") { model.quarantineDays += 1 }
+                            stepButton("chevron.down", "Meno giorni") { model.quarantineDays -= 1 }
+                        }
+                        .background(p.btnBg, in: .rect(cornerRadius: 6))
+                        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(p.btnEdge, lineWidth: 0.5) }
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+            }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(p.fg)
+        .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
+        .frame(width: 600, alignment: .leading)
+        .onChange(of: model.projects) { onAction(.settingsChanged) }
+        .onChange(of: model.defaultSaveFolder) { onAction(.settingsChanged) }
+        .onChange(of: model.quarantineDays) { onAction(.settingsChanged) }
+    }
+
+    private func section<Content: View>(
+        _ title: String, note: String?, _ p: Palette, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).fontWeight(.semibold).padding(.leading, 4)
+            if let note { Text(note).font(.system(size: 11)).foregroundStyle(p.sec).padding(.leading, 4) }
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .background(p.groupBg, in: .rect(cornerRadius: 10))
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(p.groupEdge, lineWidth: 0.5) }
+        }
+    }
+
+    private func projects(_ p: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Grid(alignment: .leading, horizontalSpacing: 12) {
+                GridRow {
+                    Text("Nome").frame(width: 150, alignment: .leading)
+                    Text("Cartella").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Account").frame(width: 110, alignment: .leading)
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(p.sec)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            Hairline(color: p.sep)
+            ForEach($model.projects) { $project in
+                projectRow($project, p)
+                if project.id != model.projects.last?.id { Hairline(color: p.sep).padding(.horizontal, 12) }
+            }
+            HStack(spacing: 0) {
+                Button { addProject() } label: { Image(systemName: "plus").frame(width: 26, height: 22) }
+                    .accessibilityLabel("Aggiungi progetto")
+                Button { removeSelected() } label: { Image(systemName: "minus").frame(width: 26, height: 22) }
+                    .accessibilityLabel("Rimuovi progetto")
+                    .disabled(model.selection == nil)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(p.ter)
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Hairline(color: p.sep) }
+        }
+    }
+
+    private func projectRow(_ project: Binding<ProjectSetting>, _ p: Palette) -> some View {
+        let selected = model.selection == project.wrappedValue.id
+        return Grid(alignment: .leading, horizontalSpacing: 12) {
+            GridRow {
+                InlineField(text: project.name, fontSize: 12).frame(width: 150, alignment: .leading)
+                    .accessibilityLabel("Nome del progetto")
+                Button { chooseFolder(start: project.wrappedValue.path) { project.wrappedValue.path = $0 } } label: {
+                    Text(Fmt.tildePath(project.wrappedValue.path))
+                        .font(.mono(11)).foregroundStyle(p.ter)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cartella: \(project.wrappedValue.path)")
+                accountMenu(project, p).frame(width: 110, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(selected ? Color.accentBlue.opacity(0.12) : .clear)
+        .contentShape(.rect)
+        .onTapGesture { model.selection = project.wrappedValue.id }
+    }
+
+    private func accountMenu(_ project: Binding<ProjectSetting>, _ p: Palette) -> some View {
+        let current = project.wrappedValue.accountConfigDir
+        return NativeMenuButton(
+            items: {
+                model.accountChoices.map { dir in
+                    NativeMenuItem.action(
+                        .monoPair(Fmt.accountLabel(configDir: dir), dir.map { Fmt.tildePath($0) }), checked: dir == current
+                    ) { project.wrappedValue.accountConfigDir = dir }
+                }
+            },
+            style: TextButtonStyle(color: p.fg)
+        ) {
+            HStack(spacing: 5) {
+                Text(Fmt.accountLabel(configDir: current)).font(.mono(12))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.sec)
+            }
+        }
+        .accessibilityLabel("Account: \(Fmt.accountLabel(configDir: current))")
+    }
+
+    private func stepButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 7, weight: .bold)).frame(width: 18, height: 12)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.of(scheme).ter)
+        .accessibilityLabel(label)
+    }
+
+    private func addProject() {
+        chooseFolder(start: NSHomeDirectory() + "/Documents/projects") { path in
+            let project = ProjectSetting(name: (path as NSString).lastPathComponent, path: path, accountConfigDir: nil)
+            model.projects.append(project)
+            model.selection = project.id
+        }
+    }
+
+    private func removeSelected() {
+        guard let selection = model.selection else { return }
+        model.projects.removeAll { $0.id == selection }
+        model.selection = nil
+    }
+
+    private func chooseFolder(start: String, then apply: @escaping (String) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Scegli"
+        panel.directoryURL = URL(fileURLWithPath: (start as NSString).expandingTildeInPath)
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            MainActor.assumeIsolated { apply(url.path) }
+        }
+    }
+}
+
+/// A borderless text field that looks like plain text until edited; plain text in static renders.
+private struct InlineField: View {
+    @Binding var text: String
+    var fontSize: CGFloat
+    @Environment(\.renderOptions) private var render
+
+    var body: some View {
+        if render.isStatic {
+            Text(text).font(.mono(fontSize)).lineLimit(1)
+        } else {
+            TextField("", text: $text).textFieldStyle(.plain).font(.mono(fontSize))
+        }
+    }
+}
