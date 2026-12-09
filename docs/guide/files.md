@@ -1,0 +1,56 @@
+# Files and folders
+
+Everything Meet Recorder writes stays on your Mac. The exact JSON shapes are in [docs/contracts.md](../contracts.md).
+
+## The call folder
+
+Each call gets its own folder:
+
+```
+~/Movies/Meet/<yyyy-MM-dd HHmm> <title>/
+```
+
+The name is the start time and the title from the Meet window, or the meeting code when there is no title, or `Meet`. `/` and `:` become `-`, and a second folder with the same name gets ` (2)`, ` (3)`… `~/Movies/Meet/latest` is a link to the newest folder.
+
+| File | What it holds | When |
+|---|---|---|
+| `call.mp4` | The Meet window in HEVC, plus two mono AAC tracks: `call` (the other people) and `mic` (you) | During the call |
+| `meta.json` | Title, meeting code, start and end, length, where the video is, its state (`quarantine`, `saved`, `deleted`), the deletion date, the stretches when Meet was not visible, where an interruption happened | Start and end |
+| `markers.json` | Your marks, with the second and the optional note | When you mark |
+| `frames/`, `sheets/`, `frames-manifest.json` | Keyframes of the Meet window (and of your display, if you turned it on) and contact sheets of 4 × 4 tiles | During the call; manifest and sheets at the end |
+| `levels.json` | The level of each track every 0.1 seconds, in dBFS | At the end |
+| `voice-activity.json` | Who spoke when: `me`, `others` or `both` | At the end |
+| `audio-16k.wav` | Mono 16 kHz WAV for transcription: the call, plus your microphone only where you speak (all of it when the app cannot tell) | At the end |
+| `notes-request.json` | The project, account and questions of **Fai le note** | When you start the notes |
+| `transcript/`, `prepared.json` | Written by the `call-notes` skill's `prepare.py` | During the notes |
+| `notes.json`, `notes-run.json`, `notes-run.log` | The notes, the state of the last run, and the raw log of every run | During and after the notes |
+
+The keyframes are taken when the picture changes (at most one every 3 seconds) and at least once a minute, up to 240 per source.
+
+The voice activity uses both tracks. With the Mac's speakers, some of the call leaks into your microphone; the app estimates that leak and counts you as speaking only above it. With headphones the leak is about zero.
+
+## Saved videos
+
+**Salva…** moves `call.mp4` to the place you choose and writes the new path in `meta.json`. The app never deletes a saved video. The rest of the call folder is still deleted when its quarantine ends.
+
+## Logs
+
+| Log | Where | Kept |
+|---|---|---|
+| App events, one JSON object per line | `~/Library/Logs/MeetRecorder/<yyyy-MM-dd>.jsonl` | Quarantine days + 1 (8 by default) |
+| Live events | `log stream --predicate 'subsystem == "dev.neednerd.meetrecorder"'` | Not stored by the app |
+| Notes run | `notes-run.log` in the call folder | With the call folder |
+
+The event log records window titles, Chrome's audio state, start and stop reasons, errors, sizes and CPU use. It does not record audio or images.
+
+## Other files
+
+| What | Where |
+|---|---|
+| Notes projects | `~/Library/Application Support/MeetRecorder/projects.json` |
+| Settings | `defaults` domain `dev.neednerd.meetrecorder` |
+| Meeting notes | In the project you chose: see [Meeting notes](notes.md#where-the-notes-are-written) |
+
+## Network
+
+The app itself makes no network requests and has no telemetry. The notes run the Claude Code CLI with your account, which sends what the skill reads, such as the transcript and the project files it opens, to Anthropic under that account's terms. whisper.cpp transcribes on your Mac.

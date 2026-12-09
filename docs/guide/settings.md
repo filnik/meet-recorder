@@ -1,0 +1,71 @@
+# Settings
+
+Open the popover and choose **Impostazioni…** (Settings…). Changes are saved as you make them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.png">
+  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
+</picture>
+
+<a id="projects"></a>
+
+## Progetti (Projects)
+
+"Il comando delle note parte nella cartella del progetto, con il suo account." The notes command starts in the project's folder, with its account.
+
+| Column | What it holds | Default |
+|---|---|---|
+| **Nome** (Name) | The name shown in the recap's project picker. Click to edit. | The folder's name |
+| **Cartella** (Folder) | The project root where `claude` runs. Click to choose another folder. | The folder you picked |
+| **Account** | The Claude account: `claude` is `~/.claude`; any other entry is a `~/.claude-<name>` folder, passed as `CLAUDE_CONFIG_DIR`. | `claude` |
+
+- **+** asks for a folder and adds a project.
+- **−** removes the selected project (click a row to select it).
+
+The **Account** menu lists the default account, every `~/.claude-<name>` folder in your home, and the accounts already used by a project.
+
+The list is stored in `~/Library/Application Support/MeetRecorder/projects.json`, which you can also edit by hand:
+
+```json
+[
+  {"name": "my-project", "path": "/Users/me/Projects/my-project", "account_config_dir": "/Users/me/.claude-work"},
+  {"name": "side-notes", "path": "/Users/me/Projects/side-notes", "account_config_dir": null}
+]
+```
+
+`account_config_dir: null` means the default `~/.claude`. Without the file the list is empty and **Fai le note** is disabled.
+
+## Video
+
+**Cartella per «Salva…»** (Folder for Save…): where the save panel opens the first time. Default `~/Documents/Call`. After that the panel starts from the last folder you used.
+
+## Quarantena (Quarantine)
+
+**Giorni prima di cancellare** (Days before deleting): how long an unsaved video and the call's working folder are kept. Default 7. Type a number or use the arrows.
+
+The value applies to calls recorded after the change, and to an older call when you choose **Non salvare** or close its recap. The app also keeps its own log files for one day longer than this.
+
+<a id="title-pattern"></a>
+
+## Hidden setting: the Meet title pattern
+
+A Chrome window counts as Meet when its title matches a regular expression. The default matches titles that start with `Meet` or `Google Meet` followed by a separator or nothing, and any title containing `meet.google.com`. To use your own:
+
+```sh
+defaults write dev.neednerd.meetrecorder titlePattern '^(Google )?Meet( [-–—] |: |$)|meet\.google\.com'
+```
+
+Quit and reopen the app after changing it. To go back to the default:
+
+```sh
+defaults delete dev.neednerd.meetrecorder titlePattern
+```
+
+## Where settings live
+
+| What | Where |
+|---|---|
+| Save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
+| Notes projects | `~/Library/Application Support/MeetRecorder/projects.json` |
+
+Both survive a rebuild of the app.

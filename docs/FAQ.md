@@ -1,0 +1,229 @@
+# FAQ
+
+Answers by symptom. The app's labels are in Italian and quoted as they appear. Paths, commands and defaults come from the source; see the [user guide](README.md) for the full picture.
+
+- [Install and updates](#install-and-updates)
+- [Recording](#recording)
+- [After the call](#after-the-call)
+- [Meeting notes](#meeting-notes)
+- [Privacy and data](#privacy-and-data)
+- [Limits](#limits)
+
+## Install and updates
+
+### I can't find a download or a Homebrew cask
+There is no release yet and nothing is notarized.
+
+**Solution:** build from source: clone the repository and run `scripts/bundle.sh`. The app is in `dist/Meet Recorder.app`. See [Install](guide/install.md).
+
+### macOS asks for the permissions again after every build
+Without a Developer ID certificate of the team in `TEAM_ID`, `bundle.sh` signs ad hoc, and macOS treats every build as a new app.
+
+**Solution:** set `TEAM_ID` at the top of `scripts/bundle.sh` to your own team, make sure its "Developer ID Application" certificate is in your keychain, and run `scripts/bundle.sh` again. Then grant the permissions once more.
+
+### bundle.sh stops with "more than one identity of team"
+The keychain has several Developer ID Application certificates of that team.
+
+**Solution:** run it with one of the hashes it printed: `SIGN_IDENTITY=<hash> scripts/bundle.sh`.
+
+### The permissions went to Terminal instead of Meet Recorder
+The binary was started from a terminal (`swift run`, or `Contents/MacOS/MeetRecorder`), so macOS attributed the requests to the terminal.
+
+**Solution:** quit it and open `dist/Meet Recorder.app` from Finder, or run `scripts/bundle.sh --open`.
+
+### How do I update?
+There is no updater.
+
+**Solution:** run `git pull`, then `scripts/bundle.sh --open`. Recordings, settings and projects are kept.
+
+### How do I remove it completely?
+The app leaves call folders, logs, a projects file, its `defaults` and its permissions.
+
+**Solution:** quit with **Esci**, delete the app, then run:
+
+```sh
+rm -rf ~/Movies/Meet ~/Library/Logs/MeetRecorder ~/Library/Application\ Support/MeetRecorder
+defaults delete dev.neednerd.meetrecorder
+tccutil reset All dev.neednerd.meetrecorder
+rm ~/.claude/skills/call-notes
+```
+
+Saved videos and notes written into your projects are not touched, unless you saved a video inside `~/Movies/Meet`. See [Uninstall](guide/install.md#uninstall).
+
+## Recording
+
+### Nothing was recorded
+A recording starts only when all of these hold for 5 seconds: the app is running, it has the Screen Recording permission, a **Chrome** window has a Meet-like title, and Chrome is using the microphone input.
+
+**Solution:** check each one:
+
+1. The ring icon is in the menu bar. The app does not start at login on its own; add it in **System Settings → General → Login Items & Extensions** if you want it always running.
+2. **System Settings → Privacy & Security → Screen & System Audio Recording** has **Meet Recorder** on.
+3. The call is in Google Chrome, not in another browser or the Meet app on a phone.
+4. The window title starts with `Meet` or `Google Meet`, or contains `meet.google.com`. If yours is different, set your own pattern ([Settings](guide/settings.md#title-pattern)).
+5. You stopped a recording with **Ferma** earlier in the same call: the app waits until the call has been over for 20 seconds.
+
+If all hold, read the `in_call` and `start_failed` events in today's log, `~/Library/Logs/MeetRecorder/<date>.jsonl` ([Logs and debugging](developer/debugging.md#detection-does-not-trigger)). A recording that fails to start is reported only there.
+
+### The popover says "Meet Recorder non può registrare lo schermo"
+The Screen & System Audio Recording permission is missing. Without it the app cannot see Chrome's windows.
+
+**Solution:** click **Apri Impostazioni di Sistema**, switch **Meet Recorder** on in **Screen & System Audio Recording**, then quit and reopen the app.
+
+### My voice track is silent
+The Microphone permission is off, so the `mic` track is recorded empty.
+
+**Solution:** open **System Settings → Privacy & Security → Microphone** and switch **Meet Recorder** on. The next recording has your voice.
+
+### The recording stopped in the middle of the call
+The recap says **Registrazione interrotta alle HH:MM — il file è leggibile fino a lì**. The capture stopped on its own: the free disk space dropped below 1 GB, the screen capture stream stopped, or the video writer failed.
+
+**Solution:** the video is readable up to that time, because it is written in 10-second fragments. If the disk is full, free space; a full disk or a missing permission is not retried until the call ends. For a stopped stream the app starts a new recording in a new folder by itself, up to 3 times in a row.
+
+### One call produced two folders
+After a capture failure, the app starts a new recording in a new folder. Leaving the call for more than 20 seconds and coming back also starts a new one.
+
+**Solution:** both folders appear in **Ultimi 7 giorni**; save each video you want to keep.
+
+### It went on recording after I switched to another tab
+While the recorded window exists and Chrome still uses the microphone, the call is considered in progress. The video records whatever the window shows; keyframes pause until Meet is visible again, and the gap is noted in `meta.json`.
+
+**Solution:** this is on purpose. To stop, click **Ferma registrazione** or the stop button on the pill.
+
+### ⌥⌘M or ⌥⌘P does nothing
+The shortcuts exist only while a recording is in progress. If another app already uses the same combination, Meet Recorder cannot take it.
+
+**Solution:** use **Segna** on the pill and the **Registra anche lo schermo che presento** switch in the popover instead, or free the shortcut in the other app.
+
+### I can't find the pill
+It is shown only while recording, and it may have been reduced to a dot (double-click or **Riduci a un punto**).
+
+**Solution:** look for a small dot on the screen and click it to expand the pill.
+
+### I don't get "Registrazione avviata"
+The Notifications permission is off. The notification is also removed as soon as the recording ends.
+
+**Solution:** open **System Settings → Notifications → Meet Recorder** and allow notifications.
+
+### "Tu" shows voice when only the others are talking
+Through the Mac's speakers, part of the call reaches your microphone. The app estimates that leak to decide who speaks, but it cannot remove it from the `mic` track.
+
+**Solution:** wear headphones during calls; the leak is then about zero and "who spoke when" is cleaner.
+
+## After the call
+
+### My video was deleted
+An unsaved video stays in quarantine (7 days by default) and is then deleted with its call folder. Folders are checked at launch and every 6 hours.
+
+**Solution:** choose **Salva…** in the recap before the date shown under the buttons. A saved video is never deleted. To keep unsaved calls longer, raise **Giorni prima di cancellare** in [Settings](guide/settings.md).
+
+### I changed the quarantine days but an old call keeps its date
+Each call folder stores its own deletion date when it is created.
+
+**Solution:** choose **Non salvare** or **Chiudi** in that call's recap: the date is set again from the current number of days.
+
+### "Non sono riuscito a spostare il video"
+**Salva…** could not move the MP4: the disk is full, the destination folder no longer exists, or the system refused.
+
+**Solution:** choose **Scegli un'altra cartella…**, or free space and click **Riprova**. Until then the video stays in quarantine.
+
+### Old recaps are still in the popover after relaunching
+Open recaps are remembered across launches. A recap leaves on its own only when the video is decided and the notes are done.
+
+**Solution:** click **Chiudi** on the recap. Closing without a choice keeps the video in quarantine.
+
+### Where are my recordings?
+In `~/Movies/Meet/`, one folder per call, with `latest` pointing to the newest. Saved videos are where you saved them (`~/Documents/Call` by default).
+
+**Solution:** click **Apri cartella delle call** in the popover, or **Mostra nel Finder** in a recap.
+
+## Meeting notes
+
+### Fai le note is greyed out
+No notes project is set up.
+
+**Solution:** open **Impostazioni…** → **Progetti**, click **+** and choose the project folder. See [Settings](guide/settings.md#projects).
+
+### Where do I get the call-notes skill?
+It is in this repository, in `skill/call-notes/`. The app reads it from `~/.claude/skills/call-notes/`.
+
+**Solution:** from the repository folder, run `ln -s "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes`, and install whisper.cpp (`brew install whisper-cpp`); the models are downloaded on the first run. Details in the [skill's README](../skill/call-notes/README.md). See [Install the skill](guide/notes.md#install-the-skill). Recording works without any of it.
+
+### Fai le note fails with "Claude Code non trovato"
+The app runs `~/.local/bin/claude`. It is missing there, or the account chosen for the project is not logged in.
+
+**Solution:** click **Apri in iTerm**. It opens the same notes command in a new iTerm2 tab, in the project and with its account. Install Claude Code or log in there (`/login`), and the notes run in that tab. The recap offers no retry button for this error.
+
+### "Limite di Claude raggiunto"
+The account used for the project reached its usage limit. When the reset time is known, the message says when to try again.
+
+**Solution:** click **Riprova** after the reset; if the transcript was ready, only the minute runs again. Or pick a project with another account.
+
+### "La trascrizione non è riuscita."
+`prepare.py` failed or is missing, or whisper.cpp or its models are not where the skill expects them.
+
+**Solution:** click **Mostra log** to read the error in `notes-run.log`, fix the skill or whisper.cpp, then click **Riprova**.
+
+### "Trascrizione pronta, la minuta non è riuscita."
+The transcript is done, but the Claude run did not return notes in the expected shape or did not write the minute.
+
+**Solution:** click **Riprova la minuta**: only the minute and the quote check run again. **Apri trascrizione** opens the transcript meanwhile.
+
+### "Cartella del progetto non trovata"
+The project folder was moved or deleted after you started the notes.
+
+**Solution:** fix the folder in **Impostazioni…** → **Progetti**, then click **Rifai le note**.
+
+### "iTerm non è disponibile" or "Comando copiato"
+iTerm2 is not installed, or macOS did not allow Meet Recorder to control it.
+
+**Solution:** install iTerm2, or allow it in **System Settings → Privacy & Security → Automation → Meet Recorder → iTerm**. Otherwise paste the copied command into any terminal.
+
+### The notes window says "Video non disponibile"
+The video was deleted at the end of the quarantine, or the app cannot find it where it was saved.
+
+**Solution:** the notes and transcript still work. To play the call, keep the video with **Salva…** before the quarantine ends.
+
+### The notes take a long time
+Transcription and the minute run on your Mac and in your Claude account; the app says "di solito 10–20 min per un'ora di call".
+
+**Solution:** close the popover and wait for the **Note pronte** notification; the notes window opens on its own.
+
+## Privacy and data
+
+### Does Meet Recorder send my recordings anywhere?
+No. The app has no network code and no telemetry; recordings, frames and logs stay on your Mac.
+
+**Solution:** nothing to do. Only the optional notes use the network, and only when you press **Fai le note**: the Claude Code CLI sends what the skill reads, such as the transcript and your questions, to Anthropic under your account. The video and audio files are not uploaded.
+
+### Do the other people know I'm recording?
+No. The app records your screen and audio locally and tells nobody in the call.
+
+**Solution:** tell the other participants that you record and ask them first. Depending on where you and they live, the law can require everyone's consent.
+
+### What does the event log contain?
+Window titles of Chrome's Meet windows, Chrome's audio state, start and stop reasons, errors, sizes and CPU use, one JSON object per line. No audio or images.
+
+**Solution:** read or delete `~/Library/Logs/MeetRecorder/`. Files are removed after the quarantine days + 1.
+
+### Do my settings survive a rebuild?
+Yes. Settings are in the `defaults` domain `dev.neednerd.meetrecorder` and projects in `~/Library/Application Support/MeetRecorder/projects.json`, both outside the app.
+
+**Solution:** nothing to do. Permissions survive too when the build is signed with the same Developer ID.
+
+## Limits
+
+### Does it work with Safari, Firefox, Zoom or Teams?
+No. Only Google Chrome windows are watched, and only Meet titles count.
+
+**Solution:** join Meet calls in Chrome.
+
+### Does it work on macOS 14?
+No. The minimum is macOS 15.
+
+**Solution:** update macOS.
+
+### Can I switch the interface to English?
+No. The interface is in Italian only.
+
+**Solution:** none yet; this documentation translates each label where it first appears.

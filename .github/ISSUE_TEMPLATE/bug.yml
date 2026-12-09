@@ -1,0 +1,80 @@
+name: Bug report
+description: Something does not work as the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [FAQ](https://github.com/filnik/meet-recorder/blob/main/docs/FAQ.md) first: most problems with recording and notes are a missing permission or a missing tool.
+        Security problems go to a [private advisory](https://github.com/filnik/meet-recorder/security/advisories/new), not here.
+
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The commit you built from (`git rev-parse --short HEAD`), or the release version.
+      placeholder: "a1b2c3d"
+    validations:
+      required: true
+
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: Apple menu → About This Mac, plus Apple silicon or Intel.
+      placeholder: "macOS 15.5, Apple silicon"
+    validations:
+      required: true
+
+  - type: input
+    id: chrome
+    attributes:
+      label: Chrome version
+      description: chrome://settings/help
+      placeholder: "143.0.7499.40"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Join a Meet call in Chrome
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What happened instead, with the exact message the app showed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        The lines around the problem from `~/Library/Logs/MeetRecorder/<date>.jsonl`, and for the notes from `notes-run.log` in the call folder.
+        **Do not paste call content.** Remove meeting titles, names, transcript lines and notes before you paste: the event log records the titles of Meet windows, and `notes-run.log` can hold what was said.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed meeting titles, names and anything said in the call from this report.
+          required: true

@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest a change or a new capability.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and what gets in the way today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could work, in the app or in the notes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+    validations:
+      required: false
+
+  - type: markdown
+    attributes:
+      value: |
+        Meet Recorder keeps everything on your Mac and sends nothing unless you press **Fai le note**. Requests for telemetry, cloud upload or recording without a local file will be declined.

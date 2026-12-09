@@ -1,67 +1,136 @@
 # Meet Recorder
 
-App nella barra dei menu che registra da sola le call di Google Meet in Chrome, a fine call chiede se tenere il
-video e, se vuoi, fa le note della call con Claude Code nel progetto che scegli. Le forme dei file condivisi fra le
-parti sono fissate in `docs/contracts.md`.
+[![CI](https://github.com/filnik/meet-recorder/actions/workflows/ci.yml/badge.svg)](https://github.com/filnik/meet-recorder/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Parti
+**Status:** pre-release. There is no download and no notarized build yet: you build it from source.
 
-| Cartella | Cosa |
-| --- | --- |
-| `Sources/MeetRecorderCore` | rilevamento della call, cattura (finestra di Meet, audio della call e microfono su due tracce, keyframe), file della call, pulizia |
-| `ui/` | pacchetto `MeetRecorderUI`: barra dei menu, popover con il recap a fine call, pillola durante la registrazione, Impostazioni, primo avvio, notifiche, scorciatoie |
-| `notes/` | pacchetto `MeetRecorderNotes`: le tre fasi delle note (trascrizione, minuta con `claude -p`, controllo delle citazioni) e la finestra «Documento» |
-| `Sources/MeetRecorderIntegration` | collega le tre parti: stato del core nei modelli della UI, azioni della UI nel core, avvio delle note |
-| `Sources/MeetRecorder` | l'app: voce nella barra, popover, finestre, notifiche |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/recording-dark.png">
+    <img alt="The Meet Recorder popover open under its menu bar icon during a call: elapsed time, level meters for your microphone and for the call, and a Stop button" src="docs/images/recording-light.png" width="400">
+  </picture>
+</p>
 
-## Build, test e bundle
+A macOS menu bar app that records your Google Meet calls in Chrome on its own and turns them into notes with Claude Code.
 
-```bash
-swift test                                   # root; anche in ui/ e notes/
-scripts/bundle.sh                            # dist/Meet Recorder.app, firmata
-scripts/bundle.sh --open                     # chiude la copia in esecuzione e apre quella nuova
-(cd ui && swift run render)                  # PNG di tutte le schermate in ui/renders
+## Installation
+
+1. Clone the repository and build the app:
+
+   ```sh
+   git clone https://github.com/filnik/meet-recorder.git
+   cd meet-recorder
+   scripts/bundle.sh
+   ```
+
+2. Open `dist/Meet Recorder.app` from Finder, or move it to Applications first. Open the app, not the binary inside it: started from a terminal, the binary would give its permissions to the terminal.
+3. Grant the permissions in the first-launch window (see [Permissions](#permissions)).
+
+`bundle.sh` signs with a Developer ID only when the keychain holds one of the team set in `TEAM_ID` at the top of the script, which is the maintainer's. Anyone else gets an ad hoc signature, and macOS then asks for the permissions again after every build. To keep them across builds, put your own team ID in `TEAM_ID`.
+
+**Updates:** there is no updater. Pull the repository and run `scripts/bundle.sh` again.
+
+**Uninstall:** quit the app and delete it, then remove its folders, settings and permissions as listed in the [uninstall guide](docs/guide/install.md#uninstall).
+
+## Requirements
+
+- macOS 15 or newer. The app is built for the architecture of the Mac that builds it.
+- Google Chrome. Other browsers are not detected.
+- Xcode 26 or newer (Swift 6.2) to build.
+
+Recording needs nothing else. The meeting notes are optional and need:
+
+- the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI at `~/.local/bin/claude`, logged in;
+- the `call-notes` skill from this repository, linked into `~/.claude/skills/` (below);
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp)'s `whisper-cli` with the `large-v3-turbo-q5_0` model and the Silero VAD model;
+- `python3`;
+- iTerm2, only for **Continua in Claude** and **Apri in iTerm**.
+
+To install the skill, from the repository folder:
+
+```sh
+mkdir -p ~/.claude/skills
+ln -s "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes
+brew install whisper-cpp
 ```
 
-`bundle.sh` firma con il Developer ID del team V82MZ523W9 se è nel portachiavi, altrimenti ad hoc (e allora macOS
-richiede i permessi dopo ogni build). SwiftPM e `security` vanno lanciati fuori dalla sandbox di Claude Code.
+The first notes run downloads the two whisper models (about 600 MB) into `~/.cache/whisper.cpp/models`. Your own rules and commands go in `skill/call-notes/run.local.json`, which git ignores. Details in the [skill's README](skill/call-notes/README.md) and the [notes guide](docs/guide/notes.md).
 
-Apri l'app, non il binario: lanciato da un terminale, il binario passerebbe i permessi al terminale. Al primo avvio
-una finestra chiede Registrazione schermo e audio di sistema, Microfono e Notifiche. La prima volta che le note
-aprono iTerm, macOS chiede anche il permesso di automazione.
+## Features
 
-## Progetti delle note
+- Starts recording when you join a Meet call in Chrome and stops about 20 seconds after you leave.
+- Video of the Meet window only, encoded live to HEVC.
+- Two audio tracks in one MP4: the call, and your microphone.
+- A floating pill with the time, both levels, **Segna** (mark a moment, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>) and stop.
+- Optional keyframes of the screen you present (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>), kept out of the video.
+- Per-call working files: keyframes, contact sheets, levels, who spoke when ("me" or "others") and a 16 kHz WAV for transcription.
+- An end-of-call recap: save the video where you want, or leave it in quarantine for 7 days.
+- Meeting notes through Claude Code run headless, in the project you pick, with your questions answered and quotes checked.
+- A notes window with a timeline, decisions, actions, speakers and a searchable transcript.
 
-La lista sta fuori dal repo, in `~/Library/Application Support/MeetRecorder/projects.json`, e si modifica anche da
-Impostazioni:
+The app's interface is in Italian; this documentation quotes its labels as they appear.
 
-```json
-[
-  {"name": "helios-product", "path": "/Users/me/Documents/projects/helios-product", "account_config_dir": "/Users/me/.claude-work"},
-  {"name": "fieldnote-crm", "path": "/Users/me/Documents/projects/fieldnote-crm", "account_config_dir": null}
-]
-```
+## First steps
 
-`account_config_dir` è il `CLAUDE_CONFIG_DIR` dell'account; `null` = `~/.claude`. Senza il file la lista è vuota.
+Look for the ring icon in the menu bar: it means the app is waiting for Meet. Join a call in Chrome. After about 5 seconds the icon turns red with a timer and a notification says **Registrazione avviata** (Recording started). When the call ends, click the icon and choose **Salva…** (Save…) or **Non salvare** (Don't save) in the recap.
 
-## Dove scrive
+The [user guide](docs/README.md) walks through each window.
 
-- Una cartella per call: `~/Movies/Meet/<yyyy-MM-dd HHmm> <titolo>/`, più il symlink `~/Movies/Meet/latest`.
-  Dentro: `call.mp4`, `meta.json`, `levels.json`, `voice-activity.json`, `markers.json`, `audio-16k.wav`, `frames/`,
-  `sheets/`, `frames-manifest.json`; con le note anche `notes-request.json`, `notes.json`, `notes-run.json` e il log
-  `notes-run.log`. Le forme sono in `docs/contracts.md`.
-- Le cartelle si cancellano dopo i giorni di quarantena (7, si cambiano in Impostazioni), al lancio e ogni 6 ore. Un
-  video spostato con «Salva…» non si tocca mai.
-- La minuta e i file delle note vanno nel progetto scelto (`meetings/` e `media/`, o le cartelle del suo
-  `.claude/config/project.json`).
-- Log dell'app: `~/Library/Logs/MeetRecorder/<yyyy-MM-dd>.jsonl`, una riga JSON per evento, tenuti 8 giorni. Dal vivo:
-  `log stream --predicate 'subsystem == "dev.neednerd.meetrecorder"'`.
+<a id="permissions"></a>
 
-## Come decide
+## Permissions
 
-- Ogni 2 s legge le finestre di Chrome (ScreenCaptureKit) e lo stato audio per processo (Core Audio). È "in call" se
-  una finestra di Chrome ha il titolo che corrisponde alla regex (`defaults write dev.neednerd.meetrecorder
-  titlePattern 'Meet|meet\.google'`) e un processo di Chrome tiene l'input.
-- Parte dopo 5 s in call e si ferma dopo 20 s fuori. Dopo «Ferma» non riparte finché la call non è finita da 20 s.
-- «Registra anche lo schermo che presento» (⌥⌘P) aggiunge keyframe dello schermo principale, senza le finestre
-  dell'app; ⌥⌘M mette un segno con una nota facoltativa. Le due scorciatoie valgono solo durante la registrazione.
+| Permission | What it is for | If denied |
+|---|---|---|
+| Screen & System Audio Recording | Seeing Chrome's windows, recording the Meet window and the call audio | Nothing is recorded; the popover shows a warning |
+| Microphone | Your voice, on the "Tu" track | The microphone track stays silent |
+| Notifications | **Registrazione avviata** with **Ferma** / **Ferma e scarta**, and **Note pronte** | No alerts; recording still works |
+| Automation (iTerm2) | Opening a Claude session in a new iTerm2 tab | The command is copied, or the app tells you to paste it yourself |
+
+The first-launch window asks for the first three; the Automation prompt appears the first time the app opens iTerm2. Change them later in **System Settings → Privacy & Security**, and notifications in **System Settings → Notifications**. The shortcuts use no Accessibility or Input Monitoring permission. The app installs no helper, daemon or login item.
+
+## FAQs
+
+### Nothing was recorded
+Meet Recorder starts only when a Chrome window title looks like Meet **and** Chrome is using the microphone, and only while the app is running.
+
+**Solution:** check that the menu bar icon is there, that **Screen & System Audio Recording** is on for Meet Recorder, and that you are in the call in Chrome, not in another browser. More causes in the [FAQ](docs/FAQ.md#nothing-was-recorded).
+
+### macOS asks for the permissions again after every build
+The build is signed ad hoc, so macOS sees each build as a new app.
+
+**Solution:** set `TEAM_ID` in `scripts/bundle.sh` to your own team, with its Developer ID Application certificate in your keychain, and build again.
+
+### My voice track is silent
+The **Microphone** permission is off.
+
+**Solution:** open **System Settings → Privacy & Security → Microphone**, switch **Meet Recorder** on, and the next recording has your voice.
+
+### Fai le note fails with "Claude Code non trovato"
+The notes run `~/.local/bin/claude`; it is missing, or the chosen account is not logged in.
+
+**Solution:** click **Apri in iTerm**. It opens the same notes command in a new iTerm2 tab, in the project and with the account you chose: install Claude Code or log in there, and the notes run in that tab. Details in the [FAQ](docs/FAQ.md#fai-le-note-fails-with-claude-code-non-trovato).
+
+### Where are my recordings?
+In `~/Movies/Meet/`, one folder per call, with `latest` pointing to the newest. Unsaved videos are deleted after the quarantine days.
+
+**Solution:** click **Apri cartella delle call** (Open calls folder) in the popover.
+
+More answers in the [FAQ](docs/FAQ.md).
+
+## Privacy
+
+- **Everything stays on your Mac.** The app has no network code and no telemetry. Recordings, keyframes, levels, logs and settings stay in your home folder ([what is written where](docs/guide/files.md)).
+- **Notes only when you ask.** Nothing leaves the Mac until you press **Fai le note** or run a notes command yourself in iTerm2. Then whisper.cpp transcribes on your Mac, and Claude Code runs with your own Claude account in the project you chose: what the skill reads goes to Anthropic under that account's terms: the transcript, your questions, and any keyframes or project files it opens. The video and the audio files are not uploaded.
+- **Model download.** The first notes run downloads the whisper models from `huggingface.co`; nothing of yours is sent.
+- **Logs.** The event log keeps the titles of Meet windows, Chrome's audio state and errors, never audio or images, and is deleted after the quarantine days + 1.
+- **The people in the call are not told.** Meet Recorder shows nothing to the other participants. Recording a conversation can need everyone's consent where you or they live: tell people you record, and ask first.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and the code style, and the [developer docs](docs/README.md#developer-docs) for the architecture. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE).

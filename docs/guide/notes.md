@@ -1,0 +1,107 @@
+# Meeting notes
+
+Meet Recorder can turn a recorded call into meeting notes by running Claude Code headless in a project you choose. This is optional: recording works without any of it.
+
+## What you need first
+
+Without these, **Fai le note** starts and then fails.
+
+| Tool | Where the app looks for it | Used for |
+|---|---|---|
+| Claude Code CLI, logged in | `~/.local/bin/claude` | Writing the minute (`claude -p "/call-notes <call folder>"`) |
+| The `call-notes` skill, from this repository | `~/.claude/skills/call-notes/`: `scripts/prepare.py`, `scripts/verify_quotes.py`, `notes.schema.json`, `run.json` | Transcription, speakers, the shape of the notes, the model and tools of the run, checking every quote against the transcript |
+| whisper.cpp's `whisper-cli`, with the `large-v3-turbo-q5_0` model and the Silero VAD model | `/opt/homebrew/bin/whisper-cli`; the models in `~/.cache/whisper.cpp/models`, downloaded on the first run | Transcription on your Mac |
+| `python3` | `PATH`, with `/opt/homebrew/bin` and `~/.local/bin` put first | Running `prepare.py` and `verify_quotes.py` |
+| iTerm2 (optional) | Controlled through AppleScript | **Continua in Claude** and **Apri in iTerm** |
+
+### Install the skill
+
+The skill lives in `skill/call-notes/` in this repository. Link it into your Claude Code skills, from the repository folder, and install whisper.cpp:
+
+```sh
+mkdir -p ~/.claude/skills
+ln -s "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes
+brew install whisper-cpp
+```
+
+With a link, `git pull` updates the skill together with the app. The first run downloads the two models (about 600 MB) from `huggingface.co`, so the first transcription takes longer. Other paths, options and the skill's tests are in the [skill's README](../../skill/call-notes/README.md).
+
+Your own rules and commands for the notes go in `skill/call-notes/run.local.json`. Git ignores it, so it stays out of commits and survives a pull; its format is in the skill's README.
+
+The skill is always read from `~/.claude/skills/`, whatever account a project uses. If `verify_quotes.py` gives no result, the app keeps the count the skill reported.
+
+## Add a project
+
+The notes run inside a project folder, with a Claude account. Open **Impostazioni…** → **Progetti** (Projects), click **+**, choose the folder, and pick the account in the **Account** column. See [Settings](settings.md#projects).
+
+## Make the notes
+
+In the recap of a call:
+
+1. In **Note**, pick the project. The picker shows the project name and the account, for example `my-project  claude-work`.
+2. Optionally type what you want to know in **Cosa vuoi sapere da questa call?** (What do you want to know from this call?), one question per line.
+3. Click **Fai le note** (Make the notes).
+
+The button is disabled while no project is set up. The **…** button next to it offers:
+
+- **Copia comando** (Copy command): copies the command that runs the same notes by hand in a terminal;
+- **Apri in iTerm** (Open in iTerm): runs that command in a new iTerm2 tab. Without iTerm2 the row says **iTerm non è disponibile. Copia il comando e incollalo in un terminale.**
+
+## While the notes run
+
+The recap shows four steps:
+
+1. **Trascrivo l'audio** (Transcribing the audio): `prepare.py` transcribes `audio-16k.wav` with whisper.cpp.
+2. **Riconosco chi parla** (Recognising who speaks): turns are labelled from the "me" and "others" voice activity.
+3. **Scrivo la minuta** (Writing the minute): `claude -p` runs the `call-notes` skill in the project.
+4. **Verifico le citazioni** (Checking the quotes): the app runs `verify_quotes.py --strict` on the files the skill wrote.
+
+The footer shows the time so far and "di solito 10–20 min per un'ora di call" (usually 10–20 minutes for an hour of call). A line at the top of the popover shows the same progress. **Interrompi** (Stop) stops the run.
+
+You can close the popover. When the notes are ready, a notification says **Note pronte** with the call's name and the counts of decisions, actions and proposals, and the notes window opens.
+
+## When the notes fail
+
+Each error has **Mostra log** (Show log), which opens `notes-run.log` in the call folder.
+
+| Message | Cause | What to click |
+|---|---|---|
+| **Claude Code non trovato** | `~/.local/bin/claude` is missing, or the account is not logged in. | **Apri in iTerm**, then install or log in in that tab, where the notes run. |
+| **Limite di Claude raggiunto, riprova …** | The account hit its usage limit; the reset time when known. | **Riprova**, after the reset, or **Apri in iTerm**. |
+| **Trascrizione pronta, la minuta non è riuscita.** | The transcript is done, the minute failed or did not match the schema. | **Riprova la minuta** (runs only steps 3 and 4) or **Apri trascrizione**. |
+| **La trascrizione non è riuscita.** | `prepare.py` failed; the detail is its error. | **Riprova**. |
+| **Cartella del progetto non trovata** | The project folder was moved or deleted. | Fix the project in **Impostazioni…**, then **Rifai le note**. |
+| **Note interrotte durante «…».** | The run was stopped (**Interrompi**, or the app quit). | **Rifai le note**. |
+
+## The notes window
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/notes-dark.png">
+  <img alt="The notes window: title and date, Note and Trascrizione tabs, the Continua in Claude button, a strip of keyframes over a coloured speaker timeline with mark flags, then the answers to your questions, summary, decisions, actions, open questions, speakers, proposals and files" src="../images/notes-light.png" width="450">
+</picture>
+
+The window opens when the notes are ready, from the **Note pronte** notification, or from **Ultimi 7 giorni**.
+
+- **Header:** the call's title, **Note della call** with the day and length, the **Note** and **Trascrizione** tabs, and **Continua in Claude**.
+- **Timeline:** keyframes along the call, a bar coloured by who was speaking, and a flag for each mark. Click a moment to play the video from there; when the video is gone it says **Video non disponibile**.
+- **Le tue domande** (Your questions): each answer with its quote, speaker and time.
+- **In breve** (In short), **Decisioni**, **Azioni** (with the owner, or **Senza responsabile**), **Domande aperte** (Open questions).
+- **Chi ha parlato** (Who spoke), with minutes each. "Tu" is the microphone; the others have a name only if it was said in the call, otherwise **Speaker N**.
+- **Proposte** (Proposals): changes the skill suggests for the project's documents, and tickets to create, update or comment. They are only shown here.
+- **File:** the project, the minute, the transcript and the provenance file.
+- **Footer:** **Mostra nel Finder**, **Copia riassunto** (Copy summary: title, summary, decisions, actions and open questions with their times), **Apri minuta** (Open minute).
+
+The **Trascrizione** tab shows the transcript with **Cerca nella trascrizione** (Search the transcript).
+
+### Continua in Claude
+
+**Continua in Claude** (Continue in Claude) resumes the same Claude session (`claude --resume <session id>`) in a new iTerm2 tab, in the project and with its account. That is the only place where proposals get applied: Claude proposes them and applies only the ones you accept. Without iTerm2 the command is copied to the clipboard and the window says **Comando copiato**.
+
+## Where the notes are written
+
+In the project:
+
+- the minute: `meetings/meeting-<yyyy-MM-dd-HHmm>-<slug>.md`;
+- the rest: `media/<yyyy-MM-dd-HHmm>-<slug>/` with `transcript.srt`, `transcript.txt`, `PROVENANCE.md`, and when they exist `product-updates.md` and `tickets.json`.
+
+A project can use other folders through its `.claude/config/project.json`. In the call folder the app keeps `notes-request.json`, `notes.json`, `notes-run.json` and `notes-run.log` (see [Files and folders](files.md)).
