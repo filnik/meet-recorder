@@ -1,0 +1,182 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "status", "call", "answers", "summary", "decisions", "actions", "open_questions", "speakers", "turns", "kb_proposals", "tickets", "files", "coverage", "verify", "ambiguities"],
+  "properties": {
+    "version": {"type": "integer", "enum": [1]},
+    "status": {"type": "string", "enum": ["ok", "partial"]},
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "start", "duration_s"],
+      "properties": {
+        "title": {"type": ["string", "null"]},
+        "start": {"type": "string"},
+        "duration_s": {"type": "number"}
+      }
+    },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "answer", "kind", "quotes"],
+        "properties": {
+          "question": {"type": "string"},
+          "answer": {"type": "string"},
+          "kind": {"type": "string", "enum": ["decision", "proposal", "question", "opinion", "not_said", "unclear"]},
+          "quotes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["text", "at_s", "speaker"],
+              "properties": {
+                "text": {"type": "string"},
+                "at_s": {"type": "number"},
+                "speaker": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "summary": {"type": "array", "items": {"type": "string"}},
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "at_s", "speaker"],
+        "properties": {
+          "text": {"type": "string"},
+          "at_s": {"type": ["number", "null"]},
+          "speaker": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "owner", "at_s"],
+        "properties": {
+          "text": {"type": "string"},
+          "owner": {"type": ["string", "null"]},
+          "at_s": {"type": ["number", "null"]}
+        }
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "at_s"],
+        "properties": {
+          "text": {"type": "string"},
+          "at_s": {"type": ["number", "null"]}
+        }
+      }
+    },
+    "speakers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "name", "is_me", "talk_s", "evidence"],
+        "properties": {
+          "label": {"type": "string"},
+          "name": {"type": ["string", "null"]},
+          "is_me": {"type": "boolean"},
+          "talk_s": {"type": "number"},
+          "evidence": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "turns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["speaker", "start_s", "end_s"],
+        "properties": {
+          "speaker": {"type": "string"},
+          "start_s": {"type": "number"},
+          "end_s": {"type": "number"}
+        }
+      }
+    },
+    "kb_proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["impact", "target", "change", "quote_at_s"],
+        "properties": {
+          "impact": {"type": "string", "enum": ["contradicts", "new", "enriches"]},
+          "target": {"type": "string"},
+          "change": {"type": "string"},
+          "quote_at_s": {"type": ["number", "null"]}
+        }
+      }
+    },
+    "tickets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["create", "update", "comment", "items"],
+      "properties": {
+        "create": {"type": "integer"},
+        "update": {"type": "integer"},
+        "comment": {"type": "integer"},
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["op", "title", "task_id"],
+            "properties": {
+              "op": {"type": "string", "enum": ["create", "update", "comment"]},
+              "title": {"type": "string"},
+              "task_id": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minute", "transcript_srt", "transcript_txt", "provenance", "proposals", "tickets"],
+      "properties": {
+        "minute": {"type": "string"},
+        "transcript_srt": {"type": "string"},
+        "transcript_txt": {"type": "string"},
+        "provenance": {"type": "string"},
+        "proposals": {"type": ["string", "null"]},
+        "tickets": {"type": ["string", "null"]}
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "lost_minutes", "note"],
+      "properties": {
+        "ok": {"type": "boolean"},
+        "lost_minutes": {"type": "array", "items": {"type": "number"}},
+        "note": {"type": ["string", "null"]}
+      }
+    },
+    "verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "failed"],
+      "properties": {
+        "passed": {"type": "integer"},
+        "failed": {"type": "integer"}
+      }
+    },
+    "ambiguities": {"type": "integer"}
+  }
+}
