@@ -10,7 +10,7 @@ the main session.
 | `Package.swift`, `Sources/MeetRecorderCore`, `Sources/MeetRecorder`, `Tests/MeetRecorderCoreTests`, `scripts/` | root package: core + app | phase 1, then integration |
 | `ui/` | separate local SwiftPM package `MeetRecorderUI` (library), no dependency on the root package | UI agent |
 | `notes/` | separate local SwiftPM package `MeetRecorderNotes` (library), no dependency on the root package | notes agent |
-| `~/.claude/skills/call-notes/` | the headless skill, `prepare.py`, `notes.schema.json`, `run.json` | skill agent |
+| `skill/call-notes/` | the headless skill (`SKILL.md`, `references/rules.md`, `run.json`, `notes.schema.json`, `scripts/prepare.py`, `scripts/verify_quotes.py`, `tests/`), installed as the link `~/.claude/skills/call-notes` | skill agent |
 
 The integration step later adds `.package(path: "ui")` and `.package(path: "notes")` to the root package. Until then
 no agent edits another part's files. In all packages: macOS 15, Swift 6, no third-party dependencies.
@@ -26,12 +26,12 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
 | File | Shape |
 |---|---|
 | `call.mp4` | HEVC video plus two AAC mono tracks: track 1 `call` (Chrome = the other people), track 2 `mic` |
-| `meta.json` | `{"version":1,"title":str\|null,"meet_code":str\|null,"start":ISO8601,"end":ISO8601\|null,"duration_s":num,"video":abs path\|null,"video_state":"quarantine"\|"saved"\|"deleted","delete_after":ISO8601,"not_visible":[{"start_s":num,"end_s":num}],"interrupted_at_s":num\|null}` |
+| `meta.json` | `{"version":1,"title":str\|null,"meet_code":str\|null,"start":ISO8601,"end":ISO8601\|null,"duration_s":num,"video":abs path\|null,"video_state":"quarantine"\|"saved"\|"deleted","delete_after":ISO8601,"not_visible":[{"start_s":num,"end_s":num}],"interrupted_at_s":num\|null,"video_declined":bool}` |
 | `levels.json` | `{"version":1,"interval_s":0.1,"call_db":[num],"mic_db":[num]}` (dBFS, -120 = silence) |
 | `voice-activity.json` | `{"version":1,"bleed_gain_db":num\|null,"segments":[{"start_s":num,"end_s":num,"who":"me"\|"others"\|"both"}]}` |
 | `markers.json` | `{"version":1,"markers":[{"t_s":num,"note":str\|null}]}` |
 | `audio-16k.wav` | mono PCM s16le 16 kHz: call + mic gated by "me" |
-| `frames/`, `sheets/`, `frames-manifest.json` | tier-1 schema of `clickup/scripts/workflows/extract_frames.py`, `mode:"live"`; display frames from "schermo che presento" carry `"source":"display"` |
+| `frames/`, `sheets/`, `frames-manifest.json` | `{"video":"call.mp4","duration_s":num,"source_resolution":str\|null,"has_audio":bool,"mode":"live","tier":1,"frame_count":int,"max_frames":int,"truncated":bool,"frames":[{"file":"frames/…","t_s":int,"source"?:"display"}],"sheets":[{"file":"sheets/sheet_001.jpg","layout":"4x4","reading_order":"left-to-right, top-to-bottom","tile_size":"480x270","timestamps_s":[int]}]}`; display frames from "schermo che presento" carry `"source":"display"` |
 | `notes-request.json` | written by the app when "Fai le note" is pressed: `{"version":1,"questions":[str],"project_root":abs path,"account_config_dir":abs path\|null,"created":ISO8601}` |
 | `transcript/` + `prepared.json` | written by `prepare.py` (below) |
 | `notes.json` | written by the app: the `structured_output` of the call-notes run, after the app's own checks |
@@ -60,17 +60,22 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
    - Flags: `--output-format stream-json --verbose --json-schema "<contents of notes.schema.json>"`, plus model,
      permission mode and tools from `~/.claude/skills/call-notes/run.json`:
      `{"model":str,"permission_mode":"dontAsk","allowed_tools":[str],"disallowed_tools":[str]}`.
+   - `run.local.json` next to it, optional and gitignored: its `allowed_tools` and `disallowed_tools` are added to
+     those of `run.json`; its `tickets` (`board_command`, `apply_command`, `section`) are read by the skill. When it
+     exists and is not valid JSON, the run fails instead of dropping its rules.
+   - When `~/.claude/skills/call-notes` is a link, the app adds `Read(//<resolved folder>/**)`: Claude Code checks a
+     Read against the resolved path, which `Read(~/.claude/skills/call-notes/**)` does not cover.
    - The run is done when the process exits, not at the first `result` event. The last `result` event carries
      `structured_output` and `session_id`.
 3. **Controllo.** The app runs
-   `python3 ~/.claude/skills/meeting-notes/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
+   `python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
    on the files named in `files`. It then writes `notes.json` and `notes-run.json`.
 
 The skill never applies anything. Applying the proposals happens only in "Continua in Claude":
 - cwd = `project_root`;
 - `CLAUDE_CONFIG_DIR` as above;
-- `claude --resume <session_id>` in a new iTerm tab, opened with the AppleScript `OPEN_TAB` of
-  `~/.claude/shell/claude-restore.py`.
+- `claude --resume <session_id>` in a new iTerm tab (a new window when none is open), opened with AppleScript
+  through `osascript`, the command passed as an argument.
 
 ## notes.schema.json (the `structured_output`)
 Every object has `additionalProperties:false`. Nullable fields use `["<type>","null"]`. No min/max constraints.
@@ -108,6 +113,4 @@ The meetings dir and media dir come from the project's `.claude/config/project.j
 `meetings/` and `media/`.
 
 ## Copy
-Italian UI. The real texts are in the design canvas https://claude.ai/artifact/6rtEg9aHJer1iL8ToHFKWn and in the
-brief /private/tmp/claude-501/s/899391805787/scratchpad/md-meet-recorder/brief.md. Project names in screenshots and
-fixtures are the fake ones (helios-product, fieldnote-crm, Orbit Daily).
+Italian UI. Project names in screenshots and fixtures are the fake ones (helios-product, fieldnote-crm, Orbit Daily).

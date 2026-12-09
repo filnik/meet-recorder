@@ -96,6 +96,46 @@ public final class NotesRunner {
         state = previewState
     }
 
+    /// After a relaunch: a runner showing how the last run of this call ended, read back from `notes-run.json` and
+    /// `notes.json`. nil when the call never had a run.
+    public static func restored(callFolder: URL, paths: NotesPaths = .standard) -> NotesRunner? {
+        guard let state = restoredState(callFolder) else { return nil }
+        let runner = NotesRunner(callFolder: callFolder, paths: paths)
+        runner.state = state
+        return runner
+    }
+
+    static func restoredState(_ folder: URL) -> NotesRunState? {
+        let record = NotesRunRecord.read(folder.appendingPathComponent(CallFile.run))
+        let document = (try? Data(contentsOf: folder.appendingPathComponent(CallFile.notes)))
+            .flatMap { try? NotesDocument.decode($0) }
+        if let document, record == nil || record?.state == .done {
+            return .done(NotesSummary(document, fallbackTitle: folder.lastPathComponent))
+        }
+        guard let record else { return nil }
+        let ready = FileManager.default.fileExists(atPath: folder.appendingPathComponent(CallFile.transcriptSrt).path)
+        let error = record.error ?? ""
+        let kind: NotesFailure.Kind
+        switch record.state {
+        case .done, .partial: kind = .minuteFailed
+        case .running: kind = .interrupted
+        case .failed:
+            if error.hasPrefix("Limite di Claude") {
+                kind = .usageLimit(resetsAt: nil)
+            } else if error.hasPrefix("Claude Code non trovato") {
+                kind = .claudeNotFound
+            } else if error.hasPrefix("La trascrizione non") {
+                kind = .transcriptionFailed("")
+            } else if error.hasPrefix("Cartella del progetto") {
+                kind = .projectFolderMissing("")
+            } else {
+                kind = .interrupted
+            }
+        }
+        let logURL = folder.appendingPathComponent(CallFile.log)
+        return .failed(NotesFailure(kind: kind, phase: ready ? .write : .transcribe, transcriptReady: ready, logURL: logURL))
+    }
+
     public var logURL: URL { callFolder.appendingPathComponent(CallFile.log) }
 
     public var isRunning: Bool {
@@ -200,12 +240,18 @@ public final class NotesRunner {
             fail(.claudeNotFound, phase: .write, transcriptReady: true)
             return nil
         }
-        guard let configData = fileManager.contents(atPath: paths.runConfig),
-            let config = try? NotesJSON.decoder.decode(SkillRunConfig.self, from: configData),
+        guard let config = SkillRunConfig.load(paths.runConfig, local: paths.localRunConfig),
             let schema = fileManager.contents(atPath: paths.schema).map({ String(decoding: $0, as: UTF8.self) })
         else {
-            log?.write("! \(paths.runConfig) o \(paths.schema) mancante o non valido")
+            let files = [paths.runConfig, paths.localRunConfig, paths.schema].compactMap { $0 }.joined(separator: ", ")
+            log?.write("! \(files): uno mancante o non valido")
             fail(.minuteFailed, phase: .write, transcriptReady: true)
+            return nil
+        }
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: request.projectRoot, isDirectory: &isDirectory), isDirectory.boolValue else {
+            log?.write("! cartella del progetto mancante: \(request.projectRoot)")
+            fail(.projectFolderMissing(request.projectRoot), phase: .write, transcriptReady: true)
             return nil
         }
         var summary = StreamSummary()

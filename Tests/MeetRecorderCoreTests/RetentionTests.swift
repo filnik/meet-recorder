@@ -23,6 +23,18 @@ struct RetentionTests {
         #expect(FileManager.default.fileExists(atPath: recent.video.path))
     }
 
+    @Test func `deletes at the delete_after date of meta whatever the current days say`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        let extended = try makeCall(root, daysAgo: 8, title: "Extended")
+        try extended.keepInQuarantine(days: 30)
+        let shortened = try makeCall(root, daysAgo: 3, title: "Shortened")
+        try shortened.keepInQuarantine(days: 2)
+        let report = Retention(root: root, days: 7).sweep(now: now)
+        #expect(FileManager.default.fileExists(atPath: extended.url.path))
+        #expect(report.deleted == [shortened.url.lastPathComponent])
+    }
+
     @Test func `a folder without meta is dated by its name`() throws {
         let root = try temporaryDirectory()
         defer { cleanup(root) }

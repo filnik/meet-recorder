@@ -10,6 +10,8 @@ public struct NotesFailure: Sendable, Equatable {
         case minuteFailed
         case interrupted
         case transcriptionFailed(String)
+        /// The project folder was moved or deleted since "Fai le note".
+        case projectFolderMissing(String)
     }
 
     public var kind: Kind
@@ -39,6 +41,8 @@ public struct NotesFailure: Sendable, Equatable {
             return "Note interrotte durante «\(phase.title)».\(saved)"
         case .transcriptionFailed:
             return "La trascrizione non è riuscita."
+        case .projectFolderMissing:
+            return "Cartella del progetto non trovata"
         }
     }
 
@@ -48,6 +52,8 @@ public struct NotesFailure: Sendable, Equatable {
             "Manca il comando claude, oppure \(accountName) non ha fatto l'accesso. In iTerm lo sistemi, poi rifai le note."
         case .transcriptionFailed(let reason):
             reason.isEmpty ? nil : reason
+        case .projectFolderMissing(let path):
+            "\(path) non c'è più. Sistema il progetto in Impostazioni, poi rifai le note."
         default:
             nil
         }

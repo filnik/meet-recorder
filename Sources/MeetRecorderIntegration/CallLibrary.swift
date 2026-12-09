@@ -54,7 +54,7 @@ public enum CallLibrary {
         switch meta.videoState {
         case .saved: meta.video.map { .saved(URL(fileURLWithPath: $0)) } ?? .undecided
         case .deleted: .notSaved
-        case .quarantine: .undecided
+        case .quarantine: meta.videoDeclined ? .notSaved : .undecided
         }
     }
 

@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import MeetRecorderCore
 
-/// Synthetic level series (100 ms frames) of a call in four 20-second acts: others alone, Filippo alone, both,
-/// silence. The mic hears Filippo at -25 dBFS over a -65 room; with speakers it also hears the call 14 dB down.
+/// Synthetic level series (100 ms frames) of a call in four 20-second acts: others alone, the user alone, both,
+/// silence. The mic hears the user at -25 dBFS over a -65 room; with speakers it also hears the call 14 dB down.
 struct VoiceActivityTests {
     enum Act { case others, me, both, silence }
 
@@ -56,7 +56,7 @@ struct VoiceActivityTests {
         #expect(Self.labels(activity) == [.others, .me, .both, nil])
     }
 
-    @Test func `with speakers the bleed is estimated and the call coming back is not Filippo`() {
+    @Test func `with speakers the bleed is estimated and the call coming back is not the user`() {
         let (call, mic) = Self.series(bleed: -14)
         let activity = VoiceActivity.analyze(call: call, mic: mic)
         #expect(activity.reliable)

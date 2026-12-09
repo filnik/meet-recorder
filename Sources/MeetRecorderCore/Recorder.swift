@@ -94,6 +94,9 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     // Everything below is touched only on `queue`.
     private var stream: SCStream?
     private var displayStream: SCStream?
+    private var displayWanted = false
+    private var displayClosed = false
+    private var displayChain: Task<Void, Never>?
     private var writer: AVAssetWriter!
     private var videoInput: AVAssetWriterInput!
     private var tracks: [Track] = []
@@ -225,17 +228,19 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         }
 
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
+        // Known before the first frame can arrive, so frames are routed by identity from the start.
+        queue.sync { self.stream = stream }
         do {
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
             try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue)
             try await stream.startCapture()
         } catch {
+            queue.sync { self.stream = nil }
             writer.cancelWriting()
             throw RecorderError.from(error)
         }
         queue.sync {
-            self.stream = stream
             timers = [
                 timer(every: Settings.statsSeconds) { $0.stats() },
                 timer(every: Settings.keyframeSampleSeconds) { $0.sampleKeyframes() },
@@ -258,16 +263,26 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     // MARK: "Registra anche lo schermo che presento"
 
     /// A second stream on the main display, only for keyframes (`source: display`); nothing goes into the video.
+    /// Toggles run one after the other, each against the latest wish.
     public func setDisplayCapture(_ on: Bool) async {
-        let current: SCStream? = queue.sync { displayStream }
-        if !on {
-            guard let current else { return }
-            queue.sync {
-                displayStream = nil
-                latestDisplay = nil
+        let task: Task<Void, Never> = queue.sync {
+            displayWanted = on
+            let previous = displayChain
+            let task = Task {
+                await previous?.value
+                await applyDisplayCapture()
             }
-            try? await current.stopCapture()
-            log.emit("display_capture", ["on": false])
+            displayChain = task
+            return task
+        }
+        await task.value
+    }
+
+    private func applyDisplayCapture() async {
+        let (wanted, current): (Bool, SCStream?) = queue.sync { (displayWanted && !displayClosed, displayStream) }
+        if !wanted {
+            guard let current else { return }
+            await closeDisplay(current)
             return
         }
         guard current == nil else { return }
@@ -293,12 +308,43 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             config.showsCursor = false
             let stream = SCStream(filter: filter, configuration: config, delegate: self)
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-            try await stream.startCapture()
+            // Known before the first frame can arrive: its frames never reach the video.
             queue.sync { displayStream = stream }
+            do { try await stream.startCapture() } catch {
+                queue.sync { if displayStream === stream { displayStream = nil } }
+                throw error
+            }
+            let keep: Bool = queue.sync { displayWanted && !displayClosed && !finished && displayStream === stream }
+            guard keep else {
+                await closeDisplay(stream)
+                return
+            }
             log.emit("display_capture", ["on": true, "display": Int(display.displayID), "output": [config.width, config.height]])
         } catch {
             log.emit("display_capture_error", error.logInfo)
         }
+    }
+
+    private func closeDisplay(_ stream: SCStream) async {
+        queue.sync {
+            if displayStream === stream {
+                displayStream = nil
+                latestDisplay = nil
+            }
+        }
+        try? await stream.stopCapture()
+        log.emit("display_capture", ["on": false])
+    }
+
+    /// Where a stream's frames go: by identity, and a stream that is neither is dropped.
+    enum StreamRoute: Equatable {
+        case window, display, unknown
+    }
+
+    static func route(_ stream: AnyObject, window: AnyObject?, display: AnyObject?) -> StreamRoute {
+        if let window, stream === window { return .window }
+        if let display, stream === display { return .display }
+        return .unknown
     }
 
     // MARK: SCStreamOutput
@@ -307,7 +353,11 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         guard !finished, failure == nil, buffer.isValid else { return }
         switch type {
         case .screen:
-            if stream === displayStream { display(buffer) } else { video(buffer) }
+            switch Self.route(stream, window: self.stream, display: displayStream) {
+            case .window: video(buffer)
+            case .display: display(buffer)
+            case .unknown: break
+            }
         case .audio: audio(buffer, 0)
         case .microphone: audio(buffer, 1)
         @unknown default: break
@@ -327,12 +377,8 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         guard status == .complete || status == .started, let image = buffer.imageBuffer else { return }
 
         let pts = buffer.presentationTimeStamp
-        if sessionStart == nil {
-            writer.startSession(atSourceTime: pts)
-            sessionStart = pts
-            videoStart = Date()
-            log.emit("video_start", ["folder": folder.url.lastPathComponent, "status": Self.name(status)])
-        }
+        beginSession(at: pts, status: Self.name(status))
+        guard pts >= sessionStart! else { return }
         let seconds = (pts - sessionStart!).seconds
         if let dictionary = info[.contentRect], let rect = CGRect(dictionaryRepresentation: dictionary as! CFDictionary) {
             let text = "\(Int(rect.origin.x)),\(Int(rect.origin.y)),\(Int(rect.width)),\(Int(rect.height))"
@@ -363,6 +409,15 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         lastPTS = max(lastPTS, pts)
     }
 
+    /// The first sample of any kind starts the session, so a minimized window still gets its audio.
+    private func beginSession(at pts: CMTime, status: String) {
+        guard sessionStart == nil else { return }
+        writer.startSession(atSourceTime: pts)
+        sessionStart = pts
+        videoStart = Date()
+        log.emit("video_start", ["folder": folder.url.lastPathComponent, "status": status])
+    }
+
     private func display(_ buffer: CMSampleBuffer) {
         guard let (status, _) = Self.frameStatus(buffer), status == .complete, let image = buffer.imageBuffer else { return }
         latestDisplay = (image, true)
@@ -372,7 +427,9 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         guard let asbd = buffer.formatDescription?.audioStreamBasicDescription else { return }
         let pts = buffer.presentationTimeStamp
         let frames = buffer.numSamples
-        guard let start = sessionStart, pts >= start, frames > 0 else { return }
+        guard frames > 0 else { return }
+        beginSession(at: pts, status: "audio")
+        guard let start = sessionStart, pts >= start else { return }
         let seconds = (pts - start).seconds
 
         let format = Self.describe(asbd)
@@ -478,15 +535,18 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     public func stream(_ stream: SCStream, didStopWithError error: Error) {
         queue.async {
             guard !self.finished else { return }
-            if stream === self.displayStream {
+            switch Self.route(stream, window: self.stream, display: self.displayStream) {
+            case .window:
+                self.stream = nil
+                self.log.emit("stream_error", error.logInfo)
+                self.fail(RecorderError.from(error))
+            case .display:
                 self.displayStream = nil
                 self.latestDisplay = nil
                 self.log.emit("display_capture_error", error.logInfo)
-                return
+            case .unknown:
+                self.log.emit("display_capture_error", error.logInfo)
             }
-            self.stream = nil
-            self.log.emit("stream_error", error.logInfo)
-            self.fail(RecorderError.from(error))
         }
     }
 
@@ -539,6 +599,13 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 
     /// Stops the streams and closes the file (also after a failure, so it ends as a normal MP4 when it can).
     public func stop(reason: String) async -> RecordingResult {
+        // A display toggle in flight closes its own stream before the rest is stopped.
+        let chain: Task<Void, Never>? = queue.sync {
+            displayWanted = false
+            displayClosed = true
+            return displayChain
+        }
+        await chain?.value
         let streams: [SCStream] = queue.sync {
             timers.forEach { $0.cancel() }
             timers = []

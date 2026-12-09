@@ -1,7 +1,7 @@
 import Foundation
 
 /// Who speaks when, from the 100 ms levels of the two tracks. The call track holds only the others; the mic holds
-/// Filippo plus, with the Mac's speakers, some of the call coming back ("bleed"). The bleed gain is estimated where
+/// the user plus, with the Mac's speakers, some of the call coming back ("bleed"). The bleed gain is estimated where
 /// the call is active, and the mic counts as "me" only above that bleed. With headphones the bleed is about zero.
 public struct VoiceActivity: Sendable, Equatable {
     public enum Who: String, Codable, Sendable {
@@ -28,7 +28,7 @@ public struct VoiceActivity: Sendable, Equatable {
         /// The mic must pass the expected bleed by this many dB to be "me".
         public var marginOverBleed = 6.0
         /// Quantile of mic/call (linear) during call activity taken as the bleed gain: low, so the moments when
-        /// Filippo talks over the others do not raise it.
+        /// the user talks over the others do not raise it.
         public var bleedQuantile = 0.3
         /// Call frames needed for a bleed estimate; fewer and the mix keeps the mic always on.
         public var minimumBleedFrames = 30
@@ -47,7 +47,7 @@ public struct VoiceActivity: Sendable, Equatable {
     /// nil when there was too little call activity to measure it.
     public var bleedGainDB: Double?
     public var bleedFrames: Int
-    /// Per frame: Filippo speaking (the gate of the mic in the whisper mix).
+    /// Per frame: the user speaking (the gate of the mic in the whisper mix).
     public var me: [Bool]
     public var others: [Bool]
     public var segments: [Segment]

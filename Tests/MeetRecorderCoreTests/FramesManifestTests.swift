@@ -4,7 +4,7 @@ import ImageIO
 import Testing
 @testable import MeetRecorderCore
 
-/// The tier 1 manifest of extract_frames.py, with `mode: "live"`, and its contact sheets.
+/// The frames manifest, tier 1 with `mode: "live"`, and its contact sheets.
 struct FramesManifestTests {
     func frames(_ count: Int, displayEvery: Int = 0) -> [FramesManifest.Frame] {
         (0..<count).map { i in

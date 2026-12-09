@@ -136,7 +136,7 @@ struct FailureBox: View {
                 Button("Apri trascrizione", action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
                 Button("Riprova la minuta", action: actions.retryMinute)
                     .buttonStyle(PillButtonStyle(primary: true, height: 24))
-            case .interrupted:
+            case .interrupted, .projectFolderMissing:
                 Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .transcriptionFailed:
                 Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))

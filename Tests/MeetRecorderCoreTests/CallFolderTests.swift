@@ -17,7 +17,7 @@ struct CallFolderTests {
     }
 
     @Test func `the Meet title gives the name and the code and drops the Chrome suffix`() {
-        let named = MeetTitle("Meet – Weekly sync - Google Chrome - Filippo")
+        let named = MeetTitle("Meet – Weekly sync - Google Chrome - Lavoro")
         #expect(named.name == "Weekly sync")
         #expect(named.code == nil)
         let coded = MeetTitle("Meet - xyz-abcd-efg")
@@ -43,7 +43,7 @@ struct CallFolderTests {
         let json = try jsonObject(folder.meta)
         let keys: Set<String> = [
             "version", "title", "meet_code", "start", "end", "duration_s", "video", "video_state", "delete_after", "not_visible",
-            "interrupted_at_s",
+            "interrupted_at_s", "video_declined",
         ]
         #expect(Set(json.keys) == keys)
         #expect(json["version"] as? Int == 1)
@@ -84,6 +84,24 @@ struct CallFolderTests {
         #expect(FileManager.default.fileExists(atPath: destination.path))
         #expect(meta.videoState == .saved)
         #expect(meta.video == destination.path)
+    }
+
+    @Test func `not saving is remembered in meta and an old meta without the key reads as not declined`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        let (folder, _) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"))
+        try folder.keepInQuarantine(days: 3)
+        #expect(try !folder.readMeta().videoDeclined)
+        try folder.keepInQuarantine(days: 3, declined: true)
+        #expect(try folder.readMeta().videoDeclined)
+        var json = try jsonObject(folder.meta)
+        json["video_declined"] = nil
+        try JSONSerialization.data(withJSONObject: json).write(to: folder.meta)
+        #expect(try !folder.readMeta().videoDeclined)
+        try folder.keepInQuarantine(days: 3, declined: true)
+        try Data("mp4".utf8).write(to: folder.video)
+        try folder.saveVideo(to: root.appendingPathComponent("saved/standup.mp4"))
+        #expect(try !folder.readMeta().videoDeclined)
     }
 
     @Test func `discarding removes the folder and the latest link to it`() throws {

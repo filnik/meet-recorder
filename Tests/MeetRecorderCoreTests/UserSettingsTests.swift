@@ -6,6 +6,16 @@ import Testing
 struct UserSettingsTests {
     let start = date(2026, 12, 7, 9, 45, 30)
 
+    @Test func `the default title pattern takes Meet windows and not other pages that say meet`() throws {
+        let regex = try Regex(Settings.defaultTitlePattern)
+        for title in ["Meet - Weekly sync", "Meet – abc-defg-hij - Google Chrome", "Google Meet", "Meet", "abc-defg-hij - meet.google.com"] {
+            #expect(title.contains(regex), "\(title)")
+        }
+        for title in ["Meeting notes – Google Docs", "Inbox - Gmail", "How to meet deadlines - Google Chrome"] {
+            #expect(!title.contains(regex), "\(title)")
+        }
+    }
+
     @Test func `projects come from the local file and are none while it is missing`() throws {
         let dir = try temporaryDirectory()
         defer { cleanup(dir) }

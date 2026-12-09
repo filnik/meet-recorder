@@ -6,7 +6,7 @@ public enum Settings {
     public static let pollSeconds = 2.0
     public static let startAfterSeconds = 5.0
     public static let stopAfterSeconds = 20.0
-    public static let defaultTitlePattern = "Meet|meet\\.google"
+    public static let defaultTitlePattern = "^(Google )?Meet( [-–—] |: |$)|meet\\.google\\.com"
     public static let titlePatternKey = "titlePattern"
     public static let chromeBundlePrefix = "com.google.Chrome"
     /// Failed recordings in a row after which the detector waits for the call to end.

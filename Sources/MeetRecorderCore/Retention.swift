@@ -37,8 +37,12 @@ public struct Retention: Sendable {
 
         for (url, meta) in metas {
             if let active, url.standardizedFileURL == active.standardizedFileURL { continue }
-            guard let start = meta?.start ?? Self.startFromName(url.lastPathComponent) else { continue }
-            guard now.timeIntervalSince(start) >= days * 86400 else { continue }
+            // `meta.delete_after` is the date the UI shows; the start plus the current days only when meta is unreadable.
+            if let meta {
+                guard now >= meta.deleteAfter else { continue }
+            } else {
+                guard let start = Self.startFromName(url.lastPathComponent), now.timeIntervalSince(start) >= days * 86400 else { continue }
+            }
             let prefix = url.standardizedFileURL.path + "/"
             if savedVideos.contains(where: { $0.hasPrefix(prefix) }) {
                 report.keptForSavedVideo.append(url.lastPathComponent)

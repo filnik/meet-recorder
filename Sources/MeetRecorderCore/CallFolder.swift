@@ -38,10 +38,13 @@ public struct CallMeta: Codable, Sendable, Equatable {
     public var notVisible: [Interval]
     /// "Registrazione interrotta alle HH:MM" is `start + interruptedAtS`.
     public var interruptedAtS: Double?
+    /// "Non salvare" was chosen: the video stays in quarantine and the recap row remembers it after a relaunch.
+    public var videoDeclined: Bool
 
     public init(
         title: String?, meetCode: String?, start: Date, end: Date? = nil, durationS: Double = 0, video: String?,
-        videoState: VideoState = .quarantine, deleteAfter: Date, notVisible: [Interval] = [], interruptedAtS: Double? = nil
+        videoState: VideoState = .quarantine, deleteAfter: Date, notVisible: [Interval] = [], interruptedAtS: Double? = nil,
+        videoDeclined: Bool = false
     ) {
         self.title = title
         self.meetCode = meetCode
@@ -53,6 +56,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         self.deleteAfter = deleteAfter
         self.notVisible = notVisible
         self.interruptedAtS = interruptedAtS
+        self.videoDeclined = videoDeclined
     }
 
     enum CodingKeys: String, CodingKey {
@@ -63,6 +67,24 @@ public struct CallMeta: Codable, Sendable, Equatable {
         case deleteAfter = "delete_after"
         case notVisible = "not_visible"
         case interruptedAtS = "interrupted_at_s"
+        case videoDeclined = "video_declined"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(Int.self, forKey: .version)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        meetCode = try c.decodeIfPresent(String.self, forKey: .meetCode)
+        start = try c.decode(Date.self, forKey: .start)
+        end = try c.decodeIfPresent(Date.self, forKey: .end)
+        durationS = try c.decode(Double.self, forKey: .durationS)
+        video = try c.decodeIfPresent(String.self, forKey: .video)
+        videoState = try c.decode(VideoState.self, forKey: .videoState)
+        deleteAfter = try c.decode(Date.self, forKey: .deleteAfter)
+        notVisible = try c.decode([Interval].self, forKey: .notVisible)
+        interruptedAtS = try c.decodeIfPresent(Double.self, forKey: .interruptedAtS)
+        // Written by older builds without it.
+        videoDeclined = try c.decodeIfPresent(Bool.self, forKey: .videoDeclined) ?? false
     }
 
     // Nullable keys are written as null, never left out.
@@ -79,6 +101,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         try c.encode(deleteAfter, forKey: .deleteAfter)
         try c.encode(notVisible, forKey: .notVisible)
         try c.encode(interruptedAtS, forKey: .interruptedAtS)
+        try c.encode(videoDeclined, forKey: .videoDeclined)
     }
 }
 
@@ -209,11 +232,13 @@ public struct CallFolder: Sendable {
         try JSON.write(file, to: markers)
     }
 
-    /// "Non salvare", or the recap closed without a choice: the video stays in quarantine until `days` after the start.
-    public func keepInQuarantine(days: Int) throws {
+    /// "Non salvare" (`declined`), or the recap closed without a choice: the video stays in quarantine until `days`
+    /// after the start.
+    public func keepInQuarantine(days: Int, declined: Bool = false) throws {
         var meta = try readMeta()
         guard meta.videoState != .saved else { return }
         meta.videoState = .quarantine
+        meta.videoDeclined = declined || meta.videoDeclined
         meta.deleteAfter = meta.start.addingTimeInterval(Double(days) * 86400)
         try write(meta)
     }
@@ -227,6 +252,7 @@ public struct CallFolder: Sendable {
         var meta = try readMeta()
         meta.video = destination.path
         meta.videoState = .saved
+        meta.videoDeclined = false
         try write(meta)
     }
 

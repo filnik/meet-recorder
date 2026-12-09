@@ -16,6 +16,7 @@ public protocol AppShell: AnyObject {
     func closePermissions()
     func showNotes(_ model: NotesWindowModel)
     func post(_ content: UNMutableNotificationContent, id: String)
+    func removeNotification(id: String)
 }
 
 /// Binds the core to the UI: the recording state into the models, the UI's actions into the core, the notes runs.
@@ -53,6 +54,8 @@ public final class AppCoordinator {
     private var runnerDone: [CallID: Bool] = [:]
     private var destinations: [CallID: URL] = [:]
     private var notesWindows: [CallID: NotesWindowModel] = [:]
+    /// The "Registrazione avviata" notification of the recording in progress, taken down when it ends.
+    var startNotificationID: String?
 
     public init(
         root: URL = MeetRecorderCore.Settings.meetRoot, defaults: UserDefaults = .standard,
@@ -165,7 +168,7 @@ public final class AppCoordinator {
         }
     }
 
-    private func statusChanged(from old: RecordingController.Status, to new: RecordingController.Status) {
+    func statusChanged(from old: RecordingController.Status, to new: RecordingController.Status) {
         switch new {
         case .recording:
             let meta = controller.currentFolder.flatMap { try? CallFolder(url: $0).readMeta() }
@@ -173,6 +176,7 @@ public final class AppCoordinator {
             frames = 0
             bytes = 0
             if let header, let folder = controller.currentFolder {
+                startNotificationID = "start-" + folder.path
                 shell?.post(MeetNotifications.recordingStarted(header, callFolder: folder.path), id: "start-" + folder.path)
             }
             pill.elapsed = 0
@@ -194,6 +198,10 @@ public final class AppCoordinator {
     }
 
     private func leaveRecording() {
+        if let id = startNotificationID {
+            shell?.removeNotification(id: id)
+            startNotificationID = nil
+        }
         pillPanel?.hide()
         pill.marker = nil
         hotKeys.unregisterAll()
@@ -240,7 +248,7 @@ public final class AppCoordinator {
             chooseDestination(id)
         case .dontSaveVideo(let id):
             guard let recap = recap(id) else { return }
-            keepInQuarantine(recap)
+            keepInQuarantine(recap, declined: true)
             retireIfDecided(recap)
         case .revealSavedVideo(let id):
             if case .saved(let url) = recap(id)?.video { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -290,12 +298,20 @@ public final class AppCoordinator {
     /// The actions of the two notifications.
     public func handleNotification(action: String, category: String, callFolder: String?) {
         switch action {
-        case MeetNotifications.stopAction: Task { await controller.stop() }
-        case MeetNotifications.stopAndDiscardAction: Task { await controller.stop(discard: true) }
+        case MeetNotifications.stopAction:
+            if Self.isRecording(callFolder, current: controller.currentFolder) { Task { await controller.stop() } }
+        case MeetNotifications.stopAndDiscardAction:
+            if Self.isRecording(callFolder, current: controller.currentFolder) { Task { await controller.stop(discard: true) } }
         case UNNotificationDefaultActionIdentifier:
             if category == MeetNotifications.notesReadyCategory, let callFolder { openNotes(callFolder) } else { shell?.showPopover() }
         default: break
         }
+    }
+
+    /// An old "Registrazione avviata" notification must not stop the recording of another call.
+    static func isRecording(_ callFolder: String?, current: URL?) -> Bool {
+        guard let callFolder, let current else { return false }
+        return callFolder == current.path
     }
 
     // MARK: Recaps
@@ -307,9 +323,16 @@ public final class AppCoordinator {
         guard recap(folder.path) == nil, let call = CallLibrary.read(folder) else { return }
         let recap = CallLibrary.recap(
             call, projects: menu.projects, selectedProject: defaults.string(forKey: Self.lastProjectKey))
+        // After a relaunch the row picks up where the notes run of this call stopped.
+        if runners[recap.id] == nil, let runner = NotesRunner.restored(callFolder: folder) {
+            runners[recap.id] = runner
+            runnerDone[recap.id] = if case .done = runner.state { true } else { false }
+            recap.notes = .started
+        }
         menu.recaps.insert(recap, at: 0)
         saveOpenRecaps()
         refreshRecent()
+        retireIfDecided(recap)
     }
 
     private func removeRecap(_ id: CallID) {
@@ -329,9 +352,9 @@ public final class AppCoordinator {
         removeRecap(recap.id)
     }
 
-    private func keepInQuarantine(_ recap: RecapModel) {
+    private func keepInQuarantine(_ recap: RecapModel, declined: Bool = false) {
         let folder = CallFolder(url: URL(fileURLWithPath: recap.id))
-        try? folder.keepInQuarantine(days: settings.quarantineDays)
+        try? folder.keepInQuarantine(days: settings.quarantineDays, declined: declined)
         if let meta = try? folder.readMeta() { recap.quarantineUntil = meta.deleteAfter }
         if recap.video == .undecided { recap.video = .notSaved }
     }

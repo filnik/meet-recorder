@@ -34,7 +34,7 @@ public enum ClaudeCommands {
         return "cd \(quote(projectRoot)) && \(env)\(claudeBinary) "
     }
 
-    /// `OPEN_TAB` of ~/.claude/shell/claude-restore.py: a new tab (or window) of iTerm2 that runs `item 1 of argv`.
+    /// Opens a new tab (or a window, when none is open) of iTerm2 that runs `item 1 of argv`.
     public static let openTabScript = """
         on run argv
           tell application "iTerm2"

@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// `frames-manifest.json`, tier 1 of clickup/scripts/workflows/extract_frames.py with `mode: "live"`.
+/// `frames-manifest.json`: the frames taken during the call (`mode: "live"`, `tier: 1`) and their contact sheets.
 public struct FramesManifest: Codable, Sendable, Equatable {
     public enum Source: String, Codable, Sendable {
         /// The Meet window.
@@ -67,7 +67,7 @@ public struct FramesManifest: Codable, Sendable, Equatable {
         case maxFrames = "max_frames"
     }
 
-    /// Groups frames, in time order, into sheets of `columns × rows`, named like extract_frames' `sheet_001.jpg`.
+    /// Groups frames, in time order, into sheets of `columns × rows`, named `sheet_001.jpg`, `sheet_002.jpg`…
     public static func sheets(for frames: [Frame], columns: Int = Settings.sheetColumns, rows: Int = Settings.sheetRows) -> [Sheet] {
         let perSheet = columns * rows
         let sorted = frames.sorted { $0.tS < $1.tS }
@@ -80,7 +80,7 @@ public struct FramesManifest: Codable, Sendable, Equatable {
     }
 }
 
-/// Draws the contact sheets the way extract_frames' ffmpeg `tile=4x4:padding=4:margin=4:color=white` does: white
+/// Draws the contact sheets the way ffmpeg's `tile=4x4:padding=4:margin=4:color=white` filter does: white
 /// border, tiles of 480×270. A frame of another shape is fitted inside its tile on dark gray.
 public enum SheetRenderer {
     public static let padding = 4

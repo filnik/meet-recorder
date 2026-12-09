@@ -3,6 +3,7 @@ import MeetRecorderCore
 import MeetRecorderNotes
 import MeetRecorderUI
 import Testing
+import UserNotifications
 @testable import MeetRecorderIntegration
 
 private func temporaryRoot() throws -> URL {
@@ -186,4 +187,71 @@ struct CoordinatorTests {
         #expect(meta.videoState == .saved)
         #expect(meta.video == destination.path)
     }
+
+    @Test func aRelaunchedRowRemembersNotSavingAndWhereTheNotesStopped() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        try call.keepInQuarantine(days: 3, declined: true)
+        let record: [String: Any] = [
+            "session_id": "s-1", "project_root": "/p/a", "account_config_dir": NSNull(), "started": "2026-12-07T10:32:00+01:00",
+            "ended": NSNull(), "state": "failed", "error": "Limite di Claude raggiunto", "log": "/dev/null",
+        ]
+        try JSONSerialization.data(withJSONObject: record).write(to: call.url.appendingPathComponent(CallFile.run))
+
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        #expect(recap.video == .notSaved)
+        #expect(recap.notes == .started)
+        guard case .failed = coordinator.runners[call.url.path]?.state else { Issue.record("no failed runner"); return }
+    }
+
+    @Test func aRelaunchedRowWithNotSavedAndDoneNotesIsRetired() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        try call.keepInQuarantine(days: 3, declined: true)
+        let sample = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("notes/Tests/MeetRecorderNotesTests/Fixtures/notes-sample.json")
+        try Data(contentsOf: sample).write(to: call.url.appendingPathComponent(CallFile.notes))
+
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        coordinator.addRecap(call.url)
+        #expect(coordinator.recap(call.url.path) == nil)
+        #expect(coordinator.menu.recent.map(\.id) == [call.url.path])
+    }
+
+    @Test func aStopNotificationActsOnlyOnTheRecordingInProgress() {
+        let current = URL(fileURLWithPath: "/m/2026-12-09 1000 Orbit Daily")
+        #expect(AppCoordinator.isRecording(current.path, current: current))
+        #expect(!AppCoordinator.isRecording("/m/2026-12-08 0900 Old", current: current))
+        #expect(!AppCoordinator.isRecording(current.path, current: nil))
+        #expect(!AppCoordinator.isRecording(nil, current: current))
+    }
+
+    @Test func theStartNotificationIsTakenDownWhenTheRecordingEnds() {
+        let coordinator = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        coordinator.startNotificationID = "start-/m/call"
+        coordinator.statusChanged(from: .recording(since: Date()), to: .saving)
+        coordinator.statusChanged(from: .saving, to: .idle)
+        #expect(shell.removed == ["start-/m/call"])
+    }
+}
+
+@MainActor
+private final class RecordingShell: AppShell {
+    var removed: [String] = []
+    func statusItemChanged(_ state: MenuBarState) {}
+    func showPopover() {}
+    func closePopover() {}
+    func showSettings() {}
+    func showPermissions() {}
+    func closePermissions() {}
+    func showNotes(_ model: NotesWindowModel) {}
+    func post(_ content: UNMutableNotificationContent, id: String) {}
+    func removeNotification(id: String) { removed.append(id) }
 }

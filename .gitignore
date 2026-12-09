@@ -5,3 +5,5 @@ dist/
 spike/meet-spike
 ui/renders/
 notes/renders/
+skill/call-notes/run.local.json
+__pycache__/

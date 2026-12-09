@@ -133,6 +133,19 @@ struct RunnerTests {
         #expect(failure.kind == .claudeNotFound)
     }
 
+    @Test func aMovedProjectFolderIsItsOwnFailureNotAMissingClaude() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("claude", "cat '\(Fixture.url("two-results.jsonl").path)'")
+        try FileManager.default.removeItem(at: setup.project)
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        guard case .failed(let failure) = runner.state else { Issue.record("not failed"); return }
+        #expect(failure.kind == .projectFolderMissing(setup.project.path))
+        #expect(failure.message(accountName: "claude") == "Cartella del progetto non trovata")
+        #expect(try setup.json("notes-run.json")["state"] as? String == "failed")
+    }
+
     @Test func failedMinuteIsPartialAndRetryRunsOnlyTheMinute() async throws {
         let setup = try FakeSetup()
         defer { setup.remove() }
@@ -185,5 +198,49 @@ struct RunnerTests {
         #expect(failure.phase == .write)
         #expect(failure.message(accountName: "claude") == "Note interrotte durante «Scrivo la minuta». La trascrizione è salvata.")
         try await waitUntil(5) { kill(child, 0) != 0 }
+    }
+
+    func record(_ setup: FakeSetup, state: String, error: String?) throws {
+        let object: [String: Any] = [
+            "session_id": "s-9", "project_root": setup.project.path, "account_config_dir": NSNull(),
+            "started": "2026-12-07T10:32:00+01:00", "ended": NSNull(), "state": state, "error": error ?? NSNull(),
+            "log": setup.folder.appendingPathComponent("notes-run.log").path,
+        ]
+        try JSONSerialization.data(withJSONObject: object).write(to: setup.folder.appendingPathComponent("notes-run.json"))
+    }
+
+    @Test func aRunnerRestoredAfterRelaunchShowsDoneFromNotesAndRecord() throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        #expect(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths) == nil)
+        try Data(contentsOf: Fixture.url("notes-sample.json")).write(to: setup.folder.appendingPathComponent("notes.json"))
+        try record(setup, state: "done", error: nil)
+        let runner = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths))
+        guard case .done = runner.state else { Issue.record("not done: \(runner.state)"); return }
+        #expect(runner.sessionId == "s-9")
+        #expect(runner.request?.projectRoot == setup.project.path)
+    }
+
+    @Test func aRestoredRunKilledMidwayIsInterruptedAndAFailedOneKeepsItsKind() throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try record(setup, state: "running", error: nil)
+        guard case .failed(let killed) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
+        else { Issue.record("not failed"); return }
+        #expect(killed.kind == .interrupted)
+        #expect(killed.phase == .transcribe && !killed.transcriptReady)
+
+        try FileManager.default.createDirectory(
+            at: setup.folder.appendingPathComponent("transcript"), withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: setup.folder.appendingPathComponent("transcript/transcript.srt"))
+        try record(setup, state: "partial", error: "Trascrizione pronta, la minuta non è riuscita.")
+        guard case .failed(let partial) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
+        else { Issue.record("not failed"); return }
+        #expect(partial.kind == .minuteFailed && partial.transcriptReady)
+
+        try record(setup, state: "failed", error: "Limite di Claude raggiunto, riprova alle 18:00")
+        guard case .failed(let limit) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
+        else { Issue.record("not failed"); return }
+        #expect(limit.kind == .usageLimit(resetsAt: nil))
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// `~/.claude/skills/call-notes/run.json`.
+/// `~/.claude/skills/call-notes/run.json`, with the rules of the optional, gitignored `run.local.json` added.
 public struct SkillRunConfig: Codable, Sendable, Equatable {
     public var model: String
     public var permissionMode: String
@@ -13,6 +13,36 @@ public struct SkillRunConfig: Codable, Sendable, Equatable {
         self.allowedTools = allowedTools
         self.disallowedTools = disallowedTools
     }
+
+    /// What the app reads of `run.local.json`; its other keys are for the skill.
+    struct LocalRules: Decodable {
+        var allowedTools: [String]?
+        var disallowedTools: [String]?
+    }
+
+    /// nil when `run.json` is missing or invalid, or when `run.local.json` exists and is invalid: a broken local file
+    /// must not drop its deny rules silently. When the skill folder is a link, a Read rule for the folder it points
+    /// to is added: Claude Code checks a Read against the resolved path too.
+    public static func load(_ path: String, local: String?) -> SkillRunConfig? {
+        let fileManager = FileManager.default
+        guard let data = fileManager.contents(atPath: path),
+            var config = try? NotesJSON.decoder.decode(SkillRunConfig.self, from: data)
+        else { return nil }
+        if let local, fileManager.fileExists(atPath: local) {
+            guard let data = fileManager.contents(atPath: local),
+                let rules = try? NotesJSON.decoder.decode(LocalRules.self, from: data)
+            else { return nil }
+            config.allowedTools += rules.allowedTools ?? []
+            config.disallowedTools += rules.disallowedTools ?? []
+        }
+        let folder = (path as NSString).deletingLastPathComponent
+        if let resolved = realpath(folder, nil) {
+            defer { free(resolved) }
+            let target = String(cString: resolved)
+            if target != folder { config.allowedTools.append("Read(/\(target)/**)") }
+        }
+        return config
+    }
 }
 
 /// Where the runner finds its programs. `standard` is the layout of docs/contracts.md.
@@ -24,9 +54,11 @@ public struct NotesPaths: Sendable, Equatable {
     public var claude: String
     public var schema: String
     public var runConfig: String
+    public var localRunConfig: String?
 
     public init(
-        python: String, prepareScript: String, verifyScript: String, claude: String, schema: String, runConfig: String
+        python: String, prepareScript: String, verifyScript: String, claude: String, schema: String, runConfig: String,
+        localRunConfig: String? = nil
     ) {
         self.python = python
         self.prepareScript = prepareScript
@@ -34,6 +66,7 @@ public struct NotesPaths: Sendable, Equatable {
         self.claude = claude
         self.schema = schema
         self.runConfig = runConfig
+        self.localRunConfig = localRunConfig
     }
 
     public static var standard: NotesPaths {
@@ -41,8 +74,9 @@ public struct NotesPaths: Sendable, Equatable {
         let skill = "\(home)/.claude/skills/call-notes"
         return NotesPaths(
             python: "python3", prepareScript: "\(skill)/scripts/prepare.py",
-            verifyScript: "\(home)/.claude/skills/meeting-notes/scripts/verify_quotes.py",
-            claude: "\(home)/.local/bin/claude", schema: "\(skill)/notes.schema.json", runConfig: "\(skill)/run.json")
+            verifyScript: "\(skill)/scripts/verify_quotes.py", claude: "\(home)/.local/bin/claude",
+            schema: "\(skill)/notes.schema.json", runConfig: "\(skill)/run.json",
+            localRunConfig: "\(skill)/run.local.json")
     }
 }
 

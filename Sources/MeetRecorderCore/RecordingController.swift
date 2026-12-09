@@ -41,6 +41,9 @@ public final class RecordingController {
     private var meters: Task<Void, Never>?
     private var lastSweep: Date?
     private var screenErrorLogged = false
+    /// Between the start request and the recorder being up; a stop arriving then waits for it.
+    private var starting = false
+    private var stopDuringStart: (reason: String, discard: Bool)?
 
     public init(root: URL = Settings.meetRoot, log: EventLog = .shared) {
         self.root = root
@@ -132,7 +135,12 @@ public final class RecordingController {
     private func handle(_ event: CallDetector.Event) async {
         switch event {
         case .start(let window): await startRecording(window)
-        case .stop(let reason): await finish(reason: reason.rawValue, discard: reason == .discarded)
+        case .stop(let reason):
+            if starting {
+                stopDuringStart = (reason.rawValue, reason == .discarded)
+            } else {
+                await finish(reason: reason.rawValue, discard: reason == .discarded)
+            }
         case .meetHidden:
             hiddenSince = Date()
             recorder?.setMeetVisible(false)
@@ -168,9 +176,13 @@ public final class RecordingController {
         recorder.onFailure = { [weak self] error in
             Task { @MainActor in await self?.recorderFailed(error) }
         }
+        starting = true
+        stopDuringStart = nil
+        defer { starting = false }
         do {
             try await recorder.start()
         } catch {
+            stopDuringStart = nil
             let failure = error as? RecorderError ?? RecorderError.from(error)
             log.emit("start_failed", ["folder": folder.url.lastPathComponent, "error": failure.description, "retry": failure.retry])
             try? folder.discard(root: root)
@@ -184,6 +196,12 @@ public final class RecordingController {
         self.meta = meta
         hidden = []
         hiddenSince = nil
+        if let stop = stopDuringStart {
+            stopDuringStart = nil
+            starting = false
+            await finish(reason: stop.reason, discard: stop.discard)
+            return
+        }
         currentFolder = folder.url
         notice = nil
         status = .recording(since: start)
@@ -211,7 +229,7 @@ public final class RecordingController {
     /// Stops a recording in progress properly, for Quit.
     public func shutdown() async {
         loop?.cancel()
-        while status == .saving, recorder == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        while starting || (status == .saving && recorder == nil) { try? await Task.sleep(for: .milliseconds(100)) }
         if recorder != nil {
             _ = detector.stopManually()
             await finish(reason: "quit", discard: false)

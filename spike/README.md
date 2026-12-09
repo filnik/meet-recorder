@@ -17,7 +17,6 @@ tracce audio e misura tutto. Serve a rispondere alle domande aperte del piano pr
 
 Senza il primo lo spike esce con codice 2 e stampa l'errore di ScreenCaptureKit
 (`SCStreamErrorDomain -3801`, "L'utente ha rifiutato i permessi TCC…"); senza il secondo esce con codice 3.
-All'8 dicembre iTerm2 aveva il Microfono ma non la Registrazione schermo.
 
 ## Smoke test (20 secondi, senza call)
 

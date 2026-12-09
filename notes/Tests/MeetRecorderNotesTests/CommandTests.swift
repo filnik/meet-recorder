@@ -47,6 +47,42 @@ struct CommandTests {
         #expect(String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == folder)
     }
 
+    @Test func runLocalJsonAddsItsRulesAndAnInvalidOneStopsTheRun() throws {
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("run-config-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let resolved = try #require(realpath(temporary.path, nil))
+        defer { free(resolved) }
+        let dir = URL(fileURLWithPath: String(cString: resolved))
+        let base = dir.appendingPathComponent("run.json").path
+        let local = dir.appendingPathComponent("run.local.json").path
+        try #"{"model":"sonnet","permission_mode":"dontAsk","allowed_tools":["Read"],"disallowed_tools":["WebFetch"]}"#
+            .write(toFile: base, atomically: true, encoding: .utf8)
+        let plain = SkillRunConfig(
+            model: "sonnet", permissionMode: "dontAsk", allowedTools: ["Read"], disallowedTools: ["WebFetch"])
+        #expect(SkillRunConfig.load(base, local: local) == plain)
+
+        try #"{"allowed_tools":["Bash(board --json)"],"disallowed_tools":["Bash(board-write *)"],"tickets":{"section":"x"}}"#
+            .write(toFile: local, atomically: true, encoding: .utf8)
+        var merged = plain
+        merged.allowedTools.append("Bash(board --json)")
+        merged.disallowedTools.append("Bash(board-write *)")
+        #expect(SkillRunConfig.load(base, local: local) == merged)
+
+        let link = dir.appendingPathComponent("linked")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: dir.path)
+        var linked = merged
+        linked.allowedTools.append("Read(/\(dir.path)/**)")
+        let viaLink = SkillRunConfig.load(
+            link.appendingPathComponent("run.json").path, local: link.appendingPathComponent("run.local.json").path)
+        #expect(viaLink == linked)
+
+        try "{".write(toFile: local, atomically: true, encoding: .utf8)
+        #expect(SkillRunConfig.load(base, local: local) == nil)
+        #expect(NotesPaths.standard.verifyScript.hasSuffix("/.claude/skills/call-notes/scripts/verify_quotes.py"))
+        #expect(NotesPaths.standard.localRunConfig?.hasSuffix("/.claude/skills/call-notes/run.local.json") == true)
+    }
+
     @Test func claudeArgumentsPutThePromptBeforeTheToolLists() {
         let config = SkillRunConfig(
             model: "claude-sonnet-5-5", permissionMode: "dontAsk", allowedTools: ["Read", "Bash(python3:*)"],
