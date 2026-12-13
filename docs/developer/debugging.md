@@ -23,7 +23,8 @@ Events worth knowing:
 | `launch` | App start | Bundle path, version, screen and microphone permission state, the title pattern, macOS version |
 | `windows` | The candidate Chrome windows change | Which titles matched the pattern |
 | `audio` | Chrome's audio state changes | Whether Chrome holds the input; which processes use the microphone |
-| `in_call` | The detector's inputs change | Why a recording did or did not start (`chrome_window`, `chrome_input`, `keep_alive`, `suppressed`) |
+| `in_call` | The detector's inputs change | Why a recording did or did not start (`chrome_window`, `chrome_input`, `keep_alive`, `suppressed`, `asking`) |
+| `ask`, `ask_answered`, `ask_withdrawn` | **Chiedi ogni volta**: a call found, the answer (`record`), the call ended without **Registra** | Whether a missing recording was declined or never answered |
 | `start_failed`, `rec_error`, `error` | Something failed | The error and whether a retry follows |
 | `meet_hidden`, `meet_visible` | The recorded window stops or starts showing Meet | |
 | `marker`, `discarded`, `call_saved` | User actions and the end of a call | |

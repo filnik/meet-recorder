@@ -21,10 +21,10 @@ When a recording ends, the call appears as a recap at the top of the popover, an
 | Choice | What happens |
 |---|---|
 | **Salva…** (Save…) | A save panel opens with a name like `2026-12-07 0945 Title.mp4`. The MP4 is moved out of the call folder to the place you choose, with a progress bar. Once saved, the row says **Salvato in …** (Saved in …) with **Mostra** (Show). A saved video is never deleted by the app. |
-| **Non salvare** (Don't save) | The video stays in quarantine and is deleted with its call folder when the quarantine ends. The button stays selected and you can still choose **Salva…** until then. |
+| **Non salvare** (Don't save) | The video stays in quarantine and is deleted with its call folder when the quarantine ends. The two buttons give way to **Non salvato: si cancella il 14 dic** (Not saved: deleted on 14 Dec), and **Salva…** stays next to it until then, in case you change your mind. |
 | **Chiudi** without choosing | Same as **Non salvare**. |
 
-The line under the buttons says until when the video stays: **Resta in quarantena fino al 14 dic, poi si cancella** (Stays in quarantine until 14 Dec, then it is deleted).
+Before you choose, the line under the buttons says until when the video stays: **Resta in quarantena fino al 14 dic, poi si cancella** (Stays in quarantine until 14 Dec, then it is deleted).
 
 The save panel opens first in the folder set in [Settings](settings.md) (`~/Documents/Call` by default), and after that in the last folder you used.
 

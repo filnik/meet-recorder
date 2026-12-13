@@ -89,6 +89,13 @@ public enum Fmt {
             : "Resta in quarantena fino \(until), poi si cancella"
     }
 
+    /// `Non salvato: si cancella il 14 dic`, `… l'8 dic`: the row after "Non salvare".
+    public static func notSaved(until date: Date, calendar: Calendar = .current) -> String {
+        let dayNumber = calendar.component(.day, from: date)
+        let article = [1, 8, 11].contains(dayNumber) ? "l'" : "il "
+        return "Non salvato: si cancella \(article)\(shortDate(date, calendar: calendar))"
+    }
+
     public static func quarantineAfterError(until date: Date, calendar: Calendar = .current) -> String {
         "Il video resta in quarantena fino \(untilDay(date, calendar: calendar))."
     }

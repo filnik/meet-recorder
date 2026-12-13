@@ -35,13 +35,13 @@ The build is never notarized: the script signs with the hardened runtime and no 
 
 ## First launch
 
-On first launch a window titled **Meet Recorder** says **Tre permessi, poi parte da sola** (Three permissions, then it starts on its own). Each row has a **Consenti…** (Allow…) button, and turns into **Consentito** (Allowed) or **Negato** (Denied).
+On first launch a window titled **Meet Recorder** says **Tre permessi, poi è pronta** (Three permissions, then it is ready). Each row has a **Consenti…** (Allow…) button, and turns into **Consentito** (Allowed) or **Negato** (Denied).
 
 | Row in the window | macOS permission | What it enables | If denied |
 |---|---|---|---|
 | **Registrazione schermo e audio di sistema** | Screen & System Audio Recording | Listing Chrome's windows, recording the Meet window and the call audio | No call is ever detected or recorded. The popover says **Meet Recorder non può registrare lo schermo**. |
 | **Microfono** | Microphone | Your voice, on the second audio track ("Tu") | The microphone track stays silent; "who spoke when" cannot tell you apart. |
-| **Notifiche** | Notifications | The **Registrazione avviata** and **Note pronte** notifications | No notifications. Recording and notes still work. |
+| **Notifiche** | Notifications | The **Call rilevata**, **Registrazione avviata** and **Note pronte** notifications | No notifications. Recording and notes still work; the question about a call is still on the floating panel and in the popover. |
 
 When a permission is denied, the window shows **Apri Impostazioni di Sistema** (Open System Settings), which opens the matching page of **System Settings → Privacy & Security**. Click **Fine** (Done) when all three are granted, or **Più tardi** (Later) to close the window. It does not open again on its own after either button.
 

@@ -22,8 +22,8 @@ Meet Recorder is three Swift packages and an app target. The parts meet through 
 | Type | File | Role |
 |---|---|---|
 | `SystemProbe` | `SystemProbe.swift` | One snapshot: Chrome windows from ScreenCaptureKit (`SCShareableContent`), and per-process audio input and output from Core Audio's process objects, so the app's own microphone use is not counted as Chrome's. |
-| `CallDetector` | `CallDetector.swift` | Pure state machine (no clock, no I/O): `idle` → `pending` → `recording`, with start after 5 s, stop after 20 s out, keep-alive while the recorded window exists and Chrome holds the input, suppression after a manual stop or 3 failures. Unit-tested. |
-| `RecordingController` | `RecordingController.swift` | `@MainActor @Observable`. Polls every 2 s, feeds the detector, starts and stops the `Recorder`, writes `meta.json`, runs retention, publishes `status`, `levels`, `currentFolder`, `lastFolder`. |
+| `CallDetector` | `CallDetector.swift` | Pure state machine (no clock, no I/O): `idle` → `pending` → `recording`, or `idle` → `pending` → `asking` → `recording` in `.ask` mode (`accept` / `decline`, withdrawn with `askWithdrawn` 20 s after the call ends), with start after 5 s, stop after 20 s out, keep-alive while the recorded window exists and Chrome holds the input, suppression after a manual stop or 3 failures. Unit-tested. |
+| `RecordingController` | `RecordingController.swift` | `@MainActor @Observable`. Polls every 2 s, feeds the detector, starts and stops the `Recorder`, writes `meta.json`, runs retention, publishes `status`, `levels`, `currentFolder`, `lastFolder` and the open `question`. |
 | `Recorder` | `Recorder.swift` | One `SCStream` on the Meet window (`desktopIndependentWindow`) with system audio and microphone; `AVAssetWriter` to fragmented MP4: HEVC (hardware first, default encoder as fallback) and two AAC mono tracks. A second stream on the main display, only for keyframes, when "present" is on. Stops on low disk. |
 | `KeyframeDetector`, `Keyframes`, `FramesManifest` | | Pick stills when the picture changes and settles, write JPEGs, contact sheets and the manifest. |
 | `Levels`, `VoiceActivity`, `WhisperAudio` | | dBFS per 100 ms per track; me/others segments with the speaker bleed estimated; the 16 kHz WAV gated by "me". |
@@ -35,12 +35,13 @@ Meet Recorder is three Swift packages and an app target. The parts meet through 
 ## Flow of one call
 
 1. `RecordingController.tick()` takes a snapshot and passes it to `CallDetector.observe`.
-2. On `.start`, `CallFolder.create` makes the folder and `meta.json`, and `Recorder.start()` opens the stream and the writer.
-3. `AppCoordinator` sees `status == .recording`: posts **Registrazione avviata**, shows the pill, registers <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> (Carbon `RegisterEventHotKey`, no Accessibility permission).
-4. On `.stop`, the controller sets `.saving`, closes the writer, completes `meta.json`, then off the main actor writes levels, keyframes and sheets, voice activity and the WAV.
-5. `lastFolder` changes; the coordinator adds a recap row (`CallLibrary.recap`).
-6. **Salva…** moves `call.mp4` (`CallFolder.saveVideo`); **Non salvare** and **Chiudi** call `keepInQuarantine`.
-7. **Fai le note** writes `notes-request.json` and starts a `NotesRunner`.
+2. In `.ask` mode (**Chiedi ogni volta**) the detector sends `.ask` instead: the controller publishes `question`, and the coordinator shows it on the pill's panel (`PillModel.prompt`), posts **Call rilevata** and maps it to `SessionState.asking` for the popover. **Registra** calls `recordAskedCall()`, which gets `.start` from `CallDetector.accept`; **Non registrare** calls `declineAskedCall()`. Answers carry the question id and act only on the current question. Nothing is captured before `.start`.
+3. On `.start`, `CallFolder.create` makes the folder and `meta.json`, and `Recorder.start()` opens the stream and the writer.
+4. `AppCoordinator` sees `status == .recording`: posts **Registrazione avviata**, shows the pill, registers <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> (Carbon `RegisterEventHotKey`, no Accessibility permission).
+5. On `.stop`, the controller sets `.saving`, closes the writer, completes `meta.json`, then off the main actor writes levels, keyframes and sheets, voice activity and the WAV.
+6. `lastFolder` changes; the coordinator adds a recap row (`CallLibrary.recap`).
+7. **Salva…** moves `call.mp4` (`CallFolder.saveVideo`); **Non salvare** and **Chiudi** call `keepInQuarantine`.
+8. **Fai le note** writes `notes-request.json` and starts a `NotesRunner`.
 
 ## Notes package
 

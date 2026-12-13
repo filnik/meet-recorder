@@ -38,6 +38,15 @@ struct UserSettingsTests {
         #expect(Settings.quarantineDays(defaults) == 3)
     }
 
+    @Test func `the recording start asks by default and keeps automatic once set`() throws {
+        let defaults = try #require(UserDefaults(suiteName: "meet-recorder-tests-\(UUID().uuidString)"))
+        #expect(Settings.recordingStart(defaults) == .ask)
+        defaults.set("automatic", forKey: Settings.recordingStartKey)
+        #expect(Settings.recordingStart(defaults) == .automatic)
+        defaults.set("other", forKey: Settings.recordingStartKey)
+        #expect(Settings.recordingStart(defaults) == .ask)
+    }
+
     @Test func `the note goes to the last marker and an empty note clears it`() throws {
         let root = try temporaryDirectory()
         defer { cleanup(root) }

@@ -38,7 +38,7 @@ public struct PopoverView: View {
     private var content: some View {
         VStack(spacing: 8) {
             if let status = slots.status?() { status }
-            SessionCard(session: $model.session)
+            SessionCard(session: $model.session, asksBeforeRecording: model.asksBeforeRecording)
             ForEach(model.recaps) { recap in
                 RecapRowView(recap: recap, projects: model.projects, now: model.now)
             }
@@ -48,9 +48,10 @@ public struct PopoverView: View {
     }
 }
 
-/// The card of the call in progress, or the idle / denied / saving line.
+/// The card of the call in progress, the question about a call found, or the idle / denied / saving line.
 struct SessionCard: View {
     @Binding var session: SessionState
+    var asksBeforeRecording = true
     @Environment(\.actionSink) private var send
     @Environment(\.colorScheme) private var scheme
 
@@ -62,9 +63,13 @@ struct SessionCard: View {
                 HStack(alignment: .top, spacing: 10) {
                     AppMark(size: 18, ringColor: p.sec, dotColor: p.sec, dotRatio: 6 / 16)
                         .padding(.top, 1)
-                    Text("In attesa di Meet — parte da sola quando entri in una call")
+                    Text(asksBeforeRecording
+                        ? "In attesa di Meet — quando entri in una call ti chiedo se registrare"
+                        : "In attesa di Meet — parte da sola quando entri in una call")
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            case .asking(let prompt):
+                asking(prompt, p)
             case .permissionDenied:
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -146,6 +151,35 @@ struct SessionCard: View {
             }
         }
         .buttonStyle(WideButtonStyle(kind: .stop, height: 30, radius: 9))
+    }
+
+    @ViewBuilder
+    private func asking(_ prompt: CallPrompt, _ p: Palette) -> some View {
+        CallTitle(header: prompt.header)
+        if prompt.declined {
+            HStack(spacing: 12) {
+                Text("Non registrata").font(.system(size: 12)).foregroundStyle(p.sec)
+                Spacer(minLength: 0)
+                Button("Registra questa call") { send(.recordCall(prompt.id)) }
+                    .buttonStyle(SmallButtonStyle())
+            }
+        } else {
+            Text("Call rilevata: registro solo se premi Registra")
+                .font(.system(size: 12))
+                .foregroundStyle(p.sec)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Non registrare") { send(.dontRecordCall(prompt.id)) }
+                    .buttonStyle(SmallButtonStyle(height: 28, radius: 8, fontSize: 13))
+                Button { send(.recordCall(prompt.id)) } label: {
+                    HStack(spacing: 7) {
+                        Circle().fill(Color.recRed).frame(width: 8, height: 8)
+                        Text("Registra")
+                    }
+                }
+                .buttonStyle(WideButtonStyle(kind: .stop, height: 28, radius: 8))
+            }
+        }
     }
 
     private func meterRow(_ label: String, _ dB: Double, _ accessibility: String, _ p: Palette) -> some View {

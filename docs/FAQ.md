@@ -53,7 +53,7 @@ Saved videos and notes written into your projects are not touched, unless you sa
 ## Recording
 
 ### Nothing was recorded
-A recording starts only when all of these hold for 5 seconds: the app is running, it has the Screen Recording permission, a **Chrome** window has a Meet-like title, and Chrome is using the microphone input.
+A call is noticed only when all of these hold for 5 seconds: the app is running, it has the Screen Recording permission, a **Chrome** window has a Meet-like title, and Chrome is using the microphone input. With **Chiedi ogni volta** (the default) the app then asks, and records only after **Registra**.
 
 **Solution:** check each one:
 
@@ -62,6 +62,7 @@ A recording starts only when all of these hold for 5 seconds: the app is running
 3. The call is in Google Chrome, not in another browser or the Meet app on a phone.
 4. The window title starts with `Meet` or `Google Meet`, or contains `meet.google.com`. If yours is different, set your own pattern ([Settings](guide/settings.md#title-pattern)).
 5. You stopped a recording with **Ferma** earlier in the same call: the app waits until the call has been over for 20 seconds.
+6. You answered **Non registrare**, or did not answer: open the popover and press **Registra questa call** or **Registra** while the call lasts.
 
 If all hold, read the `in_call` and `start_failed` events in today's log, `~/Library/Logs/MeetRecorder/<date>.jsonl` ([Logs and debugging](developer/debugging.md#detection-does-not-trigger)). A recording that fails to start is reported only there.
 

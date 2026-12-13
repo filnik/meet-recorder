@@ -138,6 +138,30 @@ struct CoordinatorTests {
         #expect(coordinator.menu.recent.map(\.id) == [second.url.path])
     }
 
+    @Test func notSavingShowsTheChoiceWithTheDeleteDateAndSavingStaysPossible() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(
+            root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        #expect(recap.video == .undecided)
+
+        coordinator.handle(.dontSaveVideo(call.url.path))
+        let meta = try call.readMeta()
+        #expect(meta.videoDeclined)
+        #expect(recap.video == .notSaved)
+        #expect(recap.quarantineUntil == meta.deleteAfter)
+        #expect(Fmt.notSaved(until: recap.quarantineUntil).hasPrefix("Non salvato: si cancella "))
+        #expect(coordinator.recap(call.url.path) != nil)
+
+        let destination = root.appendingPathComponent("saved/Orbit Daily.mp4")
+        await coordinator.move(recap, to: destination)
+        #expect(recap.video == .saved(destination))
+        #expect(try !call.readMeta().videoDeclined)
+    }
+
     @Test func makingNotesWritesTheRequestOfTheChosenProjectAndStartsTheRun() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -308,6 +332,84 @@ struct CoordinatorTests {
         #expect(!AppCoordinator.isRecording(nil, current: current))
     }
 
+    @Test func aCallFoundAsksOnThePillAndANotificationAndNonRegistrareLeavesOnlyThePopover() {
+        let coordinator = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        var panels = 0
+        coordinator.makePillPanel = { _, _ in
+            panels += 1
+            return nil
+        }
+        let question = CallQuestion(id: "q1", title: MeetTitle("Meet - Orbit Daily"))
+        let prompt = CallPrompt(id: "q1", header: CallHeader(title: "Orbit Daily", code: nil))
+
+        coordinator.questionChanged(from: nil, to: question)
+        #expect(coordinator.pill.prompt == prompt)
+        #expect(panels == 1)
+        #expect(shell.posted == ["ask-q1"])
+        #expect(sessionWhileIdle(AppCoordinator.prompt(question)) == .asking(prompt))
+
+        var declined = question
+        declined.declined = true
+        coordinator.questionChanged(from: question, to: declined)
+        #expect(coordinator.pill.prompt == nil)
+        #expect(shell.removed == ["ask-q1"])
+        #expect(sessionWhileIdle(AppCoordinator.prompt(declined)) == .asking(CallPrompt(id: "q1", header: prompt.header, declined: true)))
+
+        coordinator.questionChanged(from: declined, to: nil)
+        #expect(shell.removed == ["ask-q1"])
+        #expect(shell.posted == ["ask-q1"])
+        #expect(sessionWhileIdle(nil) == .idle)
+    }
+
+    @Test func theCallEndingWithdrawsAnUnansweredQuestionAndTheNextCallAsksAgain() {
+        let coordinator = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        coordinator.makePillPanel = { _, _ in nil }
+        let first = CallQuestion(id: "q1", title: MeetTitle("Meet - Orbit Daily"))
+        let second = CallQuestion(id: "q2", title: MeetTitle("Meet – abc-defg-hij"))
+
+        coordinator.questionChanged(from: nil, to: first)
+        coordinator.questionChanged(from: first, to: nil)
+        #expect(coordinator.pill.prompt == nil)
+        #expect(shell.removed == ["ask-q1"])
+        #expect(coordinator.askNotificationID == nil)
+
+        coordinator.questionChanged(from: nil, to: second)
+        #expect(shell.posted == ["ask-q1", "ask-q2"])
+        #expect(coordinator.pill.prompt?.header == CallHeader(title: nil, code: "abc-defg-hij"))
+    }
+
+    @Test func anAnswerActsOnlyOnTheQuestionOfTheCallInProgress() {
+        let current = CallQuestion(id: "q2", title: MeetTitle("Meet - Orbit Daily"))
+        #expect(AppCoordinator.isAsked("q2", current: current))
+        #expect(!AppCoordinator.isAsked("q1", current: current))
+        #expect(!AppCoordinator.isAsked("q2", current: nil))
+        #expect(!AppCoordinator.isAsked(nil, current: current))
+    }
+
+    @Test func theRecordingStartAsksByDefaultAndTheSettingReachesTheDetector() {
+        let defaults = freshDefaults()
+        let coordinator = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        #expect(coordinator.settings.recordingStart == .ask)
+        #expect(coordinator.controller.recordingStart == .ask)
+        #expect(coordinator.menu.asksBeforeRecording)
+
+        coordinator.settings.recordingStart = .automatic
+        coordinator.handle(.settingsChanged)
+        #expect(defaults.string(forKey: Settings.recordingStartKey) == "automatic")
+        #expect(coordinator.controller.recordingStart == .automatic)
+        #expect(!coordinator.menu.asksBeforeRecording)
+        let relaunched = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        #expect(relaunched.controller.recordingStart == .automatic)
+    }
+
     @Test func theStartNotificationIsTakenDownWhenTheRecordingEnds() {
         let coordinator = AppCoordinator(
             root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
@@ -320,9 +422,16 @@ struct CoordinatorTests {
     }
 }
 
+private func sessionWhileIdle(_ question: CallPrompt?) -> SessionState {
+    SessionMapper.session(
+        status: .idle, header: nil, levels: .silent, recordsDisplay: false, frames: 0, bytes: 0, screenGranted: true,
+        now: Date(), question: question)
+}
+
 @MainActor
 private final class RecordingShell: AppShell {
     var removed: [String] = []
+    var posted: [String] = []
     var popovers = 0
     var notes: [NotesWindowModel] = []
     func statusItemChanged(_ state: MenuBarState) {}
@@ -332,6 +441,6 @@ private final class RecordingShell: AppShell {
     func showPermissions() {}
     func closePermissions() {}
     func showNotes(_ model: NotesWindowModel) { notes.append(model) }
-    func post(_ content: UNMutableNotificationContent, id: String) {}
+    func post(_ content: UNMutableNotificationContent, id: String) { posted.append(id) }
     func removeNotification(id: String) { removed.append(id) }
 }

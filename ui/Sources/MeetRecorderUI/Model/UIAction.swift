@@ -11,6 +11,10 @@ public enum UIAction: Equatable, Sendable {
     case openRecent(CallID)
     case openSystemSettings(PermissionKind)
 
+    // Call found in "Chiedi ogni volta" mode (pill, popover); the id is `CallPrompt.id`
+    case recordCall(String)
+    case dontRecordCall(String)
+
     // Recap row
     /// "Salva…": close the popover, run `SaveVideoPanel`, then move the MP4.
     case saveVideo(CallID)

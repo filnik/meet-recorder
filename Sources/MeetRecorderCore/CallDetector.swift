@@ -38,6 +38,7 @@ public struct CallSnapshot: Sendable, Equatable {
 }
 
 /// Decides when a call starts and ends, from snapshots and the time they were taken. Pure: no clock, no I/O.
+/// In `.ask` mode a call found is a question (`ask`) and nothing is recorded until `accept`.
 public struct CallDetector: Sendable {
     public enum StopReason: String, Sendable, Equatable {
         case callEnded = "call ended"
@@ -47,6 +48,10 @@ public struct CallDetector: Sendable {
 
     public enum Event: Sendable, Equatable {
         case start(CallWindow)
+        /// In call in `.ask` mode: the user decides whether to record.
+        case ask(CallWindow)
+        /// The call asked about ended without a "Registra".
+        case askWithdrawn
         case stop(StopReason)
         /// The recorded window stopped showing Meet (another tab, closed): no frames until `meetVisible`.
         case meetHidden
@@ -57,21 +62,36 @@ public struct CallDetector: Sendable {
         case idle
         /// In call, waiting for `startAfter` seconds.
         case pending(since: Date)
+        /// In call in `.ask` mode, waiting for `accept`; `declined` after "Non registrare", still acceptable.
+        case asking(window: CallWindow, declined: Bool)
         case recording(window: UInt32, since: Date)
     }
 
     public let startAfter: TimeInterval
     public let stopAfter: TimeInterval
+    /// Read when the in-call delay is over, so a change applies from the next call.
+    public var mode: RecordingStart
     public private(set) var phase: Phase = .idle
     public private(set) var meetVisible = true
     public private(set) var failuresInRow = 0
     /// After a manual stop or too many failures, no new recording until the call has been over for `stopAfter`.
     public private(set) var suppressed = false
     private var outSince: Date?
+    /// "Registra" was given for this call: a retry after a failure does not ask again.
+    private var consented = false
 
-    public init(startAfter: TimeInterval = Settings.startAfterSeconds, stopAfter: TimeInterval = Settings.stopAfterSeconds) {
+    public init(
+        mode: RecordingStart = .ask, startAfter: TimeInterval = Settings.startAfterSeconds,
+        stopAfter: TimeInterval = Settings.stopAfterSeconds
+    ) {
+        self.mode = mode
         self.startAfter = startAfter
         self.stopAfter = stopAfter
+    }
+
+    public var isAsking: Bool {
+        if case .asking = phase { return true }
+        return false
     }
 
     public var isRecording: Bool {
@@ -104,12 +124,14 @@ public struct CallDetector: Sendable {
                     suppressed = false
                     failuresInRow = 0
                     outSince = nil
+                    consented = false
                 }
                 phase = .idle
                 return []
             }
             guard inCall else {
                 phase = .idle
+                consented = false
                 return []
             }
             let since: Date
@@ -118,10 +140,30 @@ public struct CallDetector: Sendable {
                 phase = .pending(since: since)
                 return []
             }
-            phase = .recording(window: window.id, since: now)
-            meetVisible = window.matches
-            outSince = nil
-            return [.start(window)]
+            if mode == .ask && !consented {
+                phase = .asking(window: window, declined: false)
+                outSince = nil
+                return [.ask(window)]
+            }
+            return begin(window, at: now)
+
+        case .asking(let window, let declined):
+            // Like `keepAlive`: switching tab during the question does not withdraw it.
+            let alive = inCall || snapshot.chromeInput && snapshot.windows.contains { $0.id == window.id }
+            if alive {
+                outSince = nil
+            } else if outSince == nil {
+                outSince = now
+            }
+            if let since = outSince, now.timeIntervalSince(since) >= stopAfter {
+                phase = .idle
+                outSince = nil
+                consented = false
+                return [.askWithdrawn]
+            }
+            let current = Self.pick(snapshot.meetWindows) ?? window
+            phase = .asking(window: current, declined: declined)
+            return []
 
         case .recording(let id, _):
             var events: [Event] = []
@@ -143,6 +185,19 @@ public struct CallDetector: Sendable {
         }
     }
 
+    /// "Registra" on the question, also after "Non registrare": the recording starts as in `.automatic` mode.
+    public mutating func accept(at now: Date) -> [Event] {
+        guard case .asking(let window, _) = phase else { return [] }
+        consented = true
+        return begin(window, at: now)
+    }
+
+    /// "Non registrare": nothing is recorded, and the question stays open for a late `accept` until the call ends.
+    public mutating func decline() {
+        guard case .asking(let window, _) = phase else { return }
+        phase = .asking(window: window, declined: true)
+    }
+
     /// The menu's Stop ("Ferma") or "Ferma e scarta". The call goes on without a new recording.
     public mutating func stopManually(discard: Bool = false) -> [Event] {
         guard isRecording else { return [] }
@@ -159,11 +214,20 @@ public struct CallDetector: Sendable {
         if !retry || failuresInRow >= Settings.maxFailuresInRow { suppressed = true }
     }
 
+    /// Meet visible is assumed: a window that no longer shows Meet sends `meetHidden` at the next snapshot.
+    private mutating func begin(_ window: CallWindow, at now: Date) -> [Event] {
+        phase = .recording(window: window.id, since: now)
+        meetVisible = true
+        outSince = nil
+        return [.start(window)]
+    }
+
     private mutating func finish(failed: Bool) {
         phase = .idle
         outSince = nil
         meetVisible = true
         failuresInRow = failed ? failuresInRow + 1 : 0
+        if !failed { consented = false }
     }
 
     /// Chrome first, then on screen, then the largest.

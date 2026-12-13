@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The floating pill during a call: time, levels, "Segna", stop; or a dot when collapsed. Under it, the one-line
-/// note of the last marker.
+/// note of the last marker. Before a recording in "Chiedi ogni volta" mode: the question about the call found.
 public struct PillView: View {
     @Bindable var model: PillModel
     let onAction: ActionSink
@@ -28,10 +28,60 @@ public struct PillView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if model.isCollapsed { dot } else { pill }
-            if let marker = model.marker, !model.isCollapsed { markerEditor(marker) }
+            if let prompt = model.prompt {
+                question(prompt)
+            } else {
+                if model.isCollapsed { dot } else { pill }
+                if let marker = model.marker, !model.isCollapsed { markerEditor(marker) }
+            }
         }
         .environment(\.colorScheme, .dark)
+    }
+
+    private func question(_ prompt: CallPrompt) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 7) {
+                Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5).frame(width: 10, height: 10)
+                Text("Call rilevata: \(prompt.header.displayName)")
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 240, alignment: .leading)
+            }
+            HStack(spacing: 6) {
+                Button { onAction(.dontRecordCall(prompt.id)) } label: {
+                    Text("Non registrare").font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(.white.opacity(0.16), in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                Button { onAction(.recordCall(prompt.id)) } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(.white).frame(width: 7, height: 7)
+                        Text("Registra").font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.leading, 9).padding(.trailing, 11)
+                    .frame(height: 26)
+                    .background(Color.pillRed, in: .capsule)
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, 14).padding(.trailing, 6)
+        .frame(height: 36)
+        .background(background, in: .capsule)
+        .overlay { Capsule().strokeBorder(edge, lineWidth: 0.5) }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+        .fixedSize()
+        .contentShape(.capsule)
+        .modifier(WindowDrag(enabled: !render.isStatic))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Call rilevata: \(prompt.header.displayName)")
     }
 
     private var pill: some View {
@@ -162,6 +212,7 @@ private struct WindowDrag: ViewModifier {
 }
 
 /// The pill's window: a borderless, non-activating floating panel that screen sharing and recordings never see.
+/// It also carries the question about a call found, which never takes the focus.
 @MainActor
 public final class PillPanelController {
     public let model: PillModel

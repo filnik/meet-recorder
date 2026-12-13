@@ -90,6 +90,7 @@ sips --resampleWidth 800 ui/renders/popover-recording-light.png --out docs/image
 | `recording-light.png`, `recording-dark.png` | `ui/renders/popover-recording-*.png` | 800 |
 | `recap-light.png`, `recap-dark.png` | `ui/renders/popover-recap-*.png` | 760 |
 | `pill-light.png`, `pill-dark.png` | `ui/renders/pill-default-*.png` | 700 |
+| `ask-light.png`, `ask-dark.png` | `ui/renders/pill-prompt-*.png` | 700 |
 | `settings-light.png`, `settings-dark.png` | `ui/renders/settings-*.png` | 900 |
 | `notes-light.png`, `notes-dark.png` | `notes/renders/window-result.png`, `window-result-dark.png` | 900 |
 

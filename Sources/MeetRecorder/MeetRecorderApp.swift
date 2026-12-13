@@ -184,8 +184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         let content = response.notification.request.content
         let category = content.categoryIdentifier
         let folder = content.userInfo[MeetNotifications.callFolderKey] as? String
+        let prompt = content.userInfo[MeetNotifications.promptKey] as? String
         await MainActor.run {
-            coordinator.handleNotification(action: action, category: category, callFolder: folder)
+            coordinator.handleNotification(action: action, category: category, callFolder: folder, prompt: prompt)
         }
     }
 }

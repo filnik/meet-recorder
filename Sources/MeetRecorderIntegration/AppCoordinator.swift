@@ -39,11 +39,14 @@ public final class AppCoordinator {
     let projectsFile: URL
     /// Tests replace it so no process starts.
     var startRunner: (NotesRunner) -> Void = { $0.start() }
+    /// Tests replace it so no window opens.
+    var makePillPanel: (PillModel, ActionSink) -> PillPanelController? = { PillPanelController(model: $0, onAction: $1) }
 
     private var pillPanel: PillPanelController?
     private let hotKeys = GlobalHotKeys()
     private var loop: Task<Void, Never>?
     private var lastStatus: RecordingController.Status = .idle
+    private var lastQuestion: CallQuestion?
     private var header: CallHeader?
     private var frames = 0
     private var bytes: Int64 = 0
@@ -56,6 +59,8 @@ public final class AppCoordinator {
     private var notesWindows: [CallID: NotesWindowModel] = [:]
     /// The "Registrazione avviata" notification of the recording in progress, taken down when it ends.
     var startNotificationID: String?
+    /// The "Call rilevata" notification, taken down on an answer or when the call ends.
+    var askNotificationID: String?
 
     public init(
         root: URL = MeetRecorderCore.Settings.meetRoot, defaults: UserDefaults = .standard,
@@ -68,6 +73,7 @@ public final class AppCoordinator {
         settings = Self.settingsModel(defaults, projectsFile: projectsFile)
         menu = MenuModel()
         menu.projects = Self.projectOptions(settings.projects)
+        applyRecordingStart(settings.recordingStart)
     }
 
     public var sink: ActionSink { ActionSink { [weak self] action in self?.handle(action) } }
@@ -116,10 +122,9 @@ public final class AppCoordinator {
         hotKeys.unregisterAll()
         await controller.shutdown()
         // The refresh loop that takes it down at the end of a recording is already cancelled.
-        if let id = startNotificationID {
-            shell?.removeNotification(id: id)
-            startNotificationID = nil
-        }
+        for id in [startNotificationID, askNotificationID].compactMap(\.self) { shell?.removeNotification(id: id) }
+        startNotificationID = nil
+        askNotificationID = nil
     }
 
     public var needsShutdown: Bool {
@@ -146,6 +151,11 @@ public final class AppCoordinator {
             statusChanged(from: lastStatus, to: status)
             lastStatus = status
         }
+        let question = controller.question
+        if question != lastQuestion {
+            questionChanged(from: lastQuestion, to: question)
+            lastQuestion = question
+        }
         if now.timeIntervalSince(lastSlowTick) >= 1 {
             lastSlowTick = now
             menu.now = now
@@ -162,7 +172,7 @@ public final class AppCoordinator {
         }
         menu.session = SessionMapper.session(
             status: status, header: header, levels: controller.levels, recordsDisplay: controller.recordsDisplay,
-            frames: frames, bytes: bytes, screenGranted: screenGranted, now: now)
+            frames: frames, bytes: bytes, screenGranted: screenGranted, now: now, question: question.map(Self.prompt))
         if case .recording(let since) = status {
             pill.elapsed = now.timeIntervalSince(since)
             pill.micDB = controller.levels.mic
@@ -189,9 +199,9 @@ public final class AppCoordinator {
             }
             pill.elapsed = 0
             pill.marker = nil
+            pill.prompt = nil
             pill.isCollapsed = false
-            pillPanel = pillPanel ?? PillPanelController(model: pill, onAction: sink)
-            pillPanel?.show()
+            showPillPanel()
             hotKeys.register(.mark) { [weak self] in self?.handle(.mark) }
             hotKeys.register(.recordPresentedScreen) { [weak self] in
                 guard let self else { return }
@@ -210,9 +220,43 @@ public final class AppCoordinator {
             shell?.removeNotification(id: id)
             startNotificationID = nil
         }
-        pillPanel?.hide()
+        if pill.prompt == nil { pillPanel?.hide() }
         pill.marker = nil
         hotKeys.unregisterAll()
+    }
+
+    private func showPillPanel() {
+        pillPanel = pillPanel ?? makePillPanel(pill, sink)
+        pillPanel?.show()
+    }
+
+    /// The question about a call found: on the pill's panel and in a notification until answered, in the popover
+    /// (through `menu.session`) until the call ends or "Registra".
+    func questionChanged(from old: CallQuestion?, to new: CallQuestion?) {
+        let open = new.flatMap { $0.declined ? nil : Self.prompt($0) }
+        if let id = askNotificationID, open == nil || id != Self.askNotificationID(open!.id) {
+            shell?.removeNotification(id: id)
+            askNotificationID = nil
+        }
+        if let open {
+            if askNotificationID == nil, old?.id != open.id {
+                askNotificationID = Self.askNotificationID(open.id)
+                shell?.post(MeetNotifications.callDetected(open), id: Self.askNotificationID(open.id))
+            }
+            pill.prompt = open
+            showPillPanel()
+        } else if pill.prompt != nil {
+            pill.prompt = nil
+            if case .recording = controller.status {} else { pillPanel?.hide() }
+        }
+    }
+
+    static func askNotificationID(_ promptID: String) -> String { "ask-" + promptID }
+
+    static func prompt(_ question: CallQuestion) -> CallPrompt {
+        CallPrompt(
+            id: question.id, header: CallHeader(title: question.title.name, code: question.title.code),
+            declined: question.declined)
     }
 
     /// "Note pronte": the notification and the "Documento" window, once per run.
@@ -252,6 +296,10 @@ public final class AppCoordinator {
             openRecent(id)
         case .openSystemSettings(let kind):
             NSWorkspace.shared.open(kind.settingsURL)
+        case .recordCall(let id):
+            if Self.isAsked(id, current: controller.question) { Task { await controller.recordAskedCall() } }
+        case .dontRecordCall(let id):
+            if Self.isAsked(id, current: controller.question) { controller.declineAskedCall() }
         case .saveVideo(let id), .chooseAnotherFolder(let id):
             chooseDestination(id)
         case .dontSaveVideo(let id):
@@ -303,9 +351,13 @@ public final class AppCoordinator {
         }
     }
 
-    /// The actions of the two notifications.
-    public func handleNotification(action: String, category: String, callFolder: String?) {
+    /// The actions of the notifications. `prompt`: the `CallPrompt.id` of a "Call rilevata" notification.
+    public func handleNotification(action: String, category: String, callFolder: String?, prompt: String? = nil) {
         switch action {
+        case MeetNotifications.recordAction:
+            if Self.isAsked(prompt, current: controller.question) { Task { await controller.recordAskedCall() } }
+        case MeetNotifications.dontRecordAction:
+            if Self.isAsked(prompt, current: controller.question) { controller.declineAskedCall() }
         case MeetNotifications.stopAction:
             if Self.isRecording(callFolder, current: controller.currentFolder) { Task { await controller.stop() } }
         case MeetNotifications.stopAndDiscardAction:
@@ -320,6 +372,12 @@ public final class AppCoordinator {
     static func isRecording(_ callFolder: String?, current: URL?) -> Bool {
         guard let callFolder, let current else { return false }
         return callFolder == current.path
+    }
+
+    /// An answer to an old question (a call already over) must not start the recording of another call.
+    static func isAsked(_ promptID: String?, current: CallQuestion?) -> Bool {
+        guard let promptID, let current else { return false }
+        return promptID == current.id
     }
 
     // MARK: Recaps
@@ -493,7 +551,13 @@ public final class AppCoordinator {
         return SettingsModel(
             projects: projects, accountChoices: accountChoices(projects),
             defaultSaveFolder: MeetRecorderCore.Settings.saveFolder(defaults),
-            quarantineDays: MeetRecorderCore.Settings.quarantineDays(defaults))
+            quarantineDays: MeetRecorderCore.Settings.quarantineDays(defaults),
+            recordingStart: MeetRecorderCore.Settings.recordingStart(defaults) == .automatic ? .automatic : .ask)
+    }
+
+    private func applyRecordingStart(_ choice: RecordingStartChoice) {
+        controller.recordingStart = choice == .automatic ? .automatic : .ask
+        menu.asksBeforeRecording = choice == .ask
     }
 
     /// The default account, every `~/.claude-<name>` dir, and the accounts the projects already use.
@@ -518,6 +582,8 @@ public final class AppCoordinator {
             file: projectsFile)
         defaults.set(settings.defaultSaveFolder, forKey: MeetRecorderCore.Settings.saveFolderKey)
         defaults.set(settings.quarantineDays, forKey: MeetRecorderCore.Settings.quarantineDaysKey)
+        defaults.set(settings.recordingStart.rawValue, forKey: MeetRecorderCore.Settings.recordingStartKey)
+        applyRecordingStart(settings.recordingStart)
         menu.projects = Self.projectOptions(settings.projects)
         for recap in menu.recaps where recap.notes == .choosing {
             let path = menu.projects.contains { $0.path == recap.selectedProjectPath }

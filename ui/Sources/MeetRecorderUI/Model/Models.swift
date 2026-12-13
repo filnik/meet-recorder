@@ -11,22 +11,25 @@ public final class MenuModel {
     public var projects: [ProjectOption]
     /// The clock the relative texts ("Oggi", "si cancella tra 3 giorni") are computed against.
     public var now: Date
+    /// "Avvio della registrazione" is "Chiedi ogni volta": the idle line says so.
+    public var asksBeforeRecording: Bool
 
     public init(
         session: SessionState = .idle, recaps: [RecapModel] = [], recent: [RecentCall] = [],
-        projects: [ProjectOption] = [], now: Date = Date()
+        projects: [ProjectOption] = [], now: Date = Date(), asksBeforeRecording: Bool = true
     ) {
         self.session = session
         self.recaps = recaps
         self.recent = recent
         self.projects = projects
         self.now = now
+        self.asksBeforeRecording = asksBeforeRecording
     }
 
     public var menuBarState: MenuBarState {
         let activity: MenuBarState.Activity
         switch session {
-        case .idle, .permissionDenied: activity = .idle
+        case .idle, .permissionDenied, .asking: activity = .idle
         case .recording(let info): activity = .recording(elapsed: info.elapsed)
         case .saving: activity = .saving
         }
@@ -104,16 +107,32 @@ public final class PillModel {
     public var isCollapsed: Bool
     /// Non-nil while the one-line note of the last marker is open.
     public var marker: MarkerDraft?
+    /// A call found and not answered yet: the panel shows the question instead of the pill.
+    public var prompt: CallPrompt?
 
     public init(
         elapsed: TimeInterval = 0, micDB: Double = -120, callDB: Double = -120, isCollapsed: Bool = false,
-        marker: MarkerDraft? = nil
+        marker: MarkerDraft? = nil, prompt: CallPrompt? = nil
     ) {
         self.elapsed = elapsed
         self.micDB = micDB
         self.callDB = callDB
         self.isCollapsed = isCollapsed
         self.marker = marker
+        self.prompt = prompt
+    }
+}
+
+/// "Avvio della registrazione" in Settings.
+public enum RecordingStartChoice: String, CaseIterable, Sendable {
+    case ask
+    case automatic
+
+    public var label: String {
+        switch self {
+        case .ask: "Chiedi ogni volta"
+        case .automatic: "Automatico"
+        }
     }
 }
 
@@ -148,11 +167,13 @@ public final class SettingsModel {
         }
     }
     public var selection: UUID?
+    public var recordingStart: RecordingStartChoice
 
     public init(
         projects: [ProjectSetting], accountChoices: [String?], defaultSaveFolder: String, quarantineDays: Int,
-        selection: UUID? = nil
+        recordingStart: RecordingStartChoice = .ask, selection: UUID? = nil
     ) {
+        self.recordingStart = recordingStart
         self.projects = projects
         self.accountChoices = accountChoices
         self.defaultSaveFolder = defaultSaveFolder

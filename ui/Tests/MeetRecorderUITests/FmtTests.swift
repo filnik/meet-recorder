@@ -81,6 +81,12 @@ struct QuarantineTextTests {
         #expect(Fmt.untilDay(date, calendar: rome) == expected)
     }
 
+    @Test func notSavedNamesTheDeleteDay() {
+        #expect(Fmt.notSaved(until: date(12, 20), calendar: rome) == "Non salvato: si cancella il 20 dic")
+        #expect(Fmt.notSaved(until: date(12, 8), calendar: rome) == "Non salvato: si cancella l'8 dic")
+        #expect(Fmt.notSaved(until: date(12, 11), calendar: rome) == "Non salvato: si cancella l'11 dic")
+    }
+
     @Test func quarantineAfterAFailedMove() {
         #expect(Fmt.quarantineAfterError(until: date(12, 8), calendar: rome) == "Il video resta in quarantena fino all'8 dic.")
     }

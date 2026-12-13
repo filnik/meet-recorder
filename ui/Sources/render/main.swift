@@ -191,6 +191,10 @@ render("popover-recap") { popover(MockData.menu(session: .idle, recaps: [MockDat
 render("popover-pending") { popover(MockData.menu(session: .idle, recaps: [MockData.recap(pending: true)])) }
 render("popover-interrupted") { popover(MockData.menu(session: .idle, recaps: [MockData.recap(interrupted: true)])) }
 render("popover-denied") { popover(MockData.menu(session: .permissionDenied)) }
+render("popover-asking") { popover(MockData.menu(session: .asking(CallPrompt(id: "q", header: orbit)))) }
+render("popover-asking-declined") {
+    popover(MockData.menu(session: .asking(CallPrompt(id: "q", header: orbit, declined: true))))
+}
 render("popover-back-to-back") {
     popover(MockData.menu(
         session: .recording(MockData.recording(MockData.longTitle, elapsed: 42, frames: 2, bytes: 3_000_000)),
@@ -244,6 +248,10 @@ render("recap-long", commandMenuOpen: true) {
 render("pill-default") { PillScene { PillView(model: PillModel(elapsed: 768, micDB: -42, callDB: -21), onAction: ignore) } }
 render("pill-collapsed") { PillScene { PillView(model: PillModel(elapsed: 768, isCollapsed: true), onAction: ignore) } }
 render("pill-long") { PillScene { PillView(model: PillModel(elapsed: 10693, micDB: -30, callDB: -12), onAction: ignore) } }
+render("pill-prompt") { PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: orbit)), onAction: ignore) } }
+render("pill-prompt-long") {
+    PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: MockData.longTitle)), onAction: ignore) }
+}
 render("pill-marker") {
     PillScene {
         PillView(model: PillModel(elapsed: 750, micDB: -42, callDB: -21, marker: MarkerDraft(at: 750, note: "data rilascio")), onAction: ignore)

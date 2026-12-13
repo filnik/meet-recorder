@@ -4,7 +4,7 @@ Open the popover and choose **Impostazioni…** (Settings…). Changes are saved
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.png">
-  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
+  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Avvio della registrazione menu, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
 </picture>
 
 <a id="projects"></a>
@@ -34,6 +34,19 @@ The list is stored in `~/Library/Application Support/MeetRecorder/projects.json`
 ```
 
 `account_config_dir: null` means the default `~/.claude`. Without the file the list is empty and **Fai le note** is disabled.
+
+<a id="recording-start"></a>
+
+## Registrazione (Recording)
+
+**Avvio della registrazione** (Recording start): what happens when you join a Meet call.
+
+| Choice | What happens |
+|---|---|
+| **Chiedi ogni volta** (Ask every time) | The default. The app asks with a floating panel, a notification and the popover, and records only after **Registra**. See [Recording a call](recording.md#the-question-before-recording). |
+| **Automatico** (Automatic) | Recording starts on its own after 5 seconds in the call. |
+
+A change applies from the next call.
 
 ## Video
 
@@ -65,7 +78,7 @@ defaults delete dev.neednerd.meetrecorder titlePattern
 
 | What | Where |
 |---|---|
-| Save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
+| Recording start, save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
 | Notes projects | `~/Library/Application Support/MeetRecorder/projects.json` |
 
 Both survive a rebuild of the app.

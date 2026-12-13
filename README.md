@@ -12,7 +12,7 @@
   </picture>
 </p>
 
-A macOS menu bar app that records your Google Meet calls in Chrome on its own and turns them into notes with Claude Code.
+A macOS menu bar app that notices your Google Meet calls in Chrome, records them once you say so (or on its own, if you prefer) and turns them into notes with Claude Code.
 
 ## Installation
 
@@ -59,7 +59,7 @@ The first notes run downloads the two whisper models (about 600 MB) into `~/.cac
 
 ## Features
 
-- Starts recording when you join a Meet call in Chrome and stops about 20 seconds after you leave.
+- Notices when you join a Meet call in Chrome and asks before recording: **Registra** (Record) or **Non registrare** (Don't record). Set it to **Automatico** to record on its own. Stops about 20 seconds after you leave.
 - Video of the Meet window only, encoded live to HEVC.
 - Two audio tracks in one MP4: the call, and your microphone.
 - A floating pill with the time, both levels, **Segna** (mark a moment, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>) and stop.
@@ -73,7 +73,7 @@ The app's interface is in Italian; this documentation quotes its labels as they 
 
 ## First steps
 
-Look for the ring icon in the menu bar: it means the app is waiting for Meet. Join a call in Chrome. After about 5 seconds the icon turns red with a timer and a notification says **Registrazione avviata** (Recording started). When the call ends, click the icon and choose **Salva…** (Save…) or **Non salvare** (Don't save) in the recap.
+Look for the ring icon in the menu bar: it means the app is waiting for Meet. Join a call in Chrome. After about 5 seconds a small panel at the top of the screen and a notification say **Call rilevata** (Call detected): press **Registra** (Record). The icon turns red with a timer and a notification says **Registrazione avviata** (Recording started). When the call ends, click the icon and choose **Salva…** (Save…) or **Non salvare** (Don't save) in the recap.
 
 The [user guide](docs/README.md) walks through each window.
 

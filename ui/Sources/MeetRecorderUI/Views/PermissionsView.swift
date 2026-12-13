@@ -19,8 +19,8 @@ public struct PermissionsView: View {
                     .frame(width: 52, height: 52)
                     .overlay { AppMark(size: 32, ringColor: .white, dotColor: .recRed, dotRatio: 0.52, lineWidth: 2.3) }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Tre permessi, poi parte da sola").font(.system(size: 17, weight: .semibold))
-                    Text("Quando entri in una call di Meet registra solo quella finestra e si ferma quando esci.")
+                    Text("Tre permessi, poi è pronta").font(.system(size: 17, weight: .semibold))
+                    Text("Quando entri in una call di Meet ti chiede se registrarla: solo quella finestra, e si ferma quando esci.")
                         .foregroundStyle(p.ter)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -89,7 +89,7 @@ public struct PermissionsView: View {
             laterButton
         } else if model.allGranted {
             HStack(spacing: 10) {
-                Text("Tutto pronto: la prossima call di Meet si registra da sola.").font(.system(size: 12)).foregroundStyle(p.ter)
+                Text("Tutto pronto: alla prossima call di Meet ti chiedo se registrarla.").font(.system(size: 12)).foregroundStyle(p.ter)
                 Spacer(minLength: 0)
                 Button("Fine") { onAction(.permissionsDone) }.buttonStyle(CapsuleButtonStyle(primary: true))
             }

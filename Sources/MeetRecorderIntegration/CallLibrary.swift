@@ -133,7 +133,7 @@ public enum CallLibrary {
 public enum SessionMapper {
     public static func session(
         status: RecordingController.Status, header: CallHeader?, levels: LiveLevels, recordsDisplay: Bool,
-        frames: Int, bytes: Int64, screenGranted: Bool, now: Date
+        frames: Int, bytes: Int64, screenGranted: Bool, now: Date, question: CallPrompt? = nil
     ) -> SessionState {
         let header = header ?? CallHeader(title: nil, code: nil)
         switch status {
@@ -144,6 +144,7 @@ public enum SessionMapper {
         case .saving:
             return .saving(header)
         case .idle, .waiting:
+            if let question { return .asking(question) }
             return screenGranted ? .idle : .permissionDenied
         }
     }

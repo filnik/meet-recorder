@@ -5,19 +5,42 @@ import UserNotifications
 public enum MeetNotifications {
     public static let recordingStartedCategory = "recording-started"
     public static let notesReadyCategory = "notes-ready"
+    public static let callDetectedCategory = "call-detected"
     public static let stopAction = "stop"
     public static let stopAndDiscardAction = "stop-discard"
+    public static let recordAction = "record"
+    public static let dontRecordAction = "dont-record"
     /// `userInfo` key with the call folder path.
     public static let callFolderKey = "call_folder"
+    /// `userInfo` key with the `CallPrompt.id` of a "Call rilevata" notification.
+    public static let promptKey = "prompt_id"
 
     /// Register once with `UNUserNotificationCenter.current().setNotificationCategories(_:)`.
     public static func categories() -> Set<UNNotificationCategory> {
         let stop = UNNotificationAction(identifier: stopAction, title: "Ferma", options: [])
         let discard = UNNotificationAction(identifier: stopAndDiscardAction, title: "Ferma e scarta", options: [.destructive])
+        let record = UNNotificationAction(identifier: recordAction, title: "Registra", options: [])
+        let dontRecord = UNNotificationAction(identifier: dontRecordAction, title: "Non registrare", options: [])
         return [
             UNNotificationCategory(identifier: recordingStartedCategory, actions: [stop, discard], intentIdentifiers: []),
             UNNotificationCategory(identifier: notesReadyCategory, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: callDetectedCategory, actions: [record, dontRecord], intentIdentifiers: []),
         ]
+    }
+
+    /// "Call rilevata" / "Orbit Daily", with Registra and Non registrare.
+    public static func callDetected(_ prompt: CallPrompt) -> UNMutableNotificationContent {
+        let text = callDetectedText(prompt.header)
+        let content = UNMutableNotificationContent()
+        content.title = text.title
+        content.body = text.body
+        content.categoryIdentifier = callDetectedCategory
+        content.userInfo = [promptKey: prompt.id]
+        return content
+    }
+
+    public static func callDetectedText(_ header: CallHeader) -> (title: String, body: String) {
+        ("Call rilevata", "\(header.displayName) · registro solo se premi Registra")
     }
 
     /// "Registrazione avviata" / "Orbit Daily · solo la finestra di Meet", with Ferma and Ferma e scarta.

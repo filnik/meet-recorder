@@ -27,6 +27,13 @@ public final class RecordingController {
     public private(set) var lastFolder: URL?
     /// "Registra anche lo schermo che presento".
     public private(set) var recordsDisplay = false
+    /// The call found in `.ask` mode while it lasts and nobody pressed "Registra".
+    public private(set) var question: CallQuestion?
+    /// "Avvio della registrazione".
+    public var recordingStart: RecordingStart {
+        get { detector.mode }
+        set { detector.mode = newValue }
+    }
 
     private let root: URL
     private let log: EventLog
@@ -127,7 +134,7 @@ public final class RecordingController {
         log.emitIfChanged("in_call", [
             "in_call": snapshot.inCall, "chrome_window": !snapshot.meetWindows.isEmpty, "chrome_input": snapshot.chromeInput,
             "chrome_output": snapshot.chromeOutput, "keep_alive": detector.keepAlive(snapshot), "recording": detector.isRecording,
-            "suppressed": detector.suppressed,
+            "suppressed": detector.suppressed, "asking": detector.isAsking,
         ])
         for event in events { await handle(event) }
         if recorder == nil, status != .saving {
@@ -138,6 +145,12 @@ public final class RecordingController {
     private func handle(_ event: CallDetector.Event) async {
         switch event {
         case .start(let window): await startRecording(window)
+        case .ask(let window):
+            question = CallQuestion(id: UUID().uuidString, title: MeetTitle(window.title))
+            log.emit("ask")
+        case .askWithdrawn:
+            question = nil
+            log.emit("ask_withdrawn")
         case .stop(let reason):
             if starting {
                 stopDuringStart = (reason.rawValue, reason == .discarded)
@@ -231,6 +244,24 @@ public final class RecordingController {
         guard recorder != nil else { return }
         detector.recordingFailed(retry: error.retry)
         await finish(reason: "error: \(error.description)", discard: false)
+    }
+
+    /// "Registra" on the question, also after "Non registrare": the recording starts as in automatic mode.
+    public func recordAskedCall() async {
+        let events = detector.accept(at: Date())
+        guard !events.isEmpty else { return }
+        question = nil
+        log.emit("ask_answered", ["record": true])
+        for event in events { await handle(event) }
+    }
+
+    /// "Non registrare": nothing is captured; the question stays for a late "Registra" until the call ends.
+    public func declineAskedCall() {
+        guard detector.isAsking, var question, !question.declined else { return }
+        detector.decline()
+        question.declined = true
+        self.question = question
+        log.emit("ask_answered", ["record": false])
     }
 
     /// The menu's "Ferma", or "Ferma e scarta" with `discard`.
@@ -363,5 +394,18 @@ public final class RecordingController {
         if !report.deleted.isEmpty || !report.keptForSavedVideo.isEmpty {
             log.emit("retention", ["deleted": report.deleted, "kept_for_saved_video": report.keptForSavedVideo])
         }
+    }
+}
+
+/// A call found in `.ask` mode. `id` tells one call's question from the next one's.
+public struct CallQuestion: Equatable, Sendable {
+    public let id: String
+    public let title: MeetTitle
+    public var declined: Bool
+
+    public init(id: String, title: MeetTitle, declined: Bool = false) {
+        self.id = id
+        self.title = title
+        self.declined = declined
     }
 }

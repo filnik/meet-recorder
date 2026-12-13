@@ -26,6 +26,23 @@ public enum SessionState: Equatable, Sendable {
     case recording(RecordingInfo)
     /// Stopped; the last files are being written.
     case saving(CallHeader)
+    /// A call found and not recorded: "Registra" / "Non registrare", or "Registra questa call" once declined.
+    case asking(CallPrompt)
+}
+
+/// The question about a call found in "Chiedi ogni volta" mode, shown on the pill, the popover and a notification.
+public struct CallPrompt: Equatable, Sendable {
+    /// Tells one call's question from the next one's: an old answer never starts another call.
+    public var id: String
+    public var header: CallHeader
+    /// "Non registrare" was pressed: only the popover keeps "Registra questa call".
+    public var declined: Bool
+
+    public init(id: String, header: CallHeader, declined: Bool = false) {
+        self.id = id
+        self.header = header
+        self.declined = declined
+    }
 }
 
 public struct RecordingInfo: Equatable, Sendable {

@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Settings: projects (name, folder, account), the default folder of "Salva…", the quarantine days.
+/// Settings: projects (name, folder, account), how a recording starts, the default folder of "Salva…", the
+/// quarantine days.
 public struct SettingsView: View {
     @Bindable var model: SettingsModel
     let onAction: ActionSink
@@ -17,6 +18,35 @@ public struct SettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             section("Progetti", note: "Il comando delle note parte nella cartella del progetto, con il suo account.", p) {
                 projects(p)
+            }
+            section("Registrazione", note: nil, p) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Avvio della registrazione")
+                        Text(model.recordingStart == .ask
+                            ? "Quando entri in una call ti chiede se registrare"
+                            : "Registra da sola qualche secondo dopo l'inizio della call")
+                            .font(.system(size: 11)).foregroundStyle(p.sec)
+                    }
+                    Spacer(minLength: 0)
+                    NativeMenuButton(
+                        items: {
+                            RecordingStartChoice.allCases.map { choice in
+                                NativeMenuItem.action(choice.label, checked: choice == model.recordingStart) {
+                                    model.recordingStart = choice
+                                }
+                            }
+                        },
+                        style: SmallButtonStyle(fontSize: 11, horizontalPadding: 9)
+                    ) {
+                        HStack(spacing: 7) {
+                            Text(model.recordingStart.label)
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(p.ter)
+                        }
+                    }
+                    .accessibilityLabel("Avvio della registrazione: \(model.recordingStart.label)")
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
             }
             section("Video", note: nil, p) {
                 HStack(spacing: 12) {
@@ -68,6 +98,7 @@ public struct SettingsView: View {
         .onChange(of: model.projects) { onAction(.settingsChanged) }
         .onChange(of: model.defaultSaveFolder) { onAction(.settingsChanged) }
         .onChange(of: model.quarantineDays) { onAction(.settingsChanged) }
+        .onChange(of: model.recordingStart) { onAction(.settingsChanged) }
     }
 
     private func section<Content: View>(

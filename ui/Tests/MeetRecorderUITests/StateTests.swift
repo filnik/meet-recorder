@@ -39,6 +39,8 @@ struct MenuModelTests {
         #expect(model.menuBarState.activity == .recording(elapsed: 768))
         model.session = .saving(MockData.orbit)
         #expect(model.menuBarState.activity == .saving)
+        model.session = .asking(CallPrompt(id: "q1", header: MockData.orbit))
+        #expect(model.menuBarState.activity == .idle)
     }
 
     @Test func everyOpenRecapCountsInTheBadge() {
@@ -79,6 +81,18 @@ struct MenuModelTests {
 }
 
 struct NotificationTextTests {
+    @Test func callDetectedAsksWithRegistraAndNonRegistrare() throws {
+        let prompt = CallPrompt(id: "q1", header: CallHeader(title: "Orbit Daily", code: nil))
+        let content = MeetNotifications.callDetected(prompt)
+        #expect(content.title == "Call rilevata")
+        #expect(content.body == "Orbit Daily · registro solo se premi Registra")
+        #expect(content.categoryIdentifier == MeetNotifications.callDetectedCategory)
+        #expect(content.userInfo[MeetNotifications.promptKey] as? String == "q1")
+        let category = try #require(MeetNotifications.categories().first { $0.identifier == MeetNotifications.callDetectedCategory })
+        #expect(category.actions.map(\.title) == ["Registra", "Non registrare"])
+        #expect(category.actions.map(\.identifier) == [MeetNotifications.recordAction, MeetNotifications.dontRecordAction])
+    }
+
     @Test func recordingStartedNamesTheCall() {
         let text = MeetNotifications.recordingStartedText(CallHeader(title: "Orbit Daily", code: "abc-defg-hij"))
         #expect(text.title == "Registrazione avviata")

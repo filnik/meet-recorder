@@ -93,20 +93,33 @@ public struct RecapRowView: View {
     @ViewBuilder
     private func video(_ p: Palette) -> some View {
         switch recap.video {
-        case .undecided, .notSaved:
+        case .undecided:
             HStack(spacing: 12) {
                 Text("Video").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 HStack(spacing: 6) {
                     Button("Non salvare") { send(.dontSaveVideo(recap.id)) }
-                        .buttonStyle(SmallButtonStyle(kind: recap.video == .notSaved ? .selected : .normal))
+                        .buttonStyle(SmallButtonStyle())
                     Button("Salva…") { send(.saveVideo(recap.id)) }
                         .buttonStyle(SmallButtonStyle())
                 }
             }
-            Text(Fmt.quarantine(until: recap.quarantineUntil, pending: recap.isPending && recap.video == .undecided))
+            Text(Fmt.quarantine(until: recap.quarantineUntil, pending: recap.isPending))
                 .font(.system(size: 11)).foregroundStyle(p.sec)
                 .fixedSize(horizontal: false, vertical: true)
+        case .notSaved:
+            // The choice in place of the two buttons; "Salva…" stays until retention deletes the folder.
+            HStack(spacing: 12) {
+                HStack(spacing: 7) {
+                    Image(systemName: "trash").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.sec)
+                    Text(Fmt.notSaved(until: recap.quarantineUntil)).font(.system(size: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Button("Salva…") { send(.saveVideo(recap.id)) }
+                    .buttonStyle(SmallButtonStyle())
+                    .fixedSize()
+            }
         case .moving(let progress):
             Text("Video").font(.system(size: 12, weight: .semibold))
             Text(Fmt.moving(progress)).font(.system(size: 12)).monospacedDigit()

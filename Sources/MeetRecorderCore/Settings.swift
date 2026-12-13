@@ -58,6 +58,12 @@ public enum Settings {
     // User settings (the Settings window)
     public static let quarantineDaysKey = "quarantineDays"
     public static let saveFolderKey = "defaultSaveFolder"
+    public static let recordingStartKey = "recordingStart"
+
+    /// "Avvio della registrazione": ask every time (the default) or start on its own.
+    public static func recordingStart(_ defaults: UserDefaults = .standard) -> RecordingStart {
+        defaults.string(forKey: recordingStartKey).flatMap(RecordingStart.init(rawValue:)) ?? .ask
+    }
 
     /// Days before an unsaved video and its call folder are deleted.
     public static func quarantineDays(_ defaults: UserDefaults = .standard) -> Int {
@@ -89,6 +95,12 @@ public enum Settings {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(projects).write(to: file, options: .atomic)
     }
+}
+
+/// What happens when the detector finds a call: ask first, or record on its own.
+public enum RecordingStart: String, Sendable, Equatable {
+    case ask
+    case automatic
 }
 
 /// A project of the notes picker: the `claude` run starts in `path` with `CLAUDE_CONFIG_DIR = accountConfigDir`.
