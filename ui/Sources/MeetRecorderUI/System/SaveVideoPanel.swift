@@ -19,12 +19,15 @@ public struct SaveFolderMemory {
         return fallback
     }
 
+    /// Called once a save succeeded: a folder whose move failed is not remembered.
     public func remember(savedFile: URL) {
         defaults.set(savedFile.deletingLastPathComponent().path, forKey: Self.key)
     }
 }
 
-/// "Salva…": a free-standing save panel in the middle of the screen (not a sheet: the popover is closed by then).
+/// "Salva…": a free-standing save panel (not a sheet), brought in front of the other apps. The popover is
+/// held open meanwhile by the caller: a panel opened while it was closing was cancelled on its own, and a menu bar
+/// app that is not active leaves the panel behind the windows of other apps.
 @MainActor
 public enum SaveVideoPanel {
     /// Returns the chosen destination of the MP4, or nil when cancelled.
@@ -40,14 +43,14 @@ public enum SaveVideoPanel {
         panel.allowedContentTypes = [.mpeg4Movie]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        // A menu bar app is not active: bring the panel in front of the other apps.
-        NSApp.activate()
+        panel.level = .floating
+        NSApp.activate(ignoringOtherApps: true)
         panel.center()
         let response = await withCheckedContinuation { continuation in
             panel.begin { continuation.resume(returning: $0) }
+            panel.orderFrontRegardless()
         }
         guard response == .OK, let url = panel.url else { return nil }
-        memory.remember(savedFile: url)
         return url
     }
 }

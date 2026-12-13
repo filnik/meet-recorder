@@ -4,9 +4,8 @@
   "allowed_tools": [
     "Read(~/Movies/Meet/**)",
     "Read(~/.claude/skills/call-notes/**)",
-    "Edit(/meetings/**)",
-    "Edit(/media/**)",
-    "Bash(python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict *)"
+    "Bash(python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict *)",
+    "Bash(python3 ~/.claude/skills/call-notes/scripts/place_notes.py *)"
   ],
   "disallowed_tools": [
     "WebFetch",

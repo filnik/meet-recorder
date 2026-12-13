@@ -46,14 +46,18 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
    - What it writes:
      - `transcript/transcript.srt`, `transcript.txt` and `transcript.json`;
      - `prepared.json` with
-       `{"version":1,"language":str,"coverage":{"ok":bool,"lost_minutes":[num],"rerun_mc0":bool},"turns":[{"start_s":num,"end_s":num,"who":"me"|"others"|"both"}],"markers":[...],"questions":[...]}`.
+       `{"version":1,"language":str,"coverage":{"ok":bool,"lost_minutes":[num],"rerun_mc0":bool},"turns":[{"start_s":num,"end_s":num,"who":"me"|"others"|"both"}],"markers":[...],"questions":[...],"outputs":{…}|null}`;
+       `outputs` holds the project paths of the notes (`minute`, `media_dir`, `transcript_srt`, `transcript_txt`, `provenance`, `proposals`, `tickets`; the transcript copies already exist there) and, in `drafts_dir` and `drafts`, where the run writes its drafts: `<call folder>/notes-draft/` with `minute.md`, `PROVENANCE.md`, `product-updates.md`, `tickets.json`.
    - Progress on stdout, one JSON per line: `{"phase":"transcribe"|"speakers"|"done","progress":0..1,"message":str}`.
    - Errors: exit ≠ 0, with `{"error":str}` as the last line.
-   - Idempotent: work already done is skipped.
+   - Idempotent: work already done is skipped, except that `<call folder>/notes-draft/` is emptied (the folder stays)
+     at every run, so a draft of an earlier run is never placed by this one. The app empties it again before step 2,
+     which "Riprova la minuta" starts without `prepare.py`.
 2. **Scrivo le note.** The app runs `claude -p "/call-notes <call folder>"`.
    - Run configuration:
      - cwd = `project_root`;
      - env `CLAUDE_CONFIG_DIR` = `account_config_dir` when set;
+     - env `MEET_RECORDER_CALL_FOLDER` = the real path of the call folder;
      - PATH including `/opt/homebrew/bin` and `~/.local/bin`;
      - binary `~/.local/bin/claude`;
      - stdin closed.
@@ -65,11 +69,30 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
      exists and is not valid JSON, the run fails instead of dropping its rules.
    - When `~/.claude/skills/call-notes` is a link, the app adds `Read(//<resolved folder>/**)`: Claude Code checks a
      Read against the resolved path, which `Read(~/.claude/skills/call-notes/**)` does not cover.
+   - The app adds one Edit rule per run, next to the `Read` one: `Edit(//<real call folder>/notes-draft/**)` (real path,
+     links resolved). So the run edits only the drafts: not `transcript/`, `meta.json`, `notes-request.json` or anything
+     in the project. In the rule, `\`, `[`, `]`, `*` and `?` of the path get a backslash (`Edit(//…/\[Mobile\] Weekly/notes-draft/**)`),
+     because unescaped brackets make the rule never match. It writes the drafts in `notes-draft/`,
+     runs `verify_quotes.py --strict` on them, then `python3 ~/.claude/skills/call-notes/scripts/place_notes.py <call folder>`.
+     That script refuses a folder other than `MEET_RECORDER_CALL_FOLDER` (by real path) when the variable is set, and
+     always refuses a folder inside a `notes-draft` folder or without the app's `meta.json` (`start` and `video_state`),
+     so the run cannot aim it at a folder it wrote. It reads `project_root` from `notes-request.json`, works out the destinations itself (the paths of
+     `outputs`, not the ones written in `prepared.json`), copies each draft there, creates the folders, never
+     overwrites a file that differs from the draft unless it placed that file earlier and nobody changed it since
+     (fingerprints in `<call folder>/notes-placed.json`, written only by the script; a `placed.json` in the drafts is ignored; otherwise exit 1 and nothing is written),
+     writes every file under a temporary name beside its destination first and renames them together (a failure removes the temporaries
+     and writes nothing; each file gets the mode of the file it replaces, or `0666 & ~umask`), refuses any destination whose
+     real path is outside the project (`..`, links), never runs git, and prints `{"files":{…},"placed":[…]}` on stdout.
+     Hooks that deny the Edit and Write tools in a git work tree therefore do not stop the run. The run never commits
+     (`Bash(git *)` is denied).
    - The run is done when the process exits, not at the first `result` event. The last `result` event carries
      `structured_output` and `session_id`.
 3. **Controllo.** The app runs
    `python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
-   on the files named in `files`. It then writes `notes.json` and `notes-run.json`.
+   on the files named in `files` (the placed copies in the project). It then writes `notes.json` and `notes-run.json`.
+   The run counts as done only when `status` is `ok` and `files.minute` is the minute planned in `prepared.json`
+   (`outputs.minute`) with the fingerprint recorded in `notes-placed.json`; otherwise it ends as `partial`
+   (**Le note non sono state copiate nel progetto.** for the second case).
 
 The skill never applies anything. Applying the proposals happens only in "Continua in Claude":
 - cwd = `project_root`;

@@ -309,7 +309,7 @@ struct CoordinatorTests {
         #expect(coordinator.startNotificationID == nil)
     }
 
-    @Test func aRelaunchedRowWithNotSavedAndDoneNotesIsRetired() throws {
+    @Test func aRowStaysAfterTheNotesAreDoneAndTheVideoIsDecidedAndGoesWhenItsFolderIsGone() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
@@ -320,8 +320,40 @@ struct CoordinatorTests {
 
         let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         coordinator.addRecap(call.url)
+        #expect(coordinator.recap(call.url.path)?.video == .notSaved)
+        #expect(coordinator.menu.recent.isEmpty)
+
+        try FileManager.default.removeItem(at: call.url)
+        coordinator.refresh(now: Date())
         #expect(coordinator.recap(call.url.path) == nil)
-        #expect(coordinator.menu.recent.map(\.id) == [call.url.path])
+    }
+
+    @Test func recentCallsComeBackAsARecapRowAndOpenTheirNotesWhenTheyHaveSome() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let withNotes = try makeCall(root: root, start: Date().addingTimeInterval(-7200), title: "Meet - With Notes")
+        let without = try makeCall(root: root, start: Date().addingTimeInterval(-3600), title: "Meet - Without")
+        try withNotes.keepInQuarantine(days: 3, declined: true)
+        let sample = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("notes/Tests/MeetRecorderNotesTests/Fixtures/notes-sample.json")
+        try Data(contentsOf: sample).write(to: withNotes.url.appendingPathComponent(CallFile.notes))
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        coordinator.refreshRecent()
+        #expect(Set(coordinator.menu.recent.map(\.id)) == [withNotes.url.path, without.url.path])
+
+        coordinator.handle(.openRecent(without.url.path))
+        #expect(coordinator.recap(without.url.path)?.video == .undecided)
+        #expect(shell.notes.isEmpty)
+
+        coordinator.handle(.openRecent(withNotes.url.path))
+        let row = try #require(coordinator.recap(withNotes.url.path))
+        #expect(row.video == .notSaved)
+        #expect(shell.notes.count == 1)
+        coordinator.handle(.openRecent(withNotes.url.path))
+        #expect(coordinator.menu.recaps.filter { $0.id == withNotes.url.path }.count == 1)
+        #expect(coordinator.menu.recent.isEmpty)
     }
 
     @Test func aStopNotificationActsOnlyOnTheRecordingInProgress() {
@@ -342,6 +374,8 @@ struct CoordinatorTests {
             panels += 1
             return nil
         }
+        coordinator.settings.floatingPanel = true
+        coordinator.handle(.settingsChanged)
         let question = CallQuestion(id: "q1", title: MeetTitle("Meet - Orbit Daily"))
         let prompt = CallPrompt(id: "q1", header: CallHeader(title: "Orbit Daily", code: nil))
 
@@ -410,6 +444,268 @@ struct CoordinatorTests {
         #expect(relaunched.controller.recordingStart == .automatic)
     }
 
+    @Test func theVideoChoiceCanChangeAtAnyTimeAndMetaFollowsEachMove() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = freshDefaults()
+        defaults.set(3, forKey: Settings.quarantineDaysKey)
+        let coordinator = AppCoordinator(root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        var dialogs = 0
+        var nextFolder = root.appendingPathComponent("first", isDirectory: true)
+        coordinator.pickDestination = { name, _, _ in
+            dialogs += 1
+            return nextFolder.appendingPathComponent(name)
+        }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let name = Fmt.videoFileName(start: recap.start, header: recap.header)
+        let fm = FileManager.default
+
+        // Not saved first: the choice is not final.
+        coordinator.handle(.dontSaveVideo(call.url.path))
+        #expect(recap.video == .notSaved)
+        #expect(try call.readMeta().videoDeclined)
+
+        // "Salva…" always opens the dialog.
+        try fm.createDirectory(at: nextFolder, withIntermediateDirectories: true)
+        await coordinator.save(recap)
+        let first = nextFolder.appendingPathComponent(name)
+        #expect(dialogs == 1)
+        #expect(shell.holds == [true, false])
+        #expect(recap.video == .saved(first))
+        var meta = try call.readMeta()
+        #expect(meta.videoState == .saved && meta.video == first.path && !meta.videoDeclined)
+        #expect(fm.fileExists(atPath: first.path) && !fm.fileExists(atPath: call.video.path))
+
+        // Not saved again: the file comes back as call.mp4 and the call returns to quarantine.
+        await coordinator.restore(recap)
+        meta = try call.readMeta()
+        #expect(recap.video == .notSaved)
+        #expect(meta.videoState == .quarantine && meta.videoDeclined && meta.video == call.video.path)
+        #expect(meta.deleteAfter >= Date().addingTimeInterval(86400 - 5))
+        #expect(recap.quarantineUntil == meta.deleteAfter)
+        #expect(fm.fileExists(atPath: call.video.path) && !fm.fileExists(atPath: first.path))
+
+        // Saved again, and moved elsewhere; the row stays.
+        await coordinator.save(recap)
+        #expect(dialogs == 2)
+        #expect(recap.video == .saved(first))
+        nextFolder = root.appendingPathComponent("second", isDirectory: true)
+        await coordinator.save(recap)
+        let second = nextFolder.appendingPathComponent(name)
+        #expect(dialogs == 3)
+        #expect(recap.video == .saved(second))
+        meta = try call.readMeta()
+        #expect(meta.video == second.path && !meta.videoDeclined)
+        #expect(fm.fileExists(atPath: second.path) && !fm.fileExists(atPath: first.path))
+        #expect(coordinator.recap(call.url.path) != nil)
+
+        // A cancelled dialog changes nothing.
+        coordinator.pickDestination = { _, _, _ in nil }
+        await coordinator.save(recap)
+        #expect(recap.video == .saved(second))
+    }
+
+    @Test func thePopoverIsHeldOnlyWhileTheDialogIsInFrontAndTheFolderIsRememberedOnlyAfterASuccessfulMove() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = freshDefaults()
+        let coordinator = AppCoordinator(root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let memory = SaveFolderMemory(defaults: defaults)
+        let fallback = root.appendingPathComponent("fallback", isDirectory: true)
+        let locked = root.appendingPathComponent("locked", isDirectory: true)
+        let open = root.appendingPathComponent("open", isDirectory: true)
+        for folder in [fallback, locked, open] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        var videoWhenReleased: VideoState?
+        shell.onHold = { if !$0 { videoWhenReleased = recap.video } }
+        var target = locked
+        coordinator.pickDestination = { name, _, _ in target.appendingPathComponent(name) }
+
+        await coordinator.save(recap)
+        guard case .moveFailed = recap.video else { Issue.record("not failed: \(recap.video)"); return }
+        #expect(videoWhenReleased == .undecided)
+        #expect(shell.holds == [true, false])
+        #expect(memory.initialFolder(fallback: fallback) == fallback)
+
+        target = open
+        await coordinator.save(recap)
+        guard case .saved = recap.video else { Issue.record("not saved: \(recap.video)"); return }
+        #expect(memory.initialFolder(fallback: fallback).path == open.path)
+    }
+
+    @Test func aFailedMoveOfASavedVideoGoesBackToSavedWithTheErrorAndTheFileWhereItWas() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let kept = root.appendingPathComponent("kept/Orbit Daily.mp4")
+        await coordinator.move(recap, to: kept)
+        #expect(recap.video == .saved(kept))
+
+        let locked = root.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        await coordinator.move(recap, to: locked.appendingPathComponent("Orbit Daily.mp4"))
+
+        #expect(recap.video == .saved(kept))
+        #expect(recap.saveError != nil)
+        #expect(FileManager.default.fileExists(atPath: kept.path))
+        let meta = try call.readMeta()
+        #expect(meta.videoState == .saved && meta.video == kept.path)
+
+        // The next move clears the note.
+        await coordinator.move(recap, to: root.appendingPathComponent("elsewhere/Orbit Daily.mp4"))
+        #expect(recap.saveError == nil)
+        #expect(recap.video == .saved(root.appendingPathComponent("elsewhere/Orbit Daily.mp4")))
+    }
+
+    @Test func aFailedNonSalvareHasItsOwnStateAndRiprovaRestoresAgain() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let saved = root.appendingPathComponent("kept/Orbit Daily.mp4")
+        await coordinator.move(recap, to: saved)
+        // The video is gone from where it was saved: the restore cannot work.
+        let hidden = root.appendingPathComponent("kept/hidden.mp4")
+        try FileManager.default.moveItem(at: saved, to: hidden)
+
+        await coordinator.restore(recap)
+        guard case .restoreFailed = recap.video else { Issue.record("not failed: \(recap.video)"); return }
+        #expect(try call.readMeta().videoState == .saved)
+
+        try FileManager.default.moveItem(at: hidden, to: saved)
+        coordinator.handle(.retryMove(call.url.path))
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(recap.video == .notSaved)
+        #expect(FileManager.default.fileExists(atPath: call.video.path))
+        let meta = try call.readMeta()
+        #expect(meta.videoState == .quarantine && meta.videoDeclined)
+    }
+
+    @Test func aRetryAfterAFailedMoveMovesToTheSameDestinationAndNonSalvareForgetsIt() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let locked = root.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        let destination = locked.appendingPathComponent("Orbit Daily.mp4")
+        await coordinator.move(recap, to: destination)
+        guard case .moveFailed = recap.video else { Issue.record("not failed"); return }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+        coordinator.handle(.retryMove(call.url.path))
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(recap.video == .saved(destination))
+    }
+
+    @Test func retentionLeavesASavedVideoAlone() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let destination = root.appendingPathComponent("saved/x.mp4")
+        await coordinator.move(recap, to: destination)
+        let report = Retention(root: root).sweep(now: Date().addingTimeInterval(30 * 86400))
+        #expect(report.deleted == [call.url.lastPathComponent])
+        #expect(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    @Test func theQuestionPanelAlwaysShowsAndTheSettingGovernsOnlyTheRecordingPill() {
+        let defaults = freshDefaults()
+        let coordinator = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        var panels = 0
+        coordinator.makePillPanel = { _, _ in
+            panels += 1
+            return nil
+        }
+        let first = CallQuestion(id: "q1", title: MeetTitle("Meet - Orbit Daily"))
+        #expect(!coordinator.settings.floatingPanel)
+
+        // Off by default: the question is still on screen, with the notification and the popover.
+        coordinator.questionChanged(from: nil, to: first)
+        #expect(coordinator.pill.prompt != nil)
+        #expect(coordinator.pillShown && !coordinator.menu.pillHidden && panels == 1)
+        #expect(shell.posted == ["ask-q1"])
+
+        // The × hides it for this call and "Mostra pannello" brings it back.
+        coordinator.handle(.closePill)
+        #expect(!coordinator.pillShown && coordinator.menu.pillHidden)
+        coordinator.handle(.showPill)
+        #expect(coordinator.pillShown && !coordinator.menu.pillHidden)
+
+        // Answered with Registra: the recording pill follows the setting, which is off.
+        coordinator.handle(.closePill)
+        coordinator.statusChanged(from: .idle, to: .recording(since: Date()))
+        coordinator.questionChanged(from: first, to: nil)
+        #expect(!coordinator.pillShown && coordinator.menu.pillHidden)
+        coordinator.statusChanged(from: .recording(since: Date()), to: .idle)
+        #expect(!coordinator.pillShown && !coordinator.menu.pillHidden)
+
+        // The next call is asked about on screen again, and its recording stays without a pill.
+        let second = CallQuestion(id: "q2", title: MeetTitle("Meet - Orbit Daily"))
+        coordinator.questionChanged(from: nil, to: second)
+        #expect(coordinator.pillShown)
+        coordinator.statusChanged(from: .idle, to: .recording(since: Date()))
+        coordinator.questionChanged(from: second, to: nil)
+        #expect(!coordinator.pillShown && coordinator.menu.pillHidden)
+        coordinator.handle(.showPill)
+        #expect(coordinator.pillShown)
+        coordinator.statusChanged(from: .recording(since: Date()), to: .saving)
+        coordinator.statusChanged(from: .saving, to: .idle)
+        #expect(!coordinator.pillShown && !coordinator.menu.pillHidden)
+
+        // On: the recording shows the pill too, and the setting is kept across a relaunch.
+        coordinator.settings.floatingPanel = true
+        coordinator.handle(.settingsChanged)
+        #expect(defaults.bool(forKey: Settings.floatingPanelKey))
+        coordinator.statusChanged(from: .idle, to: .recording(since: Date()))
+        #expect(coordinator.pillShown && !coordinator.menu.pillHidden)
+        coordinator.statusChanged(from: .recording(since: Date()), to: .idle)
+        let relaunched = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        #expect(relaunched.settings.floatingPanel)
+    }
+
+    @Test func overlappingHoldsKeepThePopoverOpenUntilTheLastOneIsReleased() {
+        var holds = HoldCounter()
+        holds.hold(true)
+        holds.hold(true)
+        holds.hold(false)
+        #expect(holds.isHeld)
+        holds.hold(false)
+        #expect(!holds.isHeld)
+        holds.hold(false)
+        #expect(holds.count == 0)
+        holds.hold(true)
+        #expect(holds.isHeld)
+    }
+
     @Test func theStartNotificationIsTakenDownWhenTheRecordingEnds() {
         let coordinator = AppCoordinator(
             root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
@@ -433,10 +729,16 @@ private final class RecordingShell: AppShell {
     var removed: [String] = []
     var posted: [String] = []
     var popovers = 0
+    var holds: [Bool] = []
+    var onHold: ((Bool) -> Void)?
     var notes: [NotesWindowModel] = []
     func statusItemChanged(_ state: MenuBarState) {}
     func showPopover() { popovers += 1 }
     func closePopover() {}
+    func holdPopover(_ hold: Bool) {
+        holds.append(hold)
+        onHold?(hold)
+    }
     func showSettings() {}
     func showPermissions() {}
     func closePermissions() {}

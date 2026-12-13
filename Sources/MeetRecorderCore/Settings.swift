@@ -59,6 +59,12 @@ public enum Settings {
     public static let quarantineDaysKey = "quarantineDays"
     public static let saveFolderKey = "defaultSaveFolder"
     public static let recordingStartKey = "recordingStart"
+    public static let floatingPanelKey = "floatingPanel"
+
+    /// "Pannello durante la registrazione": the pill on screen while recording. Off by default; the question always shows.
+    public static func floatingPanel(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: floatingPanelKey)
+    }
 
     /// "Avvio della registrazione": ask every time (the default) or start on its own.
     public static func recordingStart(_ defaults: UserDefaults = .standard) -> RecordingStart {

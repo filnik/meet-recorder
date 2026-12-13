@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -117,7 +118,7 @@ public final class NotesRunner {
         let error = record.error ?? ""
         let kind: NotesFailure.Kind
         switch record.state {
-        case .done, .partial: kind = .minuteFailed
+        case .done, .partial: kind = error.hasPrefix("Le note non sono state copiate") ? .notPlaced : .minuteFailed
         case .running: kind = .interrupted
         case .failed:
             if error.hasPrefix("Limite di Claude") {
@@ -188,7 +189,7 @@ public final class NotesRunner {
     public func retry() {
         guard case .failed(let failure) = state else { return start(.full) }
         switch failure.kind {
-        case .minuteFailed, .usageLimit: start(failure.transcriptReady ? .minuteOnly : .full)
+        case .minuteFailed, .notPlaced, .usageLimit: start(failure.transcriptReady ? .minuteOnly : .full)
         default: start(.full)
         }
     }
@@ -212,7 +213,7 @@ public final class NotesRunner {
         }
         let environment = RunCommand.environment(
             base: baseEnvironment, home: FileManager.default.homeDirectoryForCurrentUser.path,
-            accountConfigDir: request.accountConfigDir)
+            accountConfigDir: request.accountConfigDir, callFolder: callFolder.path)
         sessionId = nil
         writeRecord(.running, error: nil)
 
@@ -260,7 +261,8 @@ public final class NotesRunner {
             fail(.claudeNotFound, phase: .write, transcriptReady: true)
             return nil
         }
-        guard let config = SkillRunConfig.load(paths.runConfig, local: paths.localRunConfig),
+        guard let config = SkillRunConfig.load(paths.runConfig, local: paths.localRunConfig)?
+                .addingDraftsRule(callFolder: callFolder.path),
             let schema = fileManager.contents(atPath: paths.schema).map({ String(decoding: $0, as: UTF8.self) })
         else {
             let files = [paths.runConfig, paths.localRunConfig, paths.schema].compactMap { $0 }.joined(separator: ", ")
@@ -274,6 +276,8 @@ public final class NotesRunner {
             fail(.projectFolderMissing(request.projectRoot), phase: .write, transcriptReady: true)
             return nil
         }
+        // Drafts of an earlier run must not be placed by this one (prepare.py empties it too, but "minuta" skips it).
+        Self.emptyDrafts(callFolder)
         var summary = StreamSummary()
         let outcome = await runProcess(
             paths.claude,
@@ -312,10 +316,18 @@ public final class NotesRunner {
             log?.write("! structured_output non conforme a notes.schema.json")
             return fail(.minuteFailed, phase: .verify, transcriptReady: true)
         }
+        if notes.status == .partial {
+            log?.write("! la skill ha risposto status partial: \(notes.coverage.note ?? "")")
+            return fail(.minuteFailed, phase: .verify, transcriptReady: true)
+        }
         let files = ResolvedFiles(notes.files, projectRoot: request.projectRoot)
         guard FileManager.default.fileExists(atPath: files.minute) else {
             log?.write("! minuta mancante: \(files.minute)")
             return fail(.minuteFailed, phase: .verify, transcriptReady: true)
+        }
+        if let problem = Self.placementProblem(callFolder: callFolder, minute: files.minute) {
+            log?.write("! \(problem)")
+            return fail(.notPlaced, phase: .verify, transcriptReady: true)
         }
         var output = ""
         let outcome = await runProcess(
@@ -340,11 +352,50 @@ public final class NotesRunner {
 
     // MARK: - Helpers
 
+    /// Empties `notes-draft/` and keeps the folder.
+    static func emptyDrafts(_ folder: URL) {
+        let fileManager = FileManager.default
+        let drafts = folder.appendingPathComponent("notes-draft", isDirectory: true)
+        if (try? drafts.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+            try? fileManager.removeItem(at: drafts)
+        }
+        try? fileManager.createDirectory(at: drafts, withIntermediateDirectories: true)
+        for entry in (try? fileManager.contentsOfDirectory(atPath: drafts.path)) ?? [] {
+            try? fileManager.removeItem(at: drafts.appendingPathComponent(entry))
+        }
+    }
+
+    /// Why `minute` cannot be taken as placed: it must be the minute planned by prepare.py, and notes-placed.json (which
+    /// only place_notes.py writes) must hold the digest of the file as it is now. nil when all of that holds.
+    static func placementProblem(callFolder: URL, minute: String) -> String? {
+        func real(_ path: String) -> String {
+            realpath(path, nil).map { pointer -> String in
+                defer { free(pointer) }
+                return String(cString: pointer)
+            } ?? path
+        }
+        let prepared = CallFolderReader.object(callFolder.appendingPathComponent(CallFile.prepared))
+        guard let planned = (prepared?["outputs"] as? [String: Any])?["minute"] as? String else {
+            return "\(CallFile.prepared) senza il percorso previsto della minuta"
+        }
+        guard real(planned) == real(minute) else {
+            return "la minuta \(minute) non è quella prevista: \(planned)"
+        }
+        let placed = CallFolderReader.object(callFolder.appendingPathComponent("notes-placed.json")) as? [String: String]
+        guard let recorded = placed?.first(where: { real($0.key) == real(minute) })?.value else {
+            return "la minuta \(minute) non risulta copiata da place_notes.py"
+        }
+        guard let data = FileManager.default.contents(atPath: minute),
+            SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == recorded
+        else { return "la minuta \(minute) è diversa da quella copiata da place_notes.py" }
+        return nil
+    }
+
     private func fail(_ kind: NotesFailure.Kind, phase: NotesPhase, transcriptReady: Bool) {
         let failure = NotesFailure(kind: kind, phase: phase, transcriptReady: transcriptReady, logURL: logURL)
         let message = failure.message(accountName: request?.accountName ?? "claude", now: now())
         log?.write("! \(message)")
-        writeRecord(kind == .minuteFailed ? .partial : .failed, error: message, ended: now())
+        writeRecord(kind == .minuteFailed || kind == .notPlaced ? .partial : .failed, error: message, ended: now())
         state = .failed(failure)
     }
 

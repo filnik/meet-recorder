@@ -23,6 +23,8 @@ The name is the start time and the title from the Meet window, or the meeting co
 | `audio-16k.wav` | Mono 16 kHz WAV for transcription: the call, plus your microphone only where you speak (all of it when the app cannot tell) | At the end |
 | `notes-request.json` | The project, account and questions of **Fai le note** | When you start the notes |
 | `transcript/`, `prepared.json` | Written by the `call-notes` skill's `prepare.py` | During the notes |
+| `notes-draft/` | The minute, the provenance and the proposals as the Claude run wrote them, before `place_notes.py` copies them into the project; emptied at the start of every run | During the notes |
+| `notes-placed.json` | The fingerprints of the files `place_notes.py` put in the project, so a later run may replace them but never a file you edited | During the notes |
 | `notes.json`, `notes-run.json`, `notes-run.log` | The notes, the state of the last run, and the raw log of every run | During and after the notes |
 
 The keyframes are taken when the picture changes (at most one every 3 seconds) and at least once a minute, up to 240 per source.
@@ -31,7 +33,7 @@ The voice activity uses both tracks. With the Mac's speakers, some of the call l
 
 ## Saved videos
 
-**Salva…** moves `call.mp4` to the place you choose and writes the new path in `meta.json`. The app never deletes a saved video. The rest of the call folder is still deleted when its quarantine ends.
+**Salva…** moves `call.mp4` to the place you choose and write the new path in `meta.json` (`video_state` is `saved`). **Non salvare** on a saved video moves it back as `call.mp4` (`video_state` `quarantine`, `video_declined` true). The app never deletes a saved video. The rest of the call folder is still deleted when its quarantine ends.
 
 ## Logs
 

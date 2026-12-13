@@ -88,6 +88,8 @@ public enum VideoState: Equatable, Sendable {
     /// The MP4's new location.
     case saved(URL)
     case moveFailed(MoveFailure)
+    /// "Non salvare" on a saved video could not bring the MP4 back into the call folder: "Riprova" tries again.
+    case restoreFailed(MoveFailure)
 }
 
 public enum MoveFailure: Equatable, Sendable {

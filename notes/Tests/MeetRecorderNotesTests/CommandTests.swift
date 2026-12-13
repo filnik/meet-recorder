@@ -105,6 +105,42 @@ struct CommandTests {
         #expect(env["LANG"] == "it_IT")
         #expect(env["HOME"] == "/Users/test")
         #expect(RunCommand.environment(base: base, home: "/Users/test", accountConfigDir: nil)["CLAUDE_CONFIG_DIR"] == nil)
+        #expect(env["MEET_RECORDER_CALL_FOLDER"] == nil)
+        var withOld = base
+        withOld["MEET_RECORDER_CALL_FOLDER"] = "/elsewhere"
+        let inherited = RunCommand.environment(
+            base: withOld, home: "/Users/test", accountConfigDir: nil,
+            callFolder: "/nonexistent/call")
+        #expect(inherited["MEET_RECORDER_CALL_FOLDER"] == "/nonexistent/call")
+    }
+
+    @Test func theRunMayEditOnlyTheDraftsOfItsCallFolderByRealPath() throws {
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("drafts-rule-\(UUID().uuidString)")
+        let real = temporary.appendingPathComponent("real/2026-12-07 0945 Orbit Daily")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let link = temporary.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let resolved = try #require(realpath(real.path, nil))
+        defer { free(resolved) }
+        let target = String(cString: resolved)
+        let base = SkillRunConfig(model: "sonnet", permissionMode: "dontAsk", allowedTools: ["Read"], disallowedTools: ["WebFetch"])
+
+        #expect(base.addingDraftsRule(callFolder: real.path).allowedTools == ["Read", "Edit(/\(target)/notes-draft/**)"])
+        #expect(base.addingDraftsRule(callFolder: link.path).allowedTools == ["Read", "Edit(/\(target)/notes-draft/**)"])
+        #expect(base.addingDraftsRule(callFolder: link.path).disallowedTools == ["WebFetch"])
+        #expect(base.addingDraftsRule(callFolder: "/nonexistent/call").allowedTools.last == "Edit(//nonexistent/call/notes-draft/**)")
+    }
+
+    @Test func glyphsOfTheRuleSyntaxInTheCallFolderNameAreEscaped() {
+        let base = SkillRunConfig(model: "sonnet", permissionMode: "dontAsk", allowedTools: [], disallowedTools: [])
+        func rule(_ name: String) -> String {
+            base.addingDraftsRule(callFolder: "/nonexistent/\(name)").allowedTools[0]
+        }
+        #expect(rule("2026-12-07 0945 [Mobile] Weekly") == #"Edit(//nonexistent/2026-12-07 0945 \[Mobile\] Weekly/notes-draft/**)"#)
+        #expect(rule("2026-12-07 0945 Q&A *draft*?") == #"Edit(//nonexistent/2026-12-07 0945 Q&A \*draft\*\?/notes-draft/**)"#)
+        #expect(rule("2026-12-07 0945 Orbit Daily (2)") == "Edit(//nonexistent/2026-12-07 0945 Orbit Daily (2)/notes-draft/**)")
+        #expect(rule(#"a\b"#) == #"Edit(//nonexistent/a\\b/notes-draft/**)"#)
     }
 
     @Test func verifyRunsOnTheFilesOfTheNotesResolvedInTheProject() throws {

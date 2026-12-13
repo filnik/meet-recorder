@@ -105,13 +105,20 @@ public enum Fmt {
     }
 
     public static func moveFailure(_ failure: MoveFailure, home: String = NSHomeDirectory()) -> String {
-        let reason: String
+        "Non sono riuscito a spostare il video: \(reason(failure, home: home))."
+    }
+
+    /// "Non salvare" could not bring the video back into the call folder.
+    public static func restoreFailure(_ failure: MoveFailure, home: String = NSHomeDirectory()) -> String {
+        "Non sono riuscito a rimettere il video nella cartella della call: \(reason(failure, home: home))."
+    }
+
+    private static func reason(_ failure: MoveFailure, home: String) -> String {
         switch failure {
-        case .diskFull: reason = "il disco è pieno"
-        case .folderGone(let url): reason = "la cartella \(tildePath(url.path, home: home)) non esiste più"
-        case .other(let message): reason = message
+        case .diskFull: "il disco è pieno"
+        case .folderGone(let url): "la cartella \(tildePath(url.path, home: home)) non esiste più"
+        case .other(let message): message
         }
-        return "Non sono riuscito a spostare il video: \(reason)."
     }
 
     /// `si cancella tra 3 giorni`, counted in calendar days.

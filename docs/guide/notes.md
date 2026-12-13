@@ -57,7 +57,7 @@ The recap shows four steps:
 1. **Trascrivo l'audio** (Transcribing the audio): `prepare.py` transcribes `audio-16k.wav` with whisper.cpp.
 2. **Riconosco chi parla** (Recognising who speaks): turns are labelled from the "me" and "others" voice activity.
 3. **Scrivo la minuta** (Writing the minute): `claude -p` runs the `call-notes` skill in the project.
-4. **Verifico le citazioni** (Checking the quotes): the app runs `verify_quotes.py --strict` on the files the skill wrote.
+4. **Verifico le citazioni** (Checking the quotes): the app runs `verify_quotes.py --strict` on the files the skill placed in the project.
 
 The footer shows the time so far and "di solito 10–20 min per un'ora di call" (usually 10–20 minutes for an hour of call). A line at the top of the popover shows the same progress. **Interrompi** (Stop) stops the run.
 
@@ -73,6 +73,7 @@ Each error has **Mostra log** (Show log), which opens `notes-run.log` in the cal
 | **Limite di Claude raggiunto, riprova …** | The account hit its usage limit; the reset time when known. | **Riprova**, after the reset, or **Apri in iTerm**. |
 | **Trascrizione pronta, la minuta non è riuscita.** | The transcript is done, the minute failed or did not match the schema. | **Riprova la minuta** (runs only steps 3 and 4) or **Apri trascrizione**. |
 | **La trascrizione non è riuscita.** | `prepare.py` failed; the detail is its error. | **Riprova**. |
+| **Trascrizione pronta, la minuta non è riuscita.**, and the log says `not overwriting files` | A file in the project differs from the new draft and was not written by the app's script, for example a minute you edited. | Move or rename that file, then **Riprova la minuta**. |
 | **Cartella del progetto non trovata** | The project folder was moved or deleted. | Fix the project in **Impostazioni…**, then **Rifai le note**. |
 | **Note interrotte durante «…».** | The run was stopped (**Interrompi**, or the app quit). | **Rifai le note**. |
 
@@ -101,6 +102,8 @@ The **Trascrizione** tab shows the transcript with **Cerca nella trascrizione** 
 **Continua in Claude** (Continue in Claude) resumes the same Claude session (`claude --resume <session id>`) in a new iTerm2 tab, in the project and with its account. That is the only place where proposals get applied: Claude proposes them and applies only the ones you accept. Without iTerm2 the command is copied to the clipboard and the window says **Comando copiato**.
 
 ## Where the notes are written
+
+The Claude run can only edit its drafts in the call folder (`notes-draft/`, by a rule the app adds for each run; the folder is emptied at the start of every run): it writes the minute and the other files as drafts in `notes-draft/`, checks the quotes, and then runs `scripts/place_notes.py`, which copies them into the project. The script accepts only the call folder the run belongs to, and writes all the files or none. The run never commits. A hook that blocks the Edit and Write tools in a git work tree therefore does not stop it. `place_notes.py` never overwrites a file that differs from the draft and that it did not write itself (the run then ends as partial and says which file), and it refuses any path outside the project. A run whose minute `place_notes.py` did not record ends as partial, with **Le note non sono state copiate nel progetto.**
 
 In the project:
 

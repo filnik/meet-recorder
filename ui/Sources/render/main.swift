@@ -135,7 +135,7 @@ struct PillScene<Content: View>: View {
             content.padding(.leading, 40).padding(.top, 14)
             Spacer(minLength: 0)
         }
-        .frame(width: 440, alignment: .leading)
+        .frame(width: 520, alignment: .leading)
         .frame(minHeight: 120, alignment: .top)
         .padding(.bottom, 20)
         .background(Wallpaper())
@@ -155,6 +155,7 @@ render("menubar-states") {
     let states: [(String, MenuBarState)] = [
         ("In attesa di Meet", MenuBarState(activity: .idle)),
         ("Registrazione", MenuBarState(activity: .recording(elapsed: 768))),
+        ("Call rilevata, registrare?", MenuBarState(activity: .asking)),
         ("Salvo gli ultimi file…", MenuBarState(activity: .saving)),
         ("1 call da decidere", MenuBarState(activity: .idle, pending: 1)),
         ("Registra, 1 da decidere", MenuBarState(activity: .recording(elapsed: 42), pending: 1)),
@@ -190,6 +191,12 @@ render("popover-saving") { popover(MockData.menu(session: .saving(orbit))) }
 render("popover-recap") { popover(MockData.menu(session: .idle, recaps: [MockData.recap()])) }
 render("popover-pending") { popover(MockData.menu(session: .idle, recaps: [MockData.recap(pending: true)])) }
 render("popover-interrupted") { popover(MockData.menu(session: .idle, recaps: [MockData.recap(interrupted: true)])) }
+render("popover-asking-pill-hidden") {
+    popover(MockData.menu(session: .asking(CallPrompt(id: "q", header: orbit)), pillHidden: true))
+}
+render("popover-recording-pill-hidden") {
+    popover(MockData.menu(session: .recording(MockData.recording()), pillHidden: true))
+}
 render("popover-denied") { popover(MockData.menu(session: .permissionDenied)) }
 render("popover-asking") { popover(MockData.menu(session: .asking(CallPrompt(id: "q", header: orbit)))) }
 render("popover-asking-declined") {
@@ -228,6 +235,8 @@ let rowStates: [(String, @MainActor () -> RecapModel)] = [
     ("recap-err-gone", {
         MockData.recap(video: .moveFailed(.folderGone(URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Call"))))
     }),
+    ("recap-err-restore", { MockData.recap(video: .restoreFailed(.diskFull)) }),
+    ("recap-err-resave", { MockData.recap(video: .saved(MockData.savedVideo), saveError: .diskFull) }),
     ("recap-err-iterm", { MockData.recap(feedback: .itermUnavailable) }),
     ("recap-interrupted", { MockData.recap(interrupted: true) }),
     ("recap-notitle", { MockData.recap(MockData.codeOnly) }),

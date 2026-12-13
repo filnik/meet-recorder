@@ -4,6 +4,8 @@ import Foundation
 public struct MenuBarState: Equatable, Sendable {
     public enum Activity: Equatable, Sendable {
         case idle
+        /// A call found, waiting for "Registra" or "Non registrare".
+        case asking
         case recording(elapsed: TimeInterval)
         /// Saving the last files after the stop (a few seconds).
         case saving
@@ -25,6 +27,8 @@ public struct MenuBarState: Equatable, Sendable {
         switch activity {
         case .idle:
             return MenuBarLabel(mark: .idle, time: nil, badge: badge, accessibilityLabel: "Meet Recorder, in attesa di Meet" + pendingText)
+        case .asking:
+            return MenuBarLabel(mark: .asking, time: nil, badge: badge, accessibilityLabel: "Meet Recorder, call rilevata, registrare?" + pendingText)
         case .recording(let elapsed):
             let time = Fmt.elapsed(elapsed)
             return MenuBarLabel(mark: .recording, time: time, badge: badge, accessibilityLabel: "Meet Recorder, registrazione \(time)" + pendingText)
@@ -38,6 +42,8 @@ public struct MenuBarLabel: Equatable, Sendable {
     public enum Mark: Equatable, Sendable {
         /// Ring with a small filled dot.
         case idle
+        /// Ring with an empty red dot: a call waits for the answer.
+        case asking
         /// Ring with a red dot.
         case recording
         /// Ring with a spinning arc.

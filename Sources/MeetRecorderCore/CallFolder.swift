@@ -233,27 +233,78 @@ public struct CallFolder: Sendable {
     }
 
     /// "Non salvare" (`declined`), or the recap closed without a choice: the video stays in quarantine until `days`
-    /// after the start.
-    public func keepInQuarantine(days: Int, declined: Bool = false) throws {
+    /// after the start, and at least a day from `now`.
+    public func keepInQuarantine(days: Int, declined: Bool = false, now: Date = Date()) throws {
         var meta = try readMeta()
         guard meta.videoState != .saved else { return }
         meta.videoState = .quarantine
         meta.videoDeclined = declined || meta.videoDeclined
-        meta.deleteAfter = meta.start.addingTimeInterval(Double(days) * 86400)
+        // Never sooner than a day from now: a call older than its quarantine must not lose the video at the next sweep.
+        meta.deleteAfter = max(meta.start.addingTimeInterval(Double(days) * 86400), now.addingTimeInterval(86400))
         try write(meta)
     }
 
-    /// "Salva…": moves `call.mp4` to `destination` and records it in `meta.json`. Retention never touches it again.
+    /// "Salva…": moves the video to `destination` and records it in `meta.json`, also when it
+    /// was saved somewhere else before. Retention never touches it again.
     public func saveVideo(to destination: URL) throws {
         let fm = FileManager.default
-        try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-        try fm.moveItem(at: video, to: destination)
         var meta = try readMeta()
+        let source = meta.videoState == .saved ? meta.video.map { URL(fileURLWithPath: $0) } ?? video : video
+        if !Self.sameFile(source, destination) {
+            try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Self.move(source, to: destination)
+        }
         meta.video = destination.path
         meta.videoState = .saved
         meta.videoDeclined = false
         try write(meta)
+    }
+
+    /// "Non salvare" on a saved video: moves it back as `call.mp4` and returns to quarantine, declined. The delete date
+    /// is the usual one, but never sooner than a day from `now`: the file must not vanish at the next sweep.
+    public func restoreVideo(days: Int, now: Date = Date()) throws {
+        var meta = try readMeta()
+        if meta.videoState == .saved, let saved = meta.video.map({ URL(fileURLWithPath: $0) }), !Self.sameFile(saved, video) {
+            try Self.move(saved, to: video)
+        }
+        meta.video = video.path
+        meta.videoState = .quarantine
+        meta.videoDeclined = true
+        meta.deleteAfter = max(meta.start.addingTimeInterval(Double(days) * 86400), now.addingTimeInterval(86400))
+        try write(meta)
+    }
+
+    /// The two paths are one file (also spelled with another case, or through a link).
+    static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        let keys: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let x = try? a.resourceValues(forKeys: keys).fileResourceIdentifier,
+            let y = try? b.resourceValues(forKeys: keys).fileResourceIdentifier
+        else { return a.standardizedFileURL == b.standardizedFileURL }
+        return x.isEqual(y)
+    }
+
+    /// Moves `source` to `destination` through a temporary name beside the destination: the file already there is
+    /// replaced only once the whole video has arrived, and a failure leaves both as they were.
+    static func move(_ source: URL, to destination: URL) throws {
+        let fm = FileManager.default
+        let temporary = destination.deletingLastPathComponent()
+            .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).part")
+        do {
+            try fm.moveItem(at: source, to: temporary)
+        } catch {
+            try? fm.removeItem(at: temporary)
+            throw error
+        }
+        do {
+            if fm.fileExists(atPath: destination.path) {
+                _ = try fm.replaceItemAt(destination, withItemAt: temporary)
+            } else {
+                try fm.moveItem(at: temporary, to: destination)
+            }
+        } catch {
+            try? fm.moveItem(at: temporary, to: source)
+            throw error
+        }
     }
 
     /// "Ferma e scarta": the whole folder goes, and `latest` with it when it pointed here.

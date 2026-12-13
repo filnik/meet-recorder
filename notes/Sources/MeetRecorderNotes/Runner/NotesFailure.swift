@@ -8,6 +8,8 @@ public struct NotesFailure: Sendable, Equatable {
         case claudeNotFound
         /// The transcript is ready, the minute failed: "Riprova la minuta" re-runs phase 2 only.
         case minuteFailed
+        /// The minute is not the file place_notes.py recorded: nothing says the notes reached the project.
+        case notPlaced
         case interrupted
         case transcriptionFailed(String)
         /// The project folder was moved or deleted since "Fai le note".
@@ -36,6 +38,8 @@ public struct NotesFailure: Sendable, Equatable {
             return "Claude Code non trovato"
         case .minuteFailed:
             return "Trascrizione pronta, la minuta non è riuscita."
+        case .notPlaced:
+            return "Le note non sono state copiate nel progetto."
         case .interrupted:
             let saved = transcriptReady ? " La trascrizione è salvata." : ""
             return "Note interrotte durante «\(phase.title)».\(saved)"

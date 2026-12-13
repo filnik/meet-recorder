@@ -1,6 +1,22 @@
 import AVKit
 import SwiftUI
 
+/// AVKit's AppKit player: the SwiftUI `VideoPlayer` crashes at layout (a fatal error in `_AVKit_SwiftUI`).
+private struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.player = player
+        view.controlsStyle = .inline
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
+}
+
 /// Keyframes, markers, speaker bands, playhead and time axis. A click plays the call from that moment.
 struct TimelineBlock: View {
     @Bindable var model: NotesWindowModel
@@ -14,7 +30,7 @@ struct TimelineBlock: View {
         VStack(alignment: .leading, spacing: 6) {
             if let player = model.player, !snapshot {
                 ZStack(alignment: .topTrailing) {
-                    VideoPlayer(player: player)
+                    PlayerView(player: player)
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(maxWidth: .infinity, maxHeight: 280)
                         .clipShape(RoundedRectangle(cornerRadius: 8))

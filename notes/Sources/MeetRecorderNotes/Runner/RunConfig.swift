@@ -45,6 +45,30 @@ public struct SkillRunConfig: Codable, Sendable, Equatable {
     }
 }
 
+extension SkillRunConfig {
+    /// The one Edit rule of a run: the drafts folder of its call folder, by real path (Claude Code checks a path with its
+    /// links resolved). Nothing else in the call folder, and nothing in the project, is editable by the model.
+    public func addingDraftsRule(callFolder: String) -> SkillRunConfig {
+        var config = self
+        let real = realpath(callFolder, nil).map { pointer -> String in
+            defer { free(pointer) }
+            return String(cString: pointer)
+        } ?? callFolder
+        config.allowedTools.append("Edit(/\(Self.escapingGlob(real))/notes-draft/**)")
+        return config
+    }
+
+    /// A path inside a permission rule: `\`, `[`, `]`, `*` and `?` would be read as glob syntax, so each gets a backslash.
+    static func escapingGlob(_ path: String) -> String {
+        var escaped = ""
+        for character in path {
+            if "\\[]*?".contains(character) { escaped.append("\\") }
+            escaped.append(character)
+        }
+        return escaped
+    }
+}
+
 /// Where the runner finds its programs. `standard` is the layout of docs/contracts.md.
 public struct NotesPaths: Sendable, Equatable {
     /// Run with `/usr/bin/env` and the runner's PATH, so Homebrew's python3 wins over the system one.
@@ -103,7 +127,9 @@ public enum RunCommand {
     /// The parent's environment with `/opt/homebrew/bin` and `~/.local/bin` first in PATH and `CLAUDE_CONFIG_DIR` set
     /// to the project's account (removed for the default one). `CLAUDECODE` is dropped so a run started from inside a
     /// Claude Code session does not think it is nested.
-    public static func environment(base: [String: String], home: String, accountConfigDir: String?) -> [String: String] {
+    public static func environment(
+        base: [String: String], home: String, accountConfigDir: String?, callFolder: String? = nil
+    ) -> [String: String] {
         var env = base
         let inherited = (base["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
         var seen = Set<String>()
@@ -111,6 +137,13 @@ public enum RunCommand {
             .joined(separator: ":")
         env["CLAUDE_CONFIG_DIR"] = accountConfigDir
         env["CLAUDECODE"] = nil
+        // place_notes.py accepts only this folder: the run cannot aim it at another call or at a folder it wrote.
+        env["MEET_RECORDER_CALL_FOLDER"] = callFolder.map { folder in
+            realpath(folder, nil).map { pointer -> String in
+                defer { free(pointer) }
+                return String(cString: pointer)
+            } ?? folder
+        }
         if env["HOME"] == nil { env["HOME"] = home }
         return env
     }

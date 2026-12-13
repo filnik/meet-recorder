@@ -347,10 +347,31 @@ class Runs(unittest.TestCase):
             "minute": str(root / "docs/riunioni/meeting-2026-12-08-1000-prova-call-notes.md"),
             "media_dir": str(media), "transcript_srt": str(media / "transcript.srt"),
             "transcript_txt": str(media / "transcript.txt"), "provenance": str(media / "PROVENANCE.md"),
-            "proposals": str(media / "product-updates.md"), "tickets": str(media / "tickets.json")})
+            "proposals": str(media / "product-updates.md"), "tickets": str(media / "tickets.json"),
+            "drafts_dir": str(self.folder.resolve() / "notes-draft"),
+            "drafts": {"minute": str(self.folder.resolve() / "notes-draft/minute.md"),
+                       "provenance": str(self.folder.resolve() / "notes-draft/PROVENANCE.md"),
+                       "proposals": str(self.folder.resolve() / "notes-draft/product-updates.md"),
+                       "tickets": str(self.folder.resolve() / "notes-draft/tickets.json")}})
+        self.assertTrue((self.folder / "notes-draft").is_dir())
         self.assertEqual((media / "transcript.srt").read_bytes(),
                          (self.folder / "transcript/transcript.srt").read_bytes())
         self.assertTrue((media / "transcript.txt").exists())
+
+    def test_leftover_drafts_are_emptied_at_every_run_and_the_folder_stays(self):
+        self.run_prepare()
+        drafts = self.folder / "notes-draft"
+        drafts.mkdir(exist_ok=True)
+        (drafts / "minute.md").write_text("old\n")
+        (drafts / "sub").mkdir()
+        (drafts / "sub" / "x.md").write_text("old\n")
+        (drafts / "link").symlink_to(self.dir)
+        (self.folder / "notes-placed.json").write_text("{}")
+        self.run_prepare()
+        self.assertTrue(drafts.is_dir())
+        self.assertEqual(list(drafts.iterdir()), [])
+        self.assertTrue((self.folder / "notes-placed.json").exists())
+        self.assertTrue(self.dir.is_dir())
 
     def test_default_dirs_are_meetings_and_media_and_a_dir_outside_the_project_is_refused(self):
         project = self.dir / "project"

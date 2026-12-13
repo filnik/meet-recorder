@@ -38,7 +38,8 @@ public struct PopoverView: View {
     private var content: some View {
         VStack(spacing: 8) {
             if let status = slots.status?() { status }
-            SessionCard(session: $model.session, asksBeforeRecording: model.asksBeforeRecording)
+            SessionCard(
+                session: $model.session, asksBeforeRecording: model.asksBeforeRecording, pillHidden: model.pillHidden)
             ForEach(model.recaps) { recap in
                 RecapRowView(recap: recap, projects: model.projects, now: model.now)
             }
@@ -52,6 +53,7 @@ public struct PopoverView: View {
 struct SessionCard: View {
     @Binding var session: SessionState
     var asksBeforeRecording = true
+    var pillHidden = false
     @Environment(\.actionSink) private var send
     @Environment(\.colorScheme) private var scheme
 
@@ -114,6 +116,8 @@ struct SessionCard: View {
             Text("Registrazione · \(Fmt.elapsed(info.elapsed))")
                 .fontWeight(.semibold)
                 .monospacedDigit()
+            Spacer(minLength: 0)
+            if pillHidden { showPillButton }
         }
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 8) {
             meterRow("Tu", info.micDB, "Livello microfono", p)
@@ -164,10 +168,14 @@ struct SessionCard: View {
                     .buttonStyle(SmallButtonStyle())
             }
         } else {
-            Text("Call rilevata: registro solo se premi Registra")
-                .font(.system(size: 12))
-                .foregroundStyle(p.sec)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 8) {
+                Text("Call rilevata: registro solo se premi Registra")
+                    .font(.system(size: 12))
+                    .foregroundStyle(p.sec)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if pillHidden { showPillButton }
+            }
             HStack(spacing: 8) {
                 Button("Non registrare") { send(.dontRecordCall(prompt.id)) }
                     .buttonStyle(SmallButtonStyle(height: 28, radius: 8, fontSize: 13))
@@ -180,6 +188,12 @@ struct SessionCard: View {
                 .buttonStyle(WideButtonStyle(kind: .stop, height: 28, radius: 8))
             }
         }
+    }
+
+    private var showPillButton: some View {
+        Button("Mostra pannello") { send(.showPill) }
+            .buttonStyle(SmallButtonStyle(height: 22, radius: 6, fontSize: 11, horizontalPadding: 8))
+            .fixedSize()
     }
 
     private func meterRow(_ label: String, _ dB: Double, _ accessibility: String, _ p: Palette) -> some View {

@@ -47,6 +47,18 @@ public struct SettingsView: View {
                     .accessibilityLabel("Avvio della registrazione: \(model.recordingStart.label)")
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
+                Hairline(color: p.sep).padding(.horizontal, 12)
+                Toggle(isOn: $model.floatingPanel) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pannello durante la registrazione")
+                        Text(model.floatingPanel
+                            ? "Mostra tempo, livelli e Segna. La domanda «Call rilevata» appare sempre"
+                            : "Spento: solo l'icona. La domanda «Call rilevata» appare sempre")
+                            .font(.system(size: 11)).foregroundStyle(p.sec)
+                    }
+                }
+                .toggleStyle(SmallSwitchStyle())
+                .padding(.horizontal, 12).padding(.vertical, 10)
             }
             section("Video", note: nil, p) {
                 HStack(spacing: 12) {
@@ -99,6 +111,7 @@ public struct SettingsView: View {
         .onChange(of: model.defaultSaveFolder) { onAction(.settingsChanged) }
         .onChange(of: model.quarantineDays) { onAction(.settingsChanged) }
         .onChange(of: model.recordingStart) { onAction(.settingsChanged) }
+        .onChange(of: model.floatingPanel) { onAction(.settingsChanged) }
     }
 
     private func section<Content: View>(

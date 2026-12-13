@@ -4,7 +4,7 @@ Open the popover and choose **Impostazioni…** (Settings…). Changes are saved
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.png">
-  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Avvio della registrazione menu, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
+  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Avvio della registrazione menu, the Pannello durante la registrazione switch, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
 </picture>
 
 <a id="projects"></a>
@@ -48,9 +48,11 @@ The list is stored in `~/Library/Application Support/MeetRecorder/projects.json`
 
 A change applies from the next call.
 
+**Pannello durante la registrazione** (Panel while recording): off by default. It governs only the pill. Off, nothing floats on screen during a recording, only the menu bar icon and the popover, and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> still marks (without the note field). On, the pill with the time, the levels and **Segna** appears during the call, with a **×** to hide it for the rest of that call; **Mostra pannello** in the popover brings it back. The question **Call rilevata** appears on screen whatever this setting says. See [The pill](recording.md#the-pill).
+
 ## Video
 
-**Cartella per «Salva…»** (Folder for Save…): where the save panel opens the first time. Default `~/Documents/Call`. After that the panel starts from the last folder you used.
+**Cartella per «Salva…»** (Folder for Save…): where the save panel opens the first time. Default `~/Documents/Call`. After that the panel starts from the last folder where a save succeeded.
 
 ## Quarantena (Quarantine)
 

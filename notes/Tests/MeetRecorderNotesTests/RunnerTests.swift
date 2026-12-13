@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import Testing
@@ -19,8 +20,9 @@ struct FakeSetup {
         for dir in [folder, scripts, project.appendingPathComponent("meetings")] {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
-        try Data("# Orbit Daily\n".utf8).write(
-            to: project.appendingPathComponent("meetings/meeting-2026-12-07-0945-orbit-daily.md"))
+        let minute = project.appendingPathComponent("meetings/meeting-2026-12-07-0945-orbit-daily.md")
+        try Data("# Orbit Daily\n".utf8).write(to: minute)
+        try Self.recordPlacement(folder: folder, minute: minute, planned: minute)
         let request: [String: Any] = [
             "version": 1, "questions": ["Abbiamo fissato la data del rilascio?"], "project_root": project.path,
             "account_config_dir": NSNull(), "created": "2026-12-07T10:32:00+01:00",
@@ -31,6 +33,16 @@ struct FakeSetup {
         try "{}".write(to: scripts.appendingPathComponent("notes.schema.json"), atomically: true, encoding: .utf8)
         try script("prepare.sh", "cat '\(Fixture.url("prepare-progress.jsonl").path)'")
         try script("verify.sh", "echo \"$3: ok 3, screen 0, without anchor 0\"; echo 'failed 1'; exit 1")
+    }
+
+    /// What prepare.py and place_notes.py leave in the call folder: the planned minute and its digest.
+    static func recordPlacement(folder: URL, minute: URL, planned: URL, digestOf: URL? = nil) throws {
+        let data = try Data(contentsOf: digestOf ?? minute)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        try JSONSerialization.data(withJSONObject: ["outputs": ["minute": planned.path]])
+            .write(to: folder.appendingPathComponent("prepared.json"))
+        try JSONSerialization.data(withJSONObject: [minute.path: digest])
+            .write(to: folder.appendingPathComponent("notes-placed.json"))
     }
 
     func script(_ name: String, _ body: String) throws {
@@ -47,6 +59,8 @@ struct FakeSetup {
             schema: scripts.appendingPathComponent("notes.schema.json").path,
             runConfig: scripts.appendingPathComponent("run.json").path)
     }
+
+    var minute: URL { project.appendingPathComponent("meetings/meeting-2026-12-07-0945-orbit-daily.md") }
 
     func json(_ name: String) throws -> [String: Any] {
         try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(name))) as? [String: Any])
@@ -106,6 +120,74 @@ struct RunnerTests {
         #expect(seen[2].isEmpty)
         let log = try String(contentsOf: runner.logURL, encoding: .utf8)
         #expect(log.contains("task_notification"))
+    }
+
+    func runWithTheStandardResult(_ setup: FakeSetup, edit: String = "cat") async throws -> NotesRunner {
+        try setup.script("claude", "\(edit) '\(Fixture.url("two-results.jsonl").path)'")
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        return runner
+    }
+
+    func expectPartial(_ runner: NotesRunner, _ setup: FakeSetup, kind: NotesFailure.Kind) throws {
+        guard case .failed(let failure) = runner.state else { Issue.record("not failed: \(runner.state)"); return }
+        #expect(failure.kind == kind)
+        #expect(try setup.json("notes-run.json")["state"] as? String == "partial")
+        #expect(!FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("notes.json").path))
+    }
+
+    @Test func aRunThePlacementOfWhichIsNotRecordedIsPartialNotDone() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try FileManager.default.removeItem(at: setup.folder.appendingPathComponent("notes-placed.json"))
+        let runner = try await runWithTheStandardResult(setup)
+        try expectPartial(runner, setup, kind: .notPlaced)
+        #expect(try setup.json("notes-run.json")["error"] as? String == "Le note non sono state copiate nel progetto.")
+        try setup.script("claude", "cat '\(Fixture.url("two-results.jsonl").path)'")
+        guard case .failed(let restored) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
+        else { Issue.record("not failed"); return }
+        #expect(restored.kind == .notPlaced)
+    }
+
+    @Test func aMinuteChangedAfterPlacementOrNotThePlannedOneIsPartial() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try Data("# changed\n".utf8).write(to: setup.minute)
+        try expectPartial(try await runWithTheStandardResult(setup), setup, kind: .notPlaced)
+
+        try Data("# Orbit Daily\n".utf8).write(to: setup.minute)
+        try FakeSetup.recordPlacement(
+            folder: setup.folder, minute: setup.minute, planned: setup.project.appendingPathComponent("meetings/other.md"))
+        try expectPartial(try await runWithTheStandardResult(setup), setup, kind: .notPlaced)
+    }
+
+    @Test func aStatusPartialFromTheModelIsPartialNotDone() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        let runner = try await runWithTheStandardResult(setup, edit: "sed 's/\"status\": \"ok\"/\"status\": \"partial\"/'")
+        try expectPartial(runner, setup, kind: .minuteFailed)
+    }
+
+    @Test func theRunKnowsItsCallFolderAndStartsWithEmptyDrafts() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        let drafts = setup.folder.appendingPathComponent("notes-draft")
+        try FileManager.default.createDirectory(at: drafts.appendingPathComponent("old"), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: drafts.appendingPathComponent("minute.md"))
+        try setup.script(
+            "claude",
+            """
+            echo "$MEET_RECORDER_CALL_FOLDER" > '\(setup.scripts.path)/env.txt'
+            ls -A notes-draft > /dev/null 2>&1; ls -A '\(drafts.path)' > '\(setup.scripts.path)/drafts.txt'
+            cat '\(Fixture.url("two-results.jsonl").path)'
+            """)
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        let real = String(cString: try #require(realpath(setup.folder.path, nil)))
+        #expect(try String(contentsOf: setup.scripts.appendingPathComponent("env.txt"), encoding: .utf8) == real + "\n")
+        #expect(try String(contentsOf: setup.scripts.appendingPathComponent("drafts.txt"), encoding: .utf8) == "")
+        #expect(FileManager.default.fileExists(atPath: drafts.path))
+        guard case .done = runner.state else { Issue.record("not done: \(runner.state)"); return }
     }
 
     @Test func rateLimitFailsWithItsResetAndKeepsTheTranscript() async throws {

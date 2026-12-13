@@ -13,10 +13,13 @@ public final class MenuModel {
     public var now: Date
     /// "Avvio della registrazione" is "Chiedi ogni volta": the idle line says so.
     public var asksBeforeRecording: Bool
+    /// A call is asked about or recorded and its panel is not on screen: the popover offers "Mostra pannello".
+    public var pillHidden: Bool
 
     public init(
         session: SessionState = .idle, recaps: [RecapModel] = [], recent: [RecentCall] = [],
-        projects: [ProjectOption] = [], now: Date = Date(), asksBeforeRecording: Bool = true
+        projects: [ProjectOption] = [], now: Date = Date(), asksBeforeRecording: Bool = true,
+        pillHidden: Bool = false
     ) {
         self.session = session
         self.recaps = recaps
@@ -24,16 +27,19 @@ public final class MenuModel {
         self.projects = projects
         self.now = now
         self.asksBeforeRecording = asksBeforeRecording
+        self.pillHidden = pillHidden
     }
 
     public var menuBarState: MenuBarState {
         let activity: MenuBarState.Activity
         switch session {
-        case .idle, .permissionDenied, .asking: activity = .idle
+        case .idle, .permissionDenied: activity = .idle
+        case .asking: activity = .asking
         case .recording(let info): activity = .recording(elapsed: info.elapsed)
         case .saving: activity = .saving
         }
-        return MenuBarState(activity: activity, pending: recaps.count)
+        // Rows stay until closed: only a video still undecided waits for the user.
+        return MenuBarState(activity: activity, pending: recaps.filter { $0.video == .undecided }.count)
     }
 
     /// Closing the popover is not an answer: undecided calls get the "Da decidere" tag.
@@ -62,6 +68,8 @@ public final class RecapModel: Identifiable {
     /// Set when the recording stopped early; the file is readable up to here.
     public var interruptedAt: Date?
     public var video: VideoState
+    /// A move of a saved video failed: the row went back to `.saved` with the file where it was, and says why.
+    public var saveError: MoveFailure?
     public var selectedProjectPath: String?
     public var question: String
     /// The manual command for "Copia comando" and "Apri in iTerm", built by the app for the selected project.
@@ -72,8 +80,8 @@ public final class RecapModel: Identifiable {
     public init(
         id: CallID, header: CallHeader, start: Date, end: Date, videoBytes: Int64, audioBytes: Int64, frames: Int,
         preview: PreviewFrame, quarantineUntil: Date, isPending: Bool = false, interruptedAt: Date? = nil,
-        video: VideoState = .undecided, selectedProjectPath: String? = nil, question: String = "", command: String = "",
-        notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil
+        video: VideoState = .undecided, saveError: MoveFailure? = nil, selectedProjectPath: String? = nil,
+        question: String = "", command: String = "", notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil
     ) {
         self.id = id
         self.header = header
@@ -87,6 +95,7 @@ public final class RecapModel: Identifiable {
         self.isPending = isPending
         self.interruptedAt = interruptedAt
         self.video = video
+        self.saveError = saveError
         self.selectedProjectPath = selectedProjectPath
         self.question = question
         self.command = command
@@ -168,12 +177,16 @@ public final class SettingsModel {
     }
     public var selection: UUID?
     public var recordingStart: RecordingStartChoice
+    /// "Pannello durante la registrazione": show the pill on screen while recording. Off by default; the question about
+    /// a call found always shows.
+    public var floatingPanel: Bool
 
     public init(
         projects: [ProjectSetting], accountChoices: [String?], defaultSaveFolder: String, quarantineDays: Int,
-        recordingStart: RecordingStartChoice = .ask, selection: UUID? = nil
+        recordingStart: RecordingStartChoice = .ask, floatingPanel: Bool = false, selection: UUID? = nil
     ) {
         self.recordingStart = recordingStart
+        self.floatingPanel = floatingPanel
         self.projects = projects
         self.accountChoices = accountChoices
         self.defaultSaveFolder = defaultSaveFolder

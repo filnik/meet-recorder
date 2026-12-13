@@ -17,6 +17,11 @@ public struct MenuBarLabelView: View {
             switch label.mark {
             case .idle:
                 AppMark(size: 16, ringColor: fg, dotColor: fg, dotRatio: 6 / 16)
+            case .asking:
+                ZStack {
+                    AppMark(size: 16, ringColor: fg, dotColor: .clear)
+                    Circle().strokeBorder(Color.recRed, lineWidth: 1.5).frame(width: 7.2, height: 7.2)
+                }
             case .recording:
                 AppMark(size: 16, ringColor: fg, dotColor: .recRed, dotRatio: 7.2 / 16)
             case .saving:

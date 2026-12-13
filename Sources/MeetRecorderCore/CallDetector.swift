@@ -161,9 +161,17 @@ public struct CallDetector: Sendable {
                 consented = false
                 return [.askWithdrawn]
             }
-            let current = Self.pick(snapshot.meetWindows) ?? window
-            phase = .asking(window: current, declined: declined)
-            return []
+            let candidates = snapshot.meetWindows
+            guard !candidates.isEmpty else { return [] }
+            if let same = candidates.first(where: { $0.id == window.id && $0.title == window.title }) {
+                phase = .asking(window: same, declined: declined)
+                return []
+            }
+            // Another window, or the same one on another meeting: the answer given (or not) was for the old call.
+            let next = Self.pick(candidates) ?? window
+            phase = .asking(window: next, declined: false)
+            outSince = nil
+            return [.askWithdrawn, .ask(next)]
 
         case .recording(let id, _):
             var events: [Event] = []

@@ -27,9 +27,9 @@ struct RetentionTests {
         let root = try temporaryDirectory()
         defer { cleanup(root) }
         let extended = try makeCall(root, daysAgo: 8, title: "Extended")
-        try extended.keepInQuarantine(days: 30)
+        try extended.keepInQuarantine(days: 30, now: now.addingTimeInterval(-10 * 86400))
         let shortened = try makeCall(root, daysAgo: 3, title: "Shortened")
-        try shortened.keepInQuarantine(days: 2)
+        try shortened.keepInQuarantine(days: 2, now: now.addingTimeInterval(-10 * 86400))
         let report = Retention(root: root, days: 7).sweep(now: now)
         #expect(FileManager.default.fileExists(atPath: extended.url.path))
         #expect(report.deleted == [shortened.url.lastPathComponent])

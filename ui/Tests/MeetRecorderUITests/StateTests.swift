@@ -16,6 +16,14 @@ struct MenuBarLabelTests {
         #expect(label.accessibilityLabel == "Meet Recorder, registrazione 12:48")
     }
 
+    @Test func askingHasItsOwnMarkAndNoTime() {
+        let label = MenuBarState(activity: .asking).label
+        #expect(label.mark == .asking)
+        #expect(label.mark != MenuBarState(activity: .idle).label.mark)
+        #expect(label.time == nil)
+        #expect(label.accessibilityLabel == "Meet Recorder, call rilevata, registrare?")
+    }
+
     @Test func savingHasNoTime() {
         let label = MenuBarState(activity: .saving).label
         #expect(label.mark == .saving)
@@ -40,11 +48,12 @@ struct MenuModelTests {
         model.session = .saving(MockData.orbit)
         #expect(model.menuBarState.activity == .saving)
         model.session = .asking(CallPrompt(id: "q1", header: MockData.orbit))
-        #expect(model.menuBarState.activity == .idle)
+        #expect(model.menuBarState.activity == .asking)
     }
 
-    @Test func everyOpenRecapCountsInTheBadge() {
-        let model = MockData.menu(session: .idle, recaps: [MockData.recap(), MockData.recap(video: .saved(MockData.savedVideo))])
+    @Test func onlyUndecidedVideosCountInTheBadge() {
+        let model = MockData.menu(
+            session: .idle, recaps: [MockData.recap(), MockData.recap(), MockData.recap(video: .saved(MockData.savedVideo))])
         #expect(model.menuBarState.pending == 2)
     }
 
@@ -60,6 +69,12 @@ struct MenuModelTests {
     @Test func recapQuestionsComeFromTheField() {
         let recap = MockData.recap(question: "Abbiamo fissato la data del rilascio?\nChi la comunica?")
         #expect(recap.questions == ["Abbiamo fissato la data del rilascio?", "Chi la comunica?"])
+    }
+
+    @Test func theFloatingPanelIsOffByDefaultAndNothingIsHidden() {
+        #expect(!MockData.settings().floatingPanel)
+        #expect(!MockData.menu(session: .idle).pillHidden)
+        #expect(UIAction.closePill != UIAction.showPill)
     }
 
     @Test func quarantineDaysStayInRange() {

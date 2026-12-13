@@ -183,6 +183,27 @@ struct CallDetectorTests {
         #expect(run(&detector, inCall([otherTab]), from: 64, to: 64).map(\.1) == [.meetHidden])
     }
 
+    @Test func `a new call within the delay of the old one is asked about anew with its own window and title`() {
+        var detector = CallDetector(mode: .ask)
+        _ = run(&detector, inCall(), from: 0, to: 6)
+        detector.decline()
+        let next = CallWindow(id: 9, title: "Meet - Retro", bundle: "com.google.Chrome", matches: true)
+        let events = run(&detector, inCall([next]), from: 8, to: 8)
+        #expect(events.map(\.1) == [.askWithdrawn, .ask(next)])
+        #expect(detector.phase == .asking(window: next, declined: false))
+        #expect(run(&detector, inCall([next]), from: 10, to: 40).isEmpty)
+        #expect(detector.accept(at: t0.addingTimeInterval(42)) == [.start(next)])
+    }
+
+    @Test func `the same window on another meeting asks anew and the same title does not`() {
+        var detector = CallDetector(mode: .ask)
+        _ = run(&detector, inCall(), from: 0, to: 6)
+        let larger = CallWindow(id: 7, title: meet.title, bundle: "com.google.Chrome", matches: true, area: 5)
+        #expect(run(&detector, inCall([larger]), from: 8, to: 12).isEmpty)
+        let retitled = CallWindow(id: 7, title: "Meet - Retro", bundle: "com.google.Chrome", matches: true)
+        #expect(run(&detector, inCall([retitled]), from: 14, to: 14).map(\.1) == [.askWithdrawn, .ask(retitled)])
+    }
+
     @Test func `a failure after Registra retries without asking and the next call asks again`() {
         var detector = CallDetector(mode: .ask)
         _ = run(&detector, inCall(), from: 0, to: 6)

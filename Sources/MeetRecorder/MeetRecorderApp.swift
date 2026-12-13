@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private var settingsWindow: NSWindow?
     private var permissionsWindow: NSWindow?
     private var notesWindows: [URL: NSWindow] = [:]
+    private var holds = HoldCounter()
     private var appearanceObservation: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -95,6 +96,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
     func closePopover() {
         if popover.isShown { popover.performClose(nil) }
+    }
+
+    func holdPopover(_ hold: Bool) {
+        holds.hold(hold)
+        popover.behavior = holds.isHeld ? .applicationDefined : .transient
     }
 
     func popoverDidClose(_ notification: Notification) {

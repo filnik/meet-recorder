@@ -31,11 +31,12 @@ To change what counts as a Meet title, see [Settings](settings.md#title-pattern)
   <img alt="The floating question at the top of the screen: Call rilevata: Orbit Daily, with the Non registrare and Registra buttons" src="../images/ask-light.png" width="350">
 </picture>
 
-With **Avvio della registrazione** set to **Chiedi ogni volta**, a call found is a question, asked in three places at once:
+With **Avvio della registrazione** set to **Chiedi ogni volta**, a call found is a question, asked in four places at once:
 
-- a small floating panel at the top of the screen, the same kind as the pill: **Call rilevata: Orbit Daily** (Call detected) with **Non registrare** (Don't record) and **Registra** (Record). It never takes the keyboard from the app you are in, and you can drag it;
+- a small floating panel at the top of the screen, the same kind as the pill: **Call rilevata: Orbit Daily** (Call detected) with **Non registrare** (Don't record) and **Registra** (Record). It always appears, whatever **Pannello durante la registrazione** says in [Settings](settings.md). It never takes the keyboard from the app you are in, and you can drag it. Its **×** hides it for the rest of the call; **Mostra pannello** in the popover brings it back;
 - a notification **Call rilevata** with the same two actions;
-- the popover, which shows the call with the same two buttons.
+- the popover, which shows the call with the same two buttons;
+- the menu bar icon, which shows a ring with an empty red dot until you answer.
 
 | Answer | What happens |
 |---|---|
@@ -51,9 +52,10 @@ Before **Registra** the app captures neither the screen nor the microphone: it o
 | Icon | Meaning |
 |---|---|
 | Ring with a small dot | Waiting for Meet. |
+| Ring with an empty red dot | A call was found and waits for **Registra** or **Non registrare**. |
 | Ring with a red dot and a timer | Recording; the timer is the call's length so far. |
 | Ring with a spinning arc | **Salvo gli ultimi file…** (Saving the last files): writing levels, keyframes and the WAV after the stop. |
-| Blue number next to the icon | Calls whose recap is still waiting for a decision. |
+| Blue number next to the icon | Calls whose video is still waiting for a decision. |
 
 Click the icon to open the popover.
 
@@ -89,15 +91,16 @@ The notification is removed when the recording ends, and its actions act only on
   <img alt="The floating pill: red dot with the elapsed time, Tu and Chiamata meters, the Segna button and a stop button" src="../images/pill-light.png" width="350">
 </picture>
 
-While recording, a small floating pill shows the time, the two levels, **Segna** (Mark) and a stop button.
+While recording, a small floating pill shows the time, the two levels, **Segna** (Mark) and a stop button. It appears only when **Pannello durante la registrazione** is on in [Settings](settings.md); the setting is off by default. The question before the recording is not affected by it.
 
+- The **×** at its end, or **Chiudi pannello** in its right-click menu, hides it for the rest of that call. While the pill is hidden, **Mostra pannello** in the popover's recording card shows it again. The next call follows the setting again.
 - Double-click the pill, or right-click and choose **Riduci a un punto** (Shrink to a dot), to collapse it. Click the dot to bring it back.
 - It hides when the recording ends.
 - Before a recording, the same panel carries the question about the call (see [above](#the-question-before-recording)).
 
 ## Marks
 
-Press **Segna** on the pill, or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> from any app, to mark the current moment. The pill shows **Segnato a 12:48** (Marked at) and a field **Nota (facoltativa)** (Note, optional); press <kbd>Return</kbd> to save the note. Marks go to `markers.json` and appear as flags on the timeline of the notes window.
+Press **Segna** on the pill, or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> from any app, to mark the current moment. With the pill hidden the mark is saved without a note. Otherwise the pill shows **Segnato a 12:48** (Marked at) and a field **Nota (facoltativa)** (Note, optional); press <kbd>Return</kbd> to save the note. Marks go to `markers.json` and appear as flags on the timeline of the notes window.
 
 ## The screen you present
 

@@ -183,4 +183,9 @@ enum CallFolderReader {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? NotesJSON.decoder.decode(type, from: data)
     }
+
+    /// A JSON file as a dictionary.
+    static func object(_ url: URL) -> [String: Any]? {
+        (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
 }

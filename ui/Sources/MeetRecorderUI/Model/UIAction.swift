@@ -16,10 +16,13 @@ public enum UIAction: Equatable, Sendable {
     case dontRecordCall(String)
 
     // Recap row
-    /// "Salva…": close the popover, run `SaveVideoPanel`, then move the MP4.
+    /// "Salva…": run `SaveVideoPanel` (it opens in the last folder a save succeeded in), then move the MP4. The popover
+    /// stays open while the panel does.
     case saveVideo(CallID)
+    /// "Non salvare": quarantine; a video already saved goes back into the call folder.
     case dontSaveVideo(CallID)
     case revealSavedVideo(CallID)
+    /// "Riprova" after a failed move, or after a failed "Non salvare" (`VideoState.restoreFailed`).
     case retryMove(CallID)
     /// "Scegli un'altra cartella…": like `saveVideo`, after a failed move.
     case chooseAnotherFolder(CallID)
@@ -34,6 +37,10 @@ public enum UIAction: Equatable, Sendable {
     // Pill
     /// "Segna" or ⌥⌘M: the app records the marker and calls `PillPanelController.beginMarker(at:)`.
     case mark
+    /// The × on the pill: hidden for the rest of the call.
+    case closePill
+    /// "Mostra pannello" in the popover.
+    case showPill
     /// Enter on the marker note (nil when the note is empty or Esc closed it).
     case markerNote(String?)
 

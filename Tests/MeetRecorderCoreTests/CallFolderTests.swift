@@ -90,18 +90,97 @@ struct CallFolderTests {
         let root = try temporaryDirectory()
         defer { cleanup(root) }
         let (folder, _) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"))
-        try folder.keepInQuarantine(days: 3)
+        try folder.keepInQuarantine(days: 3, now: start)
         #expect(try !folder.readMeta().videoDeclined)
-        try folder.keepInQuarantine(days: 3, declined: true)
+        try folder.keepInQuarantine(days: 3, declined: true, now: start)
         #expect(try folder.readMeta().videoDeclined)
         var json = try jsonObject(folder.meta)
         json["video_declined"] = nil
         try JSONSerialization.data(withJSONObject: json).write(to: folder.meta)
         #expect(try !folder.readMeta().videoDeclined)
-        try folder.keepInQuarantine(days: 3, declined: true)
+        try folder.keepInQuarantine(days: 3, declined: true, now: start)
         try Data("mp4".utf8).write(to: folder.video)
         try folder.saveVideo(to: root.appendingPathComponent("saved/standup.mp4"))
         #expect(try !folder.readMeta().videoDeclined)
+    }
+
+    @Test func `a saved video can move again and come back to quarantine with the usual date`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        let (folder, _) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"))
+        try Data("mp4".utf8).write(to: folder.video)
+        let first = root.appendingPathComponent("a/standup.mp4")
+        let second = root.appendingPathComponent("b/standup.mp4")
+        try folder.saveVideo(to: first)
+        try folder.saveVideo(to: second)
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(try folder.readMeta().video == second.path)
+
+        let now = start.addingTimeInterval(86400)
+        try folder.restoreVideo(days: 3, now: now)
+        var meta = try folder.readMeta()
+        #expect(FileManager.default.fileExists(atPath: folder.video.path))
+        #expect(!FileManager.default.fileExists(atPath: second.path))
+        #expect(meta.videoState == .quarantine && meta.videoDeclined && meta.video == folder.video.path)
+        #expect(meta.deleteAfter == start.addingTimeInterval(3 * 86400))
+
+        try folder.saveVideo(to: first)
+        #expect(try !folder.readMeta().videoDeclined)
+        // A call older than its quarantine does not lose the video at the next sweep.
+        let late = start.addingTimeInterval(10 * 86400)
+        try folder.restoreVideo(days: 3, now: late)
+        meta = try folder.readMeta()
+        #expect(meta.deleteAfter == late.addingTimeInterval(86400))
+    }
+
+    @Test func `not saving never sets a delete date sooner than a day from now`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        let (folder, _) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"), days: 7)
+        let late = start.addingTimeInterval(10 * 86400)
+        try folder.keepInQuarantine(days: 3, declined: true, now: late)
+        #expect(try folder.readMeta().deleteAfter == late.addingTimeInterval(86400))
+    }
+
+    @Test func `saving onto the same file spelled with another case keeps it`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        let (folder, _) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"))
+        try Data("mp4".utf8).write(to: folder.video)
+        let respelled = folder.url.appendingPathComponent("CALL.MP4")
+        // Case-sensitive volumes have no such second spelling.
+        guard FileManager.default.fileExists(atPath: respelled.path) else { return }
+        try folder.saveVideo(to: respelled)
+        #expect(try Data(contentsOf: folder.video) == Data("mp4".utf8))
+        #expect(try folder.readMeta().videoState == .saved)
+        try folder.restoreVideo(days: 3, now: start)
+        #expect(try Data(contentsOf: folder.video) == Data("mp4".utf8))
+    }
+
+    @Test func `a save over an existing file replaces it and a failed save leaves both files as they were`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        let (folder, _) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"))
+        try Data("new".utf8).write(to: folder.video)
+        let destination = root.appendingPathComponent("saved/standup.mp4")
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: destination)
+        try folder.saveVideo(to: destination)
+        #expect(try Data(contentsOf: destination) == Data("new".utf8))
+        #expect(!FileManager.default.fileExists(atPath: folder.video.path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.deletingLastPathComponent().path) == ["standup.mp4"])
+
+        // The folder of the destination cannot take a new file: the video and the file there stay.
+        let locked = root.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        let kept = locked.appendingPathComponent("standup.mp4")
+        try Data("kept".utf8).write(to: kept)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        #expect(throws: (any Error).self) { try folder.saveVideo(to: kept) }
+        #expect(try Data(contentsOf: kept) == Data("kept".utf8))
+        #expect(try Data(contentsOf: destination) == Data("new".utf8))
+        #expect(try folder.readMeta().video == destination.path)
     }
 
     @Test func `discarding removes the folder and the latest link to it`() throws {

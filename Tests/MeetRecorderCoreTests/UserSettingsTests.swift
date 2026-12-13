@@ -65,13 +65,13 @@ struct UserSettingsTests {
         let root = try temporaryDirectory()
         defer { cleanup(root) }
         let (folder, _) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"), days: 7)
-        try folder.keepInQuarantine(days: 3)
+        try folder.keepInQuarantine(days: 3, now: start)
         var meta = try folder.readMeta()
         #expect(meta.videoState == .quarantine)
         #expect(meta.deleteAfter == start.addingTimeInterval(3 * 86400))
         meta.videoState = .saved
         try folder.write(meta)
-        try folder.keepInQuarantine(days: 1)
+        try folder.keepInQuarantine(days: 1, now: start)
         #expect(try folder.readMeta().videoState == .saved)
     }
 }

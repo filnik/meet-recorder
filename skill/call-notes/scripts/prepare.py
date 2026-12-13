@@ -215,7 +215,14 @@ def stamp_and_slug(folder, meta):
     return stamp, slug + "-" + repeat.group(1) if repeat else slug
 
 
-def project_outputs(folder, request, meta, srt, txt):
+DRAFTS_DIR = "notes-draft"
+# The drafts the model writes in the call folder, and the output key place_notes.py copies each one to.
+DRAFTS = (("minute.md", "minute"), ("PROVENANCE.md", "provenance"), ("product-updates.md", "proposals"),
+          ("tickets.json", "tickets"))
+
+
+def planned_outputs(folder, request, meta):
+    """Where the notes go in the project, or None without a project. Touches nothing: place_notes.py recomputes it."""
     root = request.get("project_root")
     if not root or not Path(root).is_dir():
         return None
@@ -231,15 +238,42 @@ def project_outputs(folder, request, meta, srt, txt):
     meetings, media = inside("meetings_dir", "meetings"), inside("media_dir", "media")
     stamp, slug = stamp_and_slug(folder, meta)
     out = media / ("%s-%s" % (stamp, slug))
+    return {"minute": str(meetings / ("meeting-%s-%s.md" % (stamp, slug))), "media_dir": str(out),
+            "transcript_srt": str(out / "transcript.srt"), "transcript_txt": str(out / "transcript.txt"),
+            "provenance": str(out / "PROVENANCE.md"), "proposals": str(out / "product-updates.md"),
+            "tickets": str(out / "tickets.json")}
+
+
+def clear_drafts(folder):
+    """Empties notes-draft/ (the folder stays): drafts of an earlier run must never be placed by this one."""
+    drafts = folder / DRAFTS_DIR
+    if drafts.is_symlink():
+        drafts.unlink()
+    elif drafts.is_dir():
+        for entry in drafts.iterdir():
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(str(entry))
+            else:
+                entry.unlink()
+
+
+def project_outputs(folder, request, meta, srt, txt):
+    """`planned_outputs` plus the transcript copied into the project and where the model writes its drafts: the
+    model never edits a file in the project, place_notes.py copies the drafts there."""
+    outputs = planned_outputs(folder, request, meta)
+    if outputs is None:
+        return None
+    out = Path(outputs["media_dir"])
     out.mkdir(parents=True, exist_ok=True)
     for src in (srt, txt):
         dst = out / src.name
         if not dst.exists() or dst.read_bytes() != src.read_bytes():
             shutil.copyfile(src, dst)
-    return {"minute": str(meetings / ("meeting-%s-%s.md" % (stamp, slug))), "media_dir": str(out),
-            "transcript_srt": str(out / srt.name), "transcript_txt": str(out / txt.name),
-            "provenance": str(out / "PROVENANCE.md"), "proposals": str(out / "product-updates.md"),
-            "tickets": str(out / "tickets.json")}
+    drafts = folder / DRAFTS_DIR
+    drafts.mkdir(exist_ok=True)
+    outputs["drafts_dir"] = str(drafts)
+    outputs["drafts"] = {key: str(drafts / name) for name, key in DRAFTS}
+    return outputs
 
 
 # --- whisper --------------------------------------------------------------------------------------------------------
@@ -316,6 +350,7 @@ def prepare(folder):
     folder = Path(folder).expanduser().resolve()
     if not folder.is_dir():
         raise PrepareError("call folder not found: %s" % folder)
+    clear_drafts(folder)
     tdir = folder / "transcript"
     srt, txt, tjson = tdir / "transcript.srt", tdir / "transcript.txt", tdir / "transcript.json"
     first_pass, rejected, mc0_failed = tdir / "first-pass.srt", tdir / "mc0-rejected.srt", tdir / "mc0-failed.txt"

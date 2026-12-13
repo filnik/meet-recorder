@@ -97,9 +97,9 @@ The shortcuts exist only while a recording is in progress. If another app alread
 **Solution:** use **Segna** on the pill and the **Registra anche lo schermo che presento** switch in the popover instead, or free the shortcut in the other app.
 
 ### I can't find the pill
-It is shown only while recording, and it may have been reduced to a dot (double-click or **Riduci a un punto**).
+It is off by default (**Pannello durante la registrazione** in Settings). When it is on, it is shown only while recording, and you may have closed it with **×** for this call or reduced it to a dot (double-click or **Riduci a un punto**). The question **Call rilevata** is not the pill: it always appears.
 
-**Solution:** look for a small dot on the screen and click it to expand the pill.
+**Solution:** click **Mostra pannello** in the popover, or turn on **Pannello durante la registrazione** in **Impostazioni…**. Look for a small dot on the screen and click it to expand the pill.
 
 ### I don't get "Registrazione avviata"
 The Notifications permission is off. The notification is also removed as soon as the recording ends.
@@ -170,6 +170,11 @@ The transcript is done, but the Claude run did not return notes in the expected 
 
 **Solution:** click **Riprova la minuta**: only the minute and the quote check run again. **Apri trascrizione** opens the transcript meanwhile.
 
+### The notes end as partial and the log says "not overwriting files"
+`place_notes.py` found a minute or another notes file in the project that differs from the new draft and that it did not write itself, for example one you edited after the last run. It leaves it alone.
+
+**Solution:** move or rename your file, then click **Riprova la minuta**. The new draft is still in `notes-draft/` in the call folder.
+
 ### "Cartella del progetto non trovata"
 The project folder was moved or deleted after you started the notes.
 
@@ -183,7 +188,7 @@ iTerm2 is not installed, or macOS did not allow Meet Recorder to control it.
 ### The notes window says "Video non disponibile"
 The video was deleted at the end of the quarantine, or the app cannot find it where it was saved.
 
-**Solution:** the notes and transcript still work. To play the call, keep the video with **Salva…** before the quarantine ends.
+**Solution:** the notes and transcript still work. To play the call, keep the video with **Salva** before the quarantine ends.
 
 ### The notes take a long time
 Transcription and the minute run on your Mac and in your Claude account; the app says "di solito 10–20 min per un'ora di call".

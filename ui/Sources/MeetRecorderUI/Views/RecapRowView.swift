@@ -97,28 +97,25 @@ public struct RecapRowView: View {
             HStack(spacing: 12) {
                 Text("Video").font(.system(size: 12, weight: .semibold))
                 Spacer()
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Button("Non salvare") { send(.dontSaveVideo(recap.id)) }
-                        .buttonStyle(SmallButtonStyle())
-                    Button("Salva…") { send(.saveVideo(recap.id)) }
-                        .buttonStyle(SmallButtonStyle())
+                        .buttonStyle(SmallButtonStyle(horizontalPadding: 8))
+                    saveButton(horizontalPadding: 8)
                 }
             }
             Text(Fmt.quarantine(until: recap.quarantineUntil, pending: recap.isPending))
                 .font(.system(size: 11)).foregroundStyle(p.sec)
                 .fixedSize(horizontal: false, vertical: true)
         case .notSaved:
-            // The choice in place of the two buttons; "Salva…" stays until retention deletes the folder.
-            HStack(spacing: 12) {
-                HStack(spacing: 7) {
-                    Image(systemName: "trash").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.sec)
-                    Text(Fmt.notSaved(until: recap.quarantineUntil)).font(.system(size: 12))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            // The choice is never final: "Salva…" stays until retention deletes the folder.
+            HStack(spacing: 7) {
+                Image(systemName: "trash").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.sec)
+                Text(Fmt.notSaved(until: recap.quarantineUntil)).font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 6) {
                 Spacer(minLength: 0)
-                Button("Salva…") { send(.saveVideo(recap.id)) }
-                    .buttonStyle(SmallButtonStyle())
-                    .fixedSize()
+                saveButton()
             }
         case .moving(let progress):
             Text("Video").font(.system(size: 12, weight: .semibold))
@@ -128,18 +125,30 @@ public struct RecapRowView: View {
                 .accessibilityLabel("Sposto il video")
                 .accessibilityValue("\(Int(progress * 100))%")
         case .saved(let url):
-            HStack(spacing: 12) {
-                HStack(spacing: 7) {
-                    StatusIcon(kind: .ok)
-                    Text("Salvato in \(Text(Fmt.tildePath(url.deletingLastPathComponent().path)).font(.mono(11)))")
-                        .font(.system(size: 12))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+            HStack(spacing: 7) {
+                StatusIcon(kind: .ok)
+                Text("Salvato in \(Text(Fmt.tildePath(url.deletingLastPathComponent().path)).font(.mono(11)))")
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            if let failure = recap.saveError {
+                HStack(alignment: .top, spacing: 8) {
+                    StatusIcon(kind: .error).padding(.top, 1)
+                    Text(Fmt.moveFailure(failure).replacingOccurrences(of: "/", with: "/\u{2060}"))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .font(.system(size: 12))
+                .foregroundStyle(p.errText)
+            }
+            HStack(spacing: 6) {
                 Spacer(minLength: 0)
                 Button("Mostra") { send(.revealSavedVideo(recap.id)) }
                     .buttonStyle(SmallButtonStyle())
-                    .fixedSize()
+                Button("Salva…") { send(.saveVideo(recap.id)) }
+                    .buttonStyle(SmallButtonStyle())
+                Button("Non salvare") { send(.dontSaveVideo(recap.id)) }
+                    .buttonStyle(SmallButtonStyle())
             }
         case .moveFailed(let failure):
             Text("Video").font(.system(size: 12, weight: .semibold))
@@ -158,7 +167,27 @@ public struct RecapRowView: View {
                 Button("Riprova") { send(.retryMove(recap.id)) }
                     .buttonStyle(SmallButtonStyle(kind: .primary))
             }
+        case .restoreFailed(let failure):
+            Text("Video").font(.system(size: 12, weight: .semibold))
+            HStack(alignment: .top, spacing: 8) {
+                StatusIcon(kind: .error).padding(.top, 1)
+                Text(Fmt.restoreFailure(failure).replacingOccurrences(of: "/", with: "/\u{2060}"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(p.errText)
+            HStack(spacing: 6) {
+                Spacer()
+                Button("Riprova") { send(.retryMove(recap.id)) }
+                    .buttonStyle(SmallButtonStyle(kind: .primary))
+            }
         }
+    }
+
+    /// "Salva…": the save dialog.
+    private func saveButton(horizontalPadding: CGFloat = 12) -> some View {
+        Button("Salva…") { send(.saveVideo(recap.id)) }
+            .buttonStyle(SmallButtonStyle(horizontalPadding: horizontalPadding))
     }
 
     // MARK: Notes

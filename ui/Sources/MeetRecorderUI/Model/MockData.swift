@@ -47,7 +47,7 @@ public enum MockData {
     public static func recap(
         _ header: CallHeader = orbit, video: VideoState = .undecided, pending: Bool = false,
         interrupted: Bool = false, preview: PreviewFrame = .placeholder, question: String = "",
-        feedback: NotesFeedback? = nil, notes: NotesState = .choosing
+        feedback: NotesFeedback? = nil, notes: NotesState = .choosing, saveError: MoveFailure? = nil
     ) -> RecapModel {
         let start: Date
         let end: Date
@@ -65,14 +65,16 @@ public enum MockData {
             id: "~/Movies/Meet/" + Fmt.callName(start: start, header: header, calendar: calendar),
             header: header, start: start, end: end, videoBytes: sizes.0, audioBytes: sizes.1, frames: sizes.2,
             preview: preview, quarantineUntil: date(14, 9, 45), isPending: pending,
-            interruptedAt: interrupted ? end : nil, video: video,
+            interruptedAt: interrupted ? end : nil, video: video, saveError: saveError,
             selectedProjectPath: projects[0].path, question: question, command: command(for: header, start: start),
             notes: notes, notesFeedback: feedback
         )
     }
 
-    public static func menu(session: SessionState, recaps: [RecapModel] = [], recent: [RecentCall] = recent) -> MenuModel {
-        MenuModel(session: session, recaps: recaps, recent: recent, projects: projects, now: now)
+    public static func menu(
+        session: SessionState, recaps: [RecapModel] = [], recent: [RecentCall] = recent, pillHidden: Bool = false
+    ) -> MenuModel {
+        MenuModel(session: session, recaps: recaps, recent: recent, projects: projects, now: now, pillHidden: pillHidden)
     }
 
     public static func settings() -> SettingsModel {

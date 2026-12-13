@@ -104,6 +104,9 @@ struct QuarantineTextTests {
         let gone = MoveFailure.folderGone(URL(fileURLWithPath: "/Users/x/Documents/Call"))
         #expect(Fmt.moveFailure(gone, home: "/Users/x") == "Non sono riuscito a spostare il video: la cartella ~/Documents/Call non esiste più.")
         #expect(Fmt.moveFailure(.diskFull) == "Non sono riuscito a spostare il video: il disco è pieno.")
+        #expect(
+            Fmt.restoreFailure(.other("permesso negato"))
+                == "Non sono riuscito a rimettere il video nella cartella della call: permesso negato.")
     }
 }
 

@@ -68,6 +68,7 @@ public struct PillView: View {
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                closeButton
             }
         }
         .foregroundStyle(.white)
@@ -112,6 +113,7 @@ public struct PillView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Ferma registrazione")
+            closeButton
         }
         .foregroundStyle(.white)
         .padding(.leading, 14).padding(.trailing, 6)
@@ -124,7 +126,23 @@ public struct PillView: View {
         .contentShape(.capsule)
         .onTapGesture(count: 2) { model.isCollapsed = true }
         .modifier(WindowDrag(enabled: !render.isStatic))
-        .contextMenu { Button("Riduci a un punto") { model.isCollapsed = true } }
+        .contextMenu {
+            Button("Riduci a un punto") { model.isCollapsed = true }
+            Button("Chiudi pannello") { onAction(.closePill) }
+        }
+    }
+
+    /// The × at the end of the pill and of the question: hides the panel for the rest of the call.
+    private var closeButton: some View {
+        Button { onAction(.closePill) } label: {
+            Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white.opacity(0.75))
+                .frame(width: 22, height: 26)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Chiudi pannello")
+        .help("Chiudi pannello")
     }
 
     private var dot: some View {
@@ -139,6 +157,7 @@ public struct PillView: View {
         }
         .buttonStyle(.plain)
         .modifier(WindowDrag(enabled: !render.isStatic))
+        .contextMenu { Button("Chiudi pannello") { onAction(.closePill) } }
         .accessibilityLabel("Registrazione in corso: \(Fmt.elapsed(model.elapsed)). Apri la pillola")
     }
 
