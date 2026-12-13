@@ -23,6 +23,9 @@ public enum Settings {
     public static let statsSeconds = 30.0
     /// Below this much free space the recording stops on its own, while the file can still be closed.
     public static let minimumFreeBytes: Int64 = 1_000_000_000
+    /// How long the stop waits for a display toggle in flight, and Quit for a recording that is starting.
+    public static let displayToggleWaitSeconds = 3.0
+    public static let shutdownStartWaitSeconds = 10.0
 
     // Levels
     public static let levelInterval = 0.1

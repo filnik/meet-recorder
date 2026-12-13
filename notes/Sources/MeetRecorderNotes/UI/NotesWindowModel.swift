@@ -270,7 +270,12 @@ public final class NotesWindowModel {
         NSWorkspace.shared.open(log)
     }
 
-    public func retry() { runner?.retry() }
+    /// Set by the app: a run that failed on the project or on Claude goes back to the project choice instead.
+    @ObservationIgnored public var onRetry: (() -> Void)?
+
+    public func retry() {
+        if let onRetry { onRetry() } else { runner?.retry() }
+    }
 
     public func retryMinute() { runner?.start(.minuteOnly) }
 

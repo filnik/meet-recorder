@@ -207,6 +207,84 @@ struct CoordinatorTests {
         guard case .failed = coordinator.runners[call.url.path]?.state else { Issue.record("no failed runner"); return }
     }
 
+    @Test func aRunThatFailedOnTheProjectGoesBackToTheProjectChoiceAndMakingNotesWritesANewRequest() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectsFile = root.appendingPathComponent("projects.json")
+        try Settings.setProjects([NotesProject(name: "a", path: "/p/a", accountConfigDir: nil)], file: projectsFile)
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        let record: [String: Any] = [
+            "session_id": "", "project_root": "/p/gone", "account_config_dir": NSNull(), "started": "2026-12-07T10:32:00+01:00",
+            "ended": NSNull(), "state": "failed", "error": "Cartella del progetto non trovata", "log": "/dev/null",
+        ]
+        try JSONSerialization.data(withJSONObject: record).write(to: call.url.appendingPathComponent(CallFile.run))
+
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: projectsFile)
+        var started = 0
+        coordinator.startRunner = { _ in started += 1 }
+        coordinator.addRecap(call.url)
+        let id = call.url.path
+        #expect(coordinator.recap(id)?.notes == .choosing)
+
+        coordinator.recap(id)?.notes = .started
+        coordinator.retryNotes(id)
+        #expect(coordinator.recap(id)?.notes == .choosing)
+        #expect(started == 0)
+
+        coordinator.handle(.makeNotes(id, projectPath: "/p/a", questions: []))
+        let object = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: call.url.appendingPathComponent(CallFile.request))) as? [String: Any])
+        #expect(object["project_root"] as? String == "/p/a")
+        #expect(coordinator.recap(id)?.notes == .started)
+        #expect(started == 1)
+    }
+
+    @Test func claudeNotFoundAndTheNotesWindowAlsoGoBackToTheProjectChoice() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectsFile = root.appendingPathComponent("projects.json")
+        try Settings.setProjects([NotesProject(name: "a", path: "/p/a", accountConfigDir: nil)], file: projectsFile)
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        let record: [String: Any] = [
+            "session_id": "", "project_root": "/p/a", "account_config_dir": NSNull(), "started": "2026-12-07T10:32:00+01:00",
+            "ended": NSNull(), "state": "failed", "error": "Claude Code non trovato", "log": "/dev/null",
+        ]
+        try JSONSerialization.data(withJSONObject: record).write(to: call.url.appendingPathComponent(CallFile.run))
+        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: projectsFile)
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        var started = 0
+        coordinator.startRunner = { _ in started += 1 }
+        coordinator.addRecap(call.url)
+        let id = call.url.path
+
+        coordinator.recap(id)?.notes = .started
+        coordinator.retryNotes(id)
+        #expect(coordinator.recap(id)?.notes == .choosing)
+        #expect(shell.popovers == 0)
+
+        coordinator.handle(.closeRecap(id))
+        #expect(coordinator.recap(id) == nil)
+        coordinator.openNotes(id)
+        let window = try #require(shell.notes.last)
+        window.retry()
+        #expect(coordinator.recap(id)?.notes == .choosing)
+        #expect(shell.popovers == 1)
+        #expect(started == 0)
+    }
+
+    @Test func quittingTakesDownTheStartNotification() async {
+        let coordinator = AppCoordinator(
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        coordinator.startNotificationID = "start-/m/call"
+        #expect(!coordinator.needsShutdown)
+        await coordinator.shutdown()
+        #expect(shell.removed == ["start-/m/call"])
+        #expect(coordinator.startNotificationID == nil)
+    }
+
     @Test func aRelaunchedRowWithNotSavedAndDoneNotesIsRetired() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -245,13 +323,15 @@ struct CoordinatorTests {
 @MainActor
 private final class RecordingShell: AppShell {
     var removed: [String] = []
+    var popovers = 0
+    var notes: [NotesWindowModel] = []
     func statusItemChanged(_ state: MenuBarState) {}
-    func showPopover() {}
+    func showPopover() { popovers += 1 }
     func closePopover() {}
     func showSettings() {}
     func showPermissions() {}
     func closePermissions() {}
-    func showNotes(_ model: NotesWindowModel) {}
+    func showNotes(_ model: NotesWindowModel) { notes.append(model) }
     func post(_ content: UNMutableNotificationContent, id: String) {}
     func removeNotification(id: String) { removed.append(id) }
 }

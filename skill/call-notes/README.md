@@ -18,7 +18,7 @@ The contract between the app and the skill is `docs/contracts.md` at the root of
 | `run.local.json` | optional, gitignored: your own rules and commands, read on top of `run.json` |
 | `scripts/prepare.py` | phase 1: transcription, coverage check, turns |
 | `scripts/verify_quotes.py` | phase 3: the quote check |
-| `tests/` | tests of `prepare.py` with a fake whisper-cli: no GPU, no network |
+| `tests/` | tests of `prepare.py` with a fake whisper-cli (no GPU, no network) and of `verify_quotes.py` |
 
 `verify_quotes.py` is a copy of the one in a separate `meeting-notes` skill, so this folder needs nothing outside it.
 
@@ -27,10 +27,13 @@ The contract between the app and the skill is `docs/contracts.md` at the root of
 1. Install the skill where Claude Code and the app look for it, as a link to this folder:
 
    ```
-   ln -s "$PWD/skill/call-notes" ~/.claude/skills/call-notes
+   ln -sfn "$PWD/skill/call-notes" ~/.claude/skills/call-notes
+   ls -l ~/.claude/skills/call-notes
    ```
 
-   Run it from the root of the repository. The app reads `~/.claude/skills/call-notes/` and nothing else.
+   Run it from the root of the repository. The app reads `~/.claude/skills/call-notes/` and nothing else. If that is
+   already a real folder (an older copy), move it away first: `ln` would put the link inside it, as
+   `call-notes/call-notes`. The `ls -l` line must show `call-notes -> …/skill/call-notes`.
 
 2. Install whisper.cpp: `brew install whisper-cpp`. `prepare.py` runs `/opt/homebrew/bin/whisper-cli`.
 

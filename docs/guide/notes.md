@@ -20,9 +20,12 @@ The skill lives in `skill/call-notes/` in this repository. Link it into your Cla
 
 ```sh
 mkdir -p ~/.claude/skills
-ln -s "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes
+ln -sfn "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes
+ls -l ~/.claude/skills/call-notes
 brew install whisper-cpp
 ```
+
+If `~/.claude/skills/call-notes` is already a real folder (an older copy of the skill), move it away first: `ln` would put the link inside it, as `call-notes/call-notes`. The `ls -l` line must show `call-notes -> …/skill/call-notes`.
 
 With a link, `git pull` updates the skill together with the app. The first run downloads the two models (about 600 MB) from `huggingface.co`, so the first transcription takes longer. Other paths, options and the skill's tests are in the [skill's README](../../skill/call-notes/README.md).
 

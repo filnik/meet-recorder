@@ -6,6 +6,7 @@
 # Strict mode checks every marked quote, requires anchors and rejects empty evidence. Exit 1 on failure.
 import argparse
 import re, sys
+import unicodedata
 
 FILLER = {"uh", "um", "eh", "erm", "hmm"}
 ANCHOR = re.compile(r"\[(?:(\d+):)?(\d{1,2}):(\d{2})\]")
@@ -13,8 +14,14 @@ ANCHOR = re.compile(r"\[(?:(\d+):)?(\d{1,2}):(\d{2})\]")
 
 def norm(s):
     s = re.sub(r"\[[^\]]*\]", " ", s).replace("’", "'")
+    s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     s = re.sub(r"[^A-Za-z0-9'% ]+", " ", s)
     return " ".join(t for t in s.lower().split() if t not in FILLER)
+
+
+def found(fragment, text):
+    """Whole words only: "cos" is not in "cosa"."""
+    return f" {norm(fragment)} " in f" {text} "
 
 
 def srt_cues(path):
@@ -56,7 +63,7 @@ def main():
                 continue
             quote = re.sub(r"\s+", " ", m.group(1).replace("**", ""))
             frags = [f for f in re.split(r"…|\.\.\.", quote) if norm(f)]
-            missing = [f for f in frags if norm(f) not in whole]
+            missing = [f for f in frags if not found(f, whole)]
             # only an anchor written right against the quote counts: `[mm:ss]` *"…"* or *"…"* `[mm:ss]`
             a = ANCHOR.search(text[max(0, m.start() - 12):m.start()] + "\0") if re.search(r"\]`?\s*$", text[max(0, m.start() - 3):m.start()]) else None
             if not a:
@@ -80,7 +87,7 @@ def main():
                 continue
             t = int(a.group(1) or 0) * 3600 + int(a.group(2)) * 60 + int(a.group(3))
             near = window(cues, t)
-            if any(norm(f) not in near for f in frags):
+            if any(not found(f, near) for f in frags):
                 failed += 1
                 print(f"ANCHOR   {doc}:{text.count(chr(10), 0, m.start()) + 1}  {a.group(0)} does not hold: {quote[:90]}")
                 continue

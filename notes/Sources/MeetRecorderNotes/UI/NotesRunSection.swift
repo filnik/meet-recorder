@@ -130,8 +130,8 @@ struct FailureBox: View {
                 Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
                 Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .claudeNotFound:
-                Button("Apri in iTerm", action: actions.openInITerm)
-                    .buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .minuteFailed:
                 Button("Apri trascrizione", action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
                 Button("Riprova la minuta", action: actions.retryMinute)

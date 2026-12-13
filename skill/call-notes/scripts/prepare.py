@@ -73,6 +73,8 @@ def ensure_model(name, url, min_size):
     except Exception as e:
         if part.exists():
             part.unlink()
+        if isinstance(e, Interrupted):
+            raise
         raise PrepareError("download failed: %s: %s" % (url, e))
     return path
 
@@ -280,6 +282,8 @@ def transcribe(wav, prefix, model, mc0, message):
     """One pass with VAD; without it when the VAD model cannot be had or whisper fails with it. Returns (vad, note)."""
     try:
         vad, note = ensure_model(*VAD), None
+    except Interrupted:
+        raise
     except PrepareError as e:
         vad, note = None, str(e)
     try:

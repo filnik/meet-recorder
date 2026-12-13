@@ -136,6 +136,27 @@ class PureChecks(unittest.TestCase):
         self.assertEqual(prepare.slugify("Génesis Daily: più/meno 4.23"), "genesis-daily-piu-meno-4-23")
         self.assertEqual(prepare.slugify("…"), "call")
 
+    def test_a_stop_during_the_vad_download_ends_the_run_and_never_starts_whisper(self):
+        def interrupted_download(*_args, **_kwargs):
+            (prepare.MODELS_DIR / (prepare.VAD[0] + ".part")).write_bytes(b"\0")
+            raise prepare.Interrupted("interrupted")
+
+        passes = []
+        saved = (prepare.MODELS_DIR, prepare.urllib.request.urlopen, prepare.whisper_pass)
+        with tempfile.TemporaryDirectory() as models:
+            prepare.MODELS_DIR = Path(models)
+            prepare.urllib.request.urlopen = interrupted_download
+            prepare.whisper_pass = lambda *args: passes.append(args)
+            try:
+                with self.assertRaises(prepare.Interrupted):
+                    prepare.ensure_model(*prepare.VAD)
+                with self.assertRaises(prepare.Interrupted):
+                    prepare.transcribe("audio.wav", "prefix", "model.bin", False, "Trascrivo")
+                self.assertEqual(list(Path(models).iterdir()), [])
+            finally:
+                prepare.MODELS_DIR, prepare.urllib.request.urlopen, prepare.whisper_pass = saved
+        self.assertEqual(passes, [])
+
 
 class Runs(unittest.TestCase):
     @classmethod

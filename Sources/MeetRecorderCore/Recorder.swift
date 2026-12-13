@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import CoreMedia
 import Foundation
+import os
 @preconcurrency import ScreenCaptureKit
 import VideoToolbox
 
@@ -545,7 +546,7 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
                 self.latestDisplay = nil
                 self.log.emit("display_capture_error", error.logInfo)
             case .unknown:
-                self.log.emit("display_capture_error", error.logInfo)
+                self.log.emit("stale_stream_error", error.logInfo)
             }
         }
     }
@@ -599,13 +600,15 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 
     /// Stops the streams and closes the file (also after a failure, so it ends as a normal MP4 when it can).
     public func stop(reason: String) async -> RecordingResult {
-        // A display toggle in flight closes its own stream before the rest is stopped.
+        // A display toggle in flight closes its own stream before the rest is stopped; one stuck in SCK is left behind.
         let chain: Task<Void, Never>? = queue.sync {
             displayWanted = false
             displayClosed = true
             return displayChain
         }
-        await chain?.value
+        if let chain, !(await Self.wait(for: chain, atMost: Settings.displayToggleWaitSeconds)) {
+            log.emit("warning", ["what": "display toggle still running at stop"])
+        }
         let streams: [SCStream] = queue.sync {
             timers.forEach { $0.cancel() }
             timers = []
@@ -667,6 +670,28 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         case .started: "started"
         case .stopped: "stopped"
         @unknown default: "unknown"
+        }
+    }
+
+    /// Waits for `task` at most `seconds`; true when it ended in time. The task itself is not cancelled.
+    static func wait(for task: Task<Void, Never>, atMost seconds: Double) async -> Bool {
+        let resumed = OSAllocatedUnfairLock(initialState: false)
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let resume: @Sendable (Bool) -> Void = { ended in
+                let first = resumed.withLock { done in
+                    defer { done = true }
+                    return !done
+                }
+                if first { continuation.resume(returning: ended) }
+            }
+            Task {
+                await task.value
+                resume(true)
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                resume(false)
+            }
         }
     }
 

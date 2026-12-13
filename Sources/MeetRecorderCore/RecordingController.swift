@@ -45,6 +45,9 @@ public final class RecordingController {
     private var starting = false
     private var stopDuringStart: (reason: String, discard: Bool)?
 
+    /// Between the start request and the recorder being up: Quit then still has a recording to close.
+    public var isStarting: Bool { starting }
+
     public init(root: URL = Settings.meetRoot, log: EventLog = .shared) {
         self.root = root
         self.log = log
@@ -202,10 +205,18 @@ public final class RecordingController {
             await finish(reason: stop.reason, discard: stop.discard)
             return
         }
+        // A failure reported during the start found no recorder to stop.
+        if let failure = recorder.currentFailure {
+            starting = false
+            detector.recordingFailed(retry: failure.retry)
+            await finish(reason: "error: \(failure.description)", discard: false)
+            return
+        }
+        // From here a stop goes straight to finish, also while the display stream below is starting.
+        starting = false
         currentFolder = folder.url
         notice = nil
         status = .recording(since: start)
-        if recordsDisplay { await recorder.setDisplayCapture(true) }
         meters = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
@@ -213,6 +224,7 @@ public final class RecordingController {
                 self.levels = recorder.liveLevels
             }
         }
+        if recordsDisplay { await recorder.setDisplayCapture(true) }
     }
 
     private func recorderFailed(_ error: RecorderError) async {
@@ -229,7 +241,10 @@ public final class RecordingController {
     /// Stops a recording in progress properly, for Quit.
     public func shutdown() async {
         loop?.cancel()
-        while starting || (status == .saving && recorder == nil) { try? await Task.sleep(for: .milliseconds(100)) }
+        let deadline = Date().addingTimeInterval(Settings.shutdownStartWaitSeconds)
+        while (starting && Date() < deadline) || (status == .saving && recorder == nil) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         if recorder != nil {
             _ = detector.stopManually()
             await finish(reason: "quit", discard: false)

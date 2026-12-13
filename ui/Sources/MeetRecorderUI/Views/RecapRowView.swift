@@ -266,7 +266,9 @@ public struct RecapRowView: View {
         .accessibilityLabel("Altre azioni")
     }
 
+    /// Without a project the command line is only the hint where to add one: nothing to copy.
     private func copyCommand() {
+        guard !projects.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(recap.command, forType: .string)
         recap.notesFeedback = .commandCopied

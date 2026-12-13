@@ -200,10 +200,11 @@ struct RunnerTests {
         try await waitUntil(5) { kill(child, 0) != 0 }
     }
 
-    func record(_ setup: FakeSetup, state: String, error: String?) throws {
+    func record(_ setup: FakeSetup, state: String, error: String?, ended: Date? = nil) throws {
         let object: [String: Any] = [
             "session_id": "s-9", "project_root": setup.project.path, "account_config_dir": NSNull(),
-            "started": "2026-12-07T10:32:00+01:00", "ended": NSNull(), "state": state, "error": error ?? NSNull(),
+            "started": "2026-12-07T10:32:00+01:00", "ended": ended.map(NotesJSON.iso) ?? NSNull(), "state": state,
+            "error": error ?? NSNull(),
             "log": setup.folder.appendingPathComponent("notes-run.log").path,
         ]
         try JSONSerialization.data(withJSONObject: object).write(to: setup.folder.appendingPathComponent("notes-run.json"))
@@ -242,5 +243,28 @@ struct RunnerTests {
         guard case .failed(let limit) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
         else { Issue.record("not failed"); return }
         #expect(limit.kind == .usageLimit(resetsAt: nil))
+    }
+
+    @Test func aRestoredFailureKeepsTheProjectPathAndTheResetTime() throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try record(setup, state: "failed", error: "Cartella del progetto non trovata", ended: Date())
+        guard case .failed(let missing) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
+        else { Issue.record("not failed"); return }
+        #expect(missing.kind == .projectFolderMissing(setup.project.path))
+
+        let calendar = Calendar.current
+        let ended = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10, minute: 40)))
+        for reset in [ended.addingTimeInterval(3 * 3600), ended.addingTimeInterval(3 * 86400 + 600)] {
+            let message = NotesFailure(kind: .usageLimit(resetsAt: reset), phase: .write, transcriptReady: true, logURL: setup.folder)
+                .message(accountName: "claude", now: ended)
+            try record(setup, state: "failed", error: message, ended: ended)
+            guard case .failed(let limit) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
+            else { Issue.record("not failed"); return }
+            #expect(limit.kind == .usageLimit(resetsAt: reset), "\(message)")
+        }
+        let newYear = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23)))
+        let message = "Limite di Claude raggiunto, riprova " + NotesFormat.resetTime(newYear.addingTimeInterval(7200), now: newYear)
+        #expect(NotesRunner.restoredReset(message, ended: newYear) == newYear.addingTimeInterval(7200))
     }
 }

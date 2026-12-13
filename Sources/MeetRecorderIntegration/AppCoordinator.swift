@@ -77,7 +77,9 @@ public final class AppCoordinator {
         NotesSlots(
             row: { [weak self] id in
                 guard let self, let runner = runners[id] else { return nil }
-                return AnyView(NotesRunSection(runner: runner) { [weak self] in self?.openNotes(id) })
+                var actions = NotesRunActions.runner(runner) { [weak self] in self?.openNotes(id) }
+                actions.retry = { [weak self] in self?.retryNotes(id) }
+                return AnyView(NotesRunSection(runner: runner, actions: actions))
             },
             status: { [weak self] in
                 guard let self, let (id, runner) = runners.first(where: { $0.value.isRunning }) else { return nil }
@@ -113,10 +115,16 @@ public final class AppCoordinator {
         for runner in runners.values where runner.isRunning { runner.cancel() }
         hotKeys.unregisterAll()
         await controller.shutdown()
+        // The refresh loop that takes it down at the end of a recording is already cancelled.
+        if let id = startNotificationID {
+            shell?.removeNotification(id: id)
+            startNotificationID = nil
+        }
     }
 
     public var needsShutdown: Bool {
-        controller.status != .idle && controller.status != .waiting || runners.values.contains { $0.isRunning }
+        controller.status != .idle && controller.status != .waiting || controller.isStarting
+            || runners.values.contains { $0.isRunning }
     }
 
     public func popoverWillOpen() {
@@ -327,7 +335,7 @@ public final class AppCoordinator {
         if runners[recap.id] == nil, let runner = NotesRunner.restored(callFolder: folder) {
             runners[recap.id] = runner
             runnerDone[recap.id] = if case .done = runner.state { true } else { false }
-            recap.notes = .started
+            recap.notes = Self.needsNewRequest(runner.state) ? .choosing : .started
         }
         menu.recaps.insert(recap, at: 0)
         saveOpenRecaps()
@@ -446,10 +454,31 @@ public final class AppCoordinator {
         startRunner(runner)
     }
 
+    /// "Rifai le note" in the row or the window: a run that failed on the project or on Claude goes back to the project
+    /// choice of the row (shown from the window), so "Fai le note" writes a new request from the current settings; the
+    /// others retry as they are.
+    func retryNotes(_ id: CallID, showChoice: Bool = false) {
+        guard let runner = runners[id] else { return }
+        guard Self.needsNewRequest(runner.state) else { return runner.retry() }
+        if recap(id) == nil { addRecap(URL(fileURLWithPath: id)) }
+        guard let recap = recap(id) else { return }
+        recap.notes = .choosing
+        if showChoice { shell?.showPopover() }
+    }
+
+    static func needsNewRequest(_ state: NotesRunState) -> Bool {
+        guard case .failed(let failure) = state else { return false }
+        switch failure.kind {
+        case .projectFolderMissing, .claudeNotFound: return true
+        default: return false
+        }
+    }
+
     /// The "Documento" window of a call, with its run when there is one.
     func openNotes(_ id: CallID) {
         let model = notesWindows[id] ?? NotesWindowModel(callFolder: URL(fileURLWithPath: id), runner: runners[id])
         if model.runner == nil, let runner = runners[id] { model.runner = runner }
+        model.onRetry = { [weak self] in self?.retryNotes(id, showChoice: true) }
         model.reload()
         notesWindows[id] = model
         shell?.showNotes(model)

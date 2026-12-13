@@ -100,4 +100,14 @@ struct RecorderAudioTests {
         #expect(Recorder.route(other, window: window, display: display) == .unknown)
         #expect(Recorder.route(window, window: nil, display: nil) == .unknown)
     }
+
+    @Test func `the stop waits for a display toggle that ends and gives up on one that hangs`() async {
+        let quick = Task<Void, Never> {}
+        #expect(await Recorder.wait(for: quick, atMost: 5))
+        let stuck = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        let began = Date()
+        #expect(await !Recorder.wait(for: stuck, atMost: 0.2))
+        #expect(Date().timeIntervalSince(began) < 5)
+        stuck.cancel()
+    }
 }

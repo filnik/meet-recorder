@@ -121,19 +121,39 @@ public final class NotesRunner {
         case .running: kind = .interrupted
         case .failed:
             if error.hasPrefix("Limite di Claude") {
-                kind = .usageLimit(resetsAt: nil)
+                kind = .usageLimit(resetsAt: restoredReset(error, ended: record.ended))
             } else if error.hasPrefix("Claude Code non trovato") {
                 kind = .claudeNotFound
             } else if error.hasPrefix("La trascrizione non") {
                 kind = .transcriptionFailed("")
             } else if error.hasPrefix("Cartella del progetto") {
-                kind = .projectFolderMissing("")
+                kind = .projectFolderMissing(record.projectRoot)
             } else {
                 kind = .interrupted
             }
         }
         let logURL = folder.appendingPathComponent(CallFile.log)
         return .failed(NotesFailure(kind: kind, phase: ready ? .write : .transcribe, transcriptReady: ready, logURL: logURL))
+    }
+
+    /// The reset time back from the saved message: "…, riprova alle 14:30" (the day the run ended) or
+    /// "…, riprova lun 8 dic alle 09:00" (the first such date after it).
+    static func restoredReset(_ error: String, ended: Date?, calendar: Calendar = .current) -> Date? {
+        guard let ended, let range = error.range(of: ", riprova ") else { return nil }
+        let text = error[range.upperBound...]
+        if text.hasPrefix("alle ") {
+            let time = NotesFormat.formatter("HH:mm", calendar).date(from: String(text.dropFirst("alle ".count)))
+            guard let time else { return nil }
+            let parts = calendar.dateComponents([.hour, .minute], from: time)
+            return calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0, of: ended)
+        }
+        // The weekday is dropped: with the year missing it may not agree with the date.
+        let words = text.split(separator: " ", maxSplits: 1)
+        guard words.count == 2 else { return nil }
+        let formatter = NotesFormat.formatter("d MMM 'alle' HH:mm", calendar)
+        formatter.defaultDate = ended
+        guard let date = formatter.date(from: String(words[1])) else { return nil }
+        return date < ended ? calendar.date(byAdding: .year, value: 1, to: date) : date
     }
 
     public var logURL: URL { callFolder.appendingPathComponent(CallFile.log) }

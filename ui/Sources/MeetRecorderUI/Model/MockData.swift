@@ -41,7 +41,7 @@ public enum MockData {
     }
 
     public static func command(for header: CallHeader, start: Date) -> String {
-        "cd '~/Documents/projects/helios/helios-product' && claude-work '/meeting-notes \"~/Movies/Meet/\(Fmt.callName(start: start, header: header, calendar: calendar))\"'"
+        "cd '~/Documents/projects/helios/helios-product' && CLAUDE_CONFIG_DIR='~/.claude-work' ~/.local/bin/claude '/call-notes ~/Movies/Meet/\(Fmt.callName(start: start, header: header, calendar: calendar))'"
     }
 
     public static func recap(

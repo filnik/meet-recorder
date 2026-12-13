@@ -15,4 +15,17 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 - The `call-notes` Claude Code skill, in `skill/call-notes/`.
 - MIT license, security policy, contributing guide, issue forms and CI.
 
+### Fixed
+
+- Stop and "Ferma e scarta" pressed while a recording is starting are no longer lost.
+- A capture failure during the start ends the recording instead of leaving it shown as recording.
+- Stopping and quitting no longer hang on a screen capture that does not answer.
+- Quitting while a recording is starting closes it properly.
+- Quitting during a recording takes down the "Registrazione avviata" notification.
+- After a notes run failed on a missing project folder or on Claude, "Rifai le note" (in the recap row or the notes window) and a relaunch go back to the project choice, so the notes run with the current settings.
+- A failed notes run restored after a relaunch shows the project path and the usage limit's reset time again.
+- Quitting during the download of the voice activity model no longer leaves whisper-cli running.
+- The quote check reads accented words: accurate quotes with accents pass, and quotes that differ in an accented word fail.
+- "Copia comando" copies nothing while there is no project.
+
 [Unreleased]: https://github.com/filnik/meet-recorder/commits/main
