@@ -53,6 +53,10 @@ public struct CallDetector: Sendable {
         /// The call asked about ended without a "Registra".
         case askWithdrawn
         case stop(StopReason)
+        /// Out of call while recording: "La call sembra finita", the recording goes on until an answer or the timeout.
+        case askEnd
+        /// The call came back before an answer to `askEnd`.
+        case endWithdrawn
         /// The recorded window stopped showing Meet (another tab, closed): no frames until `meetVisible`.
         case meetHidden
         case meetVisible
@@ -60,7 +64,7 @@ public struct CallDetector: Sendable {
 
     public enum Phase: Sendable, Equatable {
         case idle
-        /// In call, waiting for `startAfter` seconds.
+        /// In call, waiting for `askAfter` (to ask) or `startAfter` (to record) seconds.
         case pending(since: Date)
         /// In call in `.ask` mode, waiting for `accept`; `declined` after "Non registrare", still acceptable.
         case asking(window: CallWindow, declined: Bool)
@@ -68,7 +72,22 @@ public struct CallDetector: Sendable {
     }
 
     public let startAfter: TimeInterval
+    /// The question costs nothing, so it comes sooner than a recording that starts on its own.
+    public let askAfter: TimeInterval
+    /// Out of call for this long before a question asked about is withdrawn, or a suppression ends.
     public let stopAfter: TimeInterval
+    /// Out of call for this long while recording before "La call sembra finita" is asked.
+    public let endAskAfter: TimeInterval
+    /// With `autoClose`, the end question closes the recording after this long without an answer.
+    public let endCloseAfter: TimeInterval
+    /// Without `autoClose`, or after "Continua a registrare", the longest a recording goes on with no call and no answer.
+    public let endCapAfter: TimeInterval
+    /// "Chiudi da sola dopo 10 secondi" in Settings.
+    public var autoClose = true
+    /// When "La call sembra finita" was asked, while it waits for an answer.
+    public private(set) var endAskedAt: Date?
+    /// "Continua a registrare" was the answer: no new question until the call comes back, or `endCapAfter`.
+    private var endContinued = false
     /// Read when the in-call delay is over, so a change applies from the next call.
     public var mode: RecordingStart
     public private(set) var phase: Phase = .idle
@@ -82,11 +101,36 @@ public struct CallDetector: Sendable {
 
     public init(
         mode: RecordingStart = .ask, startAfter: TimeInterval = Settings.startAfterSeconds,
-        stopAfter: TimeInterval = Settings.stopAfterSeconds
+        askAfter: TimeInterval = Settings.askAfterSeconds, stopAfter: TimeInterval = Settings.stopAfterSeconds,
+        endAskAfter: TimeInterval = Settings.endAskAfterSeconds, endCloseAfter: TimeInterval = Settings.endCloseAfterSeconds,
+        endCapAfter: TimeInterval = Settings.endCapSeconds
     ) {
         self.mode = mode
         self.startAfter = startAfter
+        self.askAfter = askAfter
         self.stopAfter = stopAfter
+        self.endAskAfter = endAskAfter
+        self.endCloseAfter = endCloseAfter
+        self.endCapAfter = endCapAfter
+    }
+
+    /// Seconds until the end question closes the recording on its own (0 when due), nil when no question is up.
+    public func endRemaining(at now: Date) -> TimeInterval? {
+        guard let asked = endAskedAt else { return nil }
+        return max(0, (autoClose ? endCloseAfter : endCapAfter) - now.timeIntervalSince(asked))
+    }
+
+    /// When the end question closes the recording, for its countdown; nil without one, or with `autoClose` off.
+    public var endClosesAt: Date? {
+        autoClose ? endAskedAt?.addingTimeInterval(endCloseAfter) : nil
+    }
+
+    private var inCallDelay: TimeInterval { mode == .ask && !consented ? askAfter : startAfter }
+
+    /// Seconds until a pending call is due for a decision (0 when due), nil when nothing is pending.
+    public func pendingRemaining(at now: Date) -> TimeInterval? {
+        guard case .pending(let since) = phase else { return nil }
+        return max(0, inCallDelay - now.timeIntervalSince(since))
     }
 
     public var isAsking: Bool {
@@ -136,7 +180,7 @@ public struct CallDetector: Sendable {
             }
             let since: Date
             if case .pending(let start) = phase { since = start } else { since = now }
-            guard now.timeIntervalSince(since) >= startAfter, let window = Self.pick(snapshot.meetWindows) else {
+            guard now.timeIntervalSince(since) >= inCallDelay, let window = Self.pick(snapshot.meetWindows) else {
                 phase = .pending(since: since)
                 return []
             }
@@ -182,15 +226,52 @@ public struct CallDetector: Sendable {
             }
             if inCall || keepAlive(snapshot) {
                 outSince = nil
-            } else if outSince == nil {
-                outSince = now
+                endContinued = false
+                if endAskedAt != nil {
+                    endAskedAt = nil
+                    events.append(.endWithdrawn)
+                }
+                return events
             }
-            if let since = outSince, now.timeIntervalSince(since) >= stopAfter {
-                events.append(.stop(.callEnded))
-                finish(failed: false)
+            let since = outSince ?? now
+            outSince = since
+            if let asked = endAskedAt {
+                if now.timeIntervalSince(asked) >= (autoClose ? endCloseAfter : endCapAfter) {
+                    events.append(.stop(.callEnded))
+                    finish(failed: false)
+                }
+            } else if now.timeIntervalSince(since) >= (endContinued ? endCapAfter : endAskAfter) {
+                endAskedAt = now
+                endContinued = false
+                events.append(.askEnd)
             }
             return events
         }
+    }
+
+    /// "Chiudi ora" on the end question: the recording ends like a call that ended.
+    public mutating func closeAfterEnd() -> [Event] {
+        guard isRecording, endAskedAt != nil else { return [] }
+        finish(failed: false)
+        return [.stop(.callEnded)]
+    }
+
+    /// "Continua a registrare": the question goes away and comes back only when the call returns and ends again, or
+    /// after `endCapAfter` more with no call.
+    public mutating func continueAfterEnd(at now: Date) {
+        guard isRecording, endAskedAt != nil else { return }
+        endAskedAt = nil
+        endContinued = true
+        outSince = now
+    }
+
+    /// The capture of the recorded window died (the window closed, or the stream stopped). With the call already seen
+    /// over (out of call, the end question up or answered) or no call in a fresh look (`inCallNow`), that is how the
+    /// call ended: true, and the recording is over. Otherwise false: the caller reports an interruption.
+    public mutating func captureLost(inCallNow: Bool) -> Bool {
+        guard isRecording, outSince != nil || endAskedAt != nil || !inCallNow else { return false }
+        finish(failed: false)
+        return true
     }
 
     /// "Registra" on the question, also after "Non registrare": the recording starts as in `.automatic` mode.
@@ -227,12 +308,16 @@ public struct CallDetector: Sendable {
         phase = .recording(window: window.id, since: now)
         meetVisible = true
         outSince = nil
+        endAskedAt = nil
+        endContinued = false
         return [.start(window)]
     }
 
     private mutating func finish(failed: Bool) {
         phase = .idle
         outSince = nil
+        endAskedAt = nil
+        endContinued = false
         meetVisible = true
         failuresInRow = failed ? failuresInRow + 1 : 0
         if !failed { consented = false }

@@ -81,6 +81,14 @@ enum Renderer {
             ("err-notfound", failed(.claudeNotFound, .write)),
             ("err-interrupted", failed(.interrupted, .write)),
             ("err-partial", failed(.minuteFailed, .write)),
+            ("err-quotes", failed(.quotesFailed(2), .verify)),
+            (
+                "err-place",
+                failed(
+                    .placementFailed(
+                        "Nel progetto c'è già meeting-2026-12-07-0945-orbit-daily.md, diverso dalla bozza e modificato dopo l'ultima copia: non lo sovrascrivo."
+                    ), .place)
+            ),
             ("err-transcription", failed(.transcriptionFailed("whisper-cli: modello non trovato"), .transcribe, false)),
         ]
     }

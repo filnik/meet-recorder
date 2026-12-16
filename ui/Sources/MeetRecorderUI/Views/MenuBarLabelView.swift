@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The menu bar item: ring mark, red dot while recording, the running time, the blue badge of calls to decide.
+/// The menu bar item: minus when idle, outlined plus while asking, filled plus while recording (all in the menu bar's own colour), the running time, the blue badge of calls to decide.
 public struct MenuBarLabelView: View {
     public let label: MenuBarLabel
     @Environment(\.colorScheme) private var scheme
@@ -16,18 +16,15 @@ public struct MenuBarLabelView: View {
         HStack(spacing: 5) {
             switch label.mark {
             case .idle:
-                AppMark(size: 16, ringColor: fg, dotColor: fg, dotRatio: 6 / 16)
+                MarkSymbol(name: "minus.circle", color: fg)
             case .asking:
-                ZStack {
-                    AppMark(size: 16, ringColor: fg, dotColor: .clear)
-                    Circle().strokeBorder(Color.recRed, lineWidth: 1.5).frame(width: 7.2, height: 7.2)
-                }
+                MarkSymbol(name: "plus.circle", color: fg)
             case .recording:
-                AppMark(size: 16, ringColor: fg, dotColor: .recRed, dotRatio: 7.2 / 16)
+                MarkSymbol(name: "plus.circle.fill", color: fg)
             case .saving:
                 ZStack {
                     Spinner(size: 13, lineWidth: 1.5, color: fg, track: track)
-                    Circle().fill(fg).frame(width: 6, height: 6)
+                    Capsule().fill(fg).frame(width: 5, height: 1.5)
                 }
                 .frame(width: 16, height: 16)
             }
@@ -51,6 +48,18 @@ public struct MenuBarLabelView: View {
         .frame(height: 22)
         .accessibilityElement()
         .accessibilityLabel(label.accessibilityLabel)
+    }
+}
+
+private struct MarkSymbol: View {
+    var name: String
+    var color: Color
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 15, weight: .regular))
+            .foregroundStyle(color)
+            .frame(width: 16, height: 16)
     }
 }
 

@@ -71,9 +71,24 @@ public struct RecapRowView: View {
 
     // MARK: Header
 
+    /// The keyframe; when the MP4 still exists it is a button that opens its preview.
+    @ViewBuilder
+    private var thumbnail: some View {
+        let thumb = FrameThumb(preview: recap.preview, width: 96, height: 54)
+        if recap.videoAvailable {
+            Button { send(.previewVideo(recap.id)) } label: { thumb }
+                .buttonStyle(ThumbButtonStyle())
+                .pointerStyle(.link)
+                .accessibilityLabel("Guarda il video")
+                .help("Guarda il video")
+        } else {
+            thumb
+        }
+    }
+
     private func header(_ p: Palette) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            FrameThumb(preview: recap.preview, width: 96, height: 54)
+            thumbnail
             VStack(alignment: .leading, spacing: 2) {
                 if recap.header.hasTitle {
                     Text(recap.header.title ?? "").fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)

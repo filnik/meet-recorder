@@ -175,6 +175,15 @@ struct TextButtonStyle: ButtonStyle {
     }
 }
 
+/// The keyframe as a button: dims while pressed, nothing else changes.
+struct ThumbButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(.rect)
+    }
+}
+
 /// Menu-like rows of the popover ("Apri cartella delle call", recent calls).
 struct RowButtonStyle: ButtonStyle {
     var height: CGFloat? = 24

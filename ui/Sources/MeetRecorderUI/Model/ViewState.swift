@@ -45,6 +45,26 @@ public struct CallPrompt: Equatable, Sendable {
     }
 }
 
+/// "La call sembra finita": asked on the panel while recording out of call. `closesAt`: when the recording closes on
+/// its own (the countdown), nil when "Chiudi da sola" is off.
+public struct EndPrompt: Equatable, Sendable {
+    /// Tells one question from the next: an old answer never closes another recording.
+    public var id: String
+    public var closesAt: Date?
+
+    public init(id: String, closesAt: Date?) {
+        self.id = id
+        self.closesAt = closesAt
+    }
+}
+
+/// What the panel shows for a few seconds after "Registra" when the recording pill stays hidden.
+public enum PillConfirmation: Equatable, Sendable {
+    case started
+    /// The recording did not start: the notice text.
+    case failed(String)
+}
+
 public struct RecordingInfo: Equatable, Sendable {
     public var header: CallHeader
     public var elapsed: TimeInterval

@@ -11,8 +11,8 @@ When a recording ends, the call appears as a recap at the top of the popover, an
 
 - **Da decidere** (To decide), while you have not chosen what to do with the video.
 - A thumbnail from the Meet window, the title (or the meeting code), the day and time span with the length, and the sizes: **Video**, **Audio** and the number of keyframes.
-- **Registrazione interrotta alle HH:MM — il file è leggibile fino a lì** (Recording interrupted at HH:MM — the file is readable up to there), when the recording stopped because of an error.
-- **Video**: keep the video or not.
+- **Registrazione interrotta alle HH:MM — il file è leggibile fino a lì** (Recording interrupted at HH:MM — the file is readable up to there), when the recording stopped because of an error while the call went on. Closing the Meet window after the call is a normal end, without it.
+- **Video**: keep the video or not. Click the thumbnail to watch it: a Quick Look preview opens in front of the popover, which stays open until you close the preview (<kbd>Esc</kbd> or the close button). The thumbnail is not clickable once the video is gone (deleted after the quarantine, or moved away from where the app saved it).
 - **Note**: start the meeting notes (see [Meeting notes](notes.md)).
 - **Mostra nel Finder** (Show in Finder) opens the call folder; **Chiudi** (Close) removes the recap.
 
@@ -20,7 +20,7 @@ When a recording ends, the call appears as a recap at the top of the popover, an
 
 | Choice | What happens |
 |---|---|
-| **Salva…** (Save…) | A save panel opens in front of the other windows, named like `2026-12-07 0945 Title.mp4`, in the last folder where a save succeeded. Choose the folder and the name, and the MP4 is moved out of the call folder, with a progress bar. The popover stays open while the panel is in front. |
+| **Salva…** (Save…) | A save panel opens in front of the other windows and of the popover, named like `2026-12-07 0945 Title.mp4`, in the last folder where a save succeeded. Choose the folder and the name, and the MP4 is moved out of the call folder, with a progress bar. The popover stays open while the panel is in front. |
 | **Non salvare** (Don't save) | The video stays in quarantine and is deleted with its call folder when the quarantine ends. The row says **Non salvato: si cancella il 14 dic** (Not saved: deleted on 14 Dec), with **Salva…** next to it until then. |
 | **Chiudi** without choosing | Same as **Non salvare**. |
 

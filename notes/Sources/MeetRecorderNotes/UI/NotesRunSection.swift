@@ -26,7 +26,7 @@ public struct NotesRunActions {
     /// The runner's own actions; "Apri in iTerm" opens the manual run, or copies it when iTerm does not answer.
     public static func runner(_ runner: NotesRunner, openTranscript: @escaping () -> Void) -> NotesRunActions {
         NotesRunActions(
-            cancel: { runner.cancel() }, retry: { runner.retry() }, retryMinute: { runner.start(.minuteOnly) },
+            cancel: { runner.cancel() }, retry: { runner.retry() }, retryMinute: { runner.retry() },
             showLog: { NSWorkspace.shared.open(runner.logURL) },
             openInITerm: {
                 guard let request = runner.request else { return }
@@ -132,10 +132,13 @@ struct FailureBox: View {
             case .claudeNotFound:
                 Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
                 Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
-            case .minuteFailed, .notPlaced:
+            case .minuteFailed, .quotesFailed:
                 Button("Apri trascrizione", action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
                 Button("Riprova la minuta", action: actions.retryMinute)
                     .buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .placementFailed:
+                Button("Apri trascrizione", action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
+                Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .interrupted, .projectFolderMissing:
                 Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .transcriptionFailed:
@@ -145,7 +148,7 @@ struct FailureBox: View {
     }
 }
 
-/// The four steps: done, running (or failed), still to do. `current == nil` means all done.
+/// The steps: done, running (or failed), still to do. `current == nil` means all done.
 struct PhaseList: View {
     var current: NotesPhase?
     var failed: Bool

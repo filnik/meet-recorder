@@ -1,14 +1,15 @@
+import AppKit
 import Foundation
 import Testing
 @testable import MeetRecorderUI
 
 struct MenuBarLabelTests {
-    @Test func idleShowsTheRingOnly() {
+    @Test func idleShowsTheMinusOnly() {
         let label = MenuBarState(activity: .idle).label
         #expect(label == MenuBarLabel(mark: .idle, time: nil, badge: nil, accessibilityLabel: "Meet Recorder, in attesa di Meet"))
     }
 
-    @Test func recordingShowsRedDotAndTime() {
+    @Test func recordingShowsTheFilledPlusAndTime() {
         let label = MenuBarState(activity: .recording(elapsed: 768)).label
         #expect(label.mark == .recording)
         #expect(label.time == "12:48")
@@ -172,5 +173,39 @@ struct PillPanelTests {
         #expect(panel.canBecomeKey)
         #expect(!panel.canBecomeMain)
         #expect(!panel.hidesOnDeactivate)
+    }
+}
+
+struct PanelPlacementTests {
+    @Test func aPanelIsOneLevelAboveThePopoverAndNeverBelowFloating() {
+        let popover = NSWindow.Level(rawValue: 101)
+        #expect(PanelPlacement.level(above: popover).rawValue == 102)
+        #expect(PanelPlacement.level(above: nil) == .floating)
+        #expect(PanelPlacement.level(above: .normal) == .floating)
+    }
+
+    @Test func aPanelIsCentredAndMovedLeftOfThePopoverWhenTheyOverlap() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = CGSize(width: 400, height: 300)
+        #expect(PanelPlacement.origin(size: size, visible: screen, avoiding: nil) == CGPoint(x: 300, y: 250))
+        let far = CGRect(x: 900, y: 600, width: 80, height: 100)
+        #expect(PanelPlacement.origin(size: size, visible: screen, avoiding: far).x == 300)
+        let over = CGRect(x: 500, y: 300, width: 300, height: 400)
+        #expect(PanelPlacement.origin(size: size, visible: screen, avoiding: over).x == CGFloat(84))
+        let tight = CGRect(x: 100, y: 300, width: 800, height: 400)
+        #expect(PanelPlacement.origin(size: size, visible: screen, avoiding: tight).x == 300)
+    }
+}
+
+struct EndQuestionTests {
+    @Test func theCountdownRoundsUpAndNeverGoesBelowZero() {
+        #expect(PillView.closing(10) == "Chiudo la registrazione tra 10 s")
+        #expect(PillView.closing(7.4) == "Chiudo la registrazione tra 8 s")
+        #expect(PillView.closing(-1) == "Chiudo la registrazione tra 0 s")
+    }
+
+    @MainActor @Test func autoCloseIsOnUnlessSettingsSayOtherwise() {
+        #expect(SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: "~", quarantineDays: 7).autoClose)
+        #expect(PillModel().endPrompt == nil)
     }
 }

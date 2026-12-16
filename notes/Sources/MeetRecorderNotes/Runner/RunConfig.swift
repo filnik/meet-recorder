@@ -75,18 +75,20 @@ public struct NotesPaths: Sendable, Equatable {
     public var python: String
     public var prepareScript: String
     public var verifyScript: String
+    public var placeScript: String
     public var claude: String
     public var schema: String
     public var runConfig: String
     public var localRunConfig: String?
 
     public init(
-        python: String, prepareScript: String, verifyScript: String, claude: String, schema: String, runConfig: String,
-        localRunConfig: String? = nil
+        python: String, prepareScript: String, verifyScript: String, placeScript: String, claude: String, schema: String,
+        runConfig: String, localRunConfig: String? = nil
     ) {
         self.python = python
         self.prepareScript = prepareScript
         self.verifyScript = verifyScript
+        self.placeScript = placeScript
         self.claude = claude
         self.schema = schema
         self.runConfig = runConfig
@@ -98,7 +100,8 @@ public struct NotesPaths: Sendable, Equatable {
         let skill = "\(home)/.claude/skills/call-notes"
         return NotesPaths(
             python: "python3", prepareScript: "\(skill)/scripts/prepare.py",
-            verifyScript: "\(skill)/scripts/verify_quotes.py", claude: "\(home)/.local/bin/claude",
+            verifyScript: "\(skill)/scripts/verify_quotes.py", placeScript: "\(skill)/scripts/place_notes.py",
+            claude: "\(home)/.local/bin/claude",
             schema: "\(skill)/notes.schema.json", runConfig: "\(skill)/run.json",
             localRunConfig: "\(skill)/run.local.json")
     }
@@ -120,8 +123,9 @@ public enum RunCommand {
         return args
     }
 
-    public static func verifyArguments(script: String, files: ResolvedFiles) -> [String] {
-        [script, "--strict", files.minute, files.transcriptSrt, files.provenance] + (files.proposals.map { [$0] } ?? [])
+    /// `verify_quotes.py --strict` on the drafts, against the call folder's own transcript (the run cannot edit it).
+    public static func verifyArguments(script: String, drafts: DraftFiles, transcript: String) -> [String] {
+        [script, "--strict", drafts.minute, transcript, drafts.provenance] + (drafts.proposals.map { [$0] } ?? [])
     }
 
     /// The parent's environment with `/opt/homebrew/bin` and `~/.local/bin` first in PATH and `CLAUDE_CONFIG_DIR` set
@@ -137,7 +141,7 @@ public enum RunCommand {
             .joined(separator: ":")
         env["CLAUDE_CONFIG_DIR"] = accountConfigDir
         env["CLAUDECODE"] = nil
-        // place_notes.py accepts only this folder: the run cannot aim it at another call or at a folder it wrote.
+        // place_notes.py, which the app runs after the model, accepts only this folder.
         env["MEET_RECORDER_CALL_FOLDER"] = callFolder.map { folder in
             realpath(folder, nil).map { pointer -> String in
                 defer { free(pointer) }
@@ -146,6 +150,51 @@ public enum RunCommand {
         }
         if env["HOME"] == nil { env["HOME"] = home }
         return env
+    }
+}
+
+/// The drafts the model writes in `<call folder>/notes-draft/` (docs/contracts.md).
+public struct DraftFiles: Sendable, Equatable {
+    public var minute: String
+    public var provenance: String
+    /// nil when the knowledge-base branch wrote no proposals.
+    public var proposals: String?
+
+    public init(callFolder: URL) {
+        let folder = callFolder.appendingPathComponent("notes-draft", isDirectory: true)
+        minute = folder.appendingPathComponent("minute.md").path
+        provenance = folder.appendingPathComponent("PROVENANCE.md").path
+        let proposals = folder.appendingPathComponent("product-updates.md").path
+        self.proposals = FileManager.default.fileExists(atPath: proposals) ? proposals : nil
+    }
+
+    /// The minute and the provenance are there as regular files (a link is never placed).
+    public var ready: Bool {
+        [minute, provenance].allSatisfy { path in
+            (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeRegular
+        }
+    }
+}
+
+/// What `place_notes.py` prints: `{"files":{…},"placed":[…]}` on success, one `place_notes: …` line on stderr otherwise.
+public enum PlaceOutput {
+    /// The `files` object, with the project paths, or nil when stdout is not that JSON.
+    public static func files(_ stdout: String) -> [String: Any]? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(stdout.utf8)) as? [String: Any],
+            let files = object["files"] as? [String: Any], files["minute"] is String
+        else { return nil }
+        return files
+    }
+
+    /// The reason for the card: a file it will not overwrite is said in Italian, anything else as the script said it.
+    public static func reason(_ stderr: String) -> String {
+        let lines = stderr.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if let at = lines.firstIndex(where: { $0.contains("not overwriting files") }), at + 1 < lines.count {
+            let name = (lines[at + 1] as NSString).lastPathComponent
+            return "Nel progetto c'è già \(name), diverso dalla bozza e modificato dopo l'ultima copia: non lo sovrascrivo."
+        }
+        let last = lines.last ?? ""
+        return last.hasPrefix("place_notes: ") ? String(last.dropFirst("place_notes: ".count)) : last
     }
 }
 

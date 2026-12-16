@@ -40,13 +40,13 @@ public struct MenuBarState: Equatable, Sendable {
 
 public struct MenuBarLabel: Equatable, Sendable {
     public enum Mark: Equatable, Sendable {
-        /// Ring with a small filled dot.
+        /// A minus in a circle.
         case idle
-        /// Ring with an empty red dot: a call waits for the answer.
+        /// A plus in a circle outline: a call waits for the answer.
         case asking
-        /// Ring with a red dot.
+        /// A plus cut out of a filled disc.
         case recording
-        /// Ring with a spinning arc.
+        /// A spinning arc around a small minus.
         case saving
     }
 

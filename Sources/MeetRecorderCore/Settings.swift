@@ -4,8 +4,16 @@ import Foundation
 public enum Settings {
     // Detection
     public static let pollSeconds = 2.0
+    /// In call for this long before "Chiedi ogni volta" asks.
+    public static let askAfterSeconds = 1.0
     public static let startAfterSeconds = 5.0
     public static let stopAfterSeconds = 20.0
+    /// Out of call while recording for this long before "La call sembra finita"; with the 10 s of the question the
+    /// recording still ends about 18 s after the call, close to the 20 s it took before the question existed.
+    public static let endAskAfterSeconds = 8.0
+    public static let endCloseAfterSeconds = 10.0
+    /// With "Chiudi da sola" off (or after "Continua a registrare"): at most this long with no call and no answer.
+    public static let endCapSeconds = 30 * 60.0
     public static let defaultTitlePattern = "^(Google )?Meet( [-–—] |: |$)|meet\\.google\\.com"
     public static let titlePatternKey = "titlePattern"
     public static let chromeBundlePrefix = "com.google.Chrome"
@@ -60,6 +68,12 @@ public enum Settings {
     public static let saveFolderKey = "defaultSaveFolder"
     public static let recordingStartKey = "recordingStart"
     public static let floatingPanelKey = "floatingPanel"
+    public static let autoCloseKey = "autoCloseEndedCall"
+
+    /// "Chiudi da sola dopo 10 secondi": the end question closes the recording when nobody answers. On by default.
+    public static func autoClose(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: autoCloseKey) as? Bool ?? true
+    }
 
     /// "Pannello durante la registrazione": the pill on screen while recording. Off by default; the question always shows.
     public static func floatingPanel(_ defaults: UserDefaults = .standard) -> Bool {

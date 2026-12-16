@@ -32,7 +32,44 @@ struct FakeSetup {
             .write(to: scripts.appendingPathComponent("run.json"), atomically: true, encoding: .utf8)
         try "{}".write(to: scripts.appendingPathComponent("notes.schema.json"), atomically: true, encoding: .utf8)
         try script("prepare.sh", "cat '\(Fixture.url("prepare-progress.jsonl").path)'")
-        try script("verify.sh", "echo \"$3: ok 3, screen 0, without anchor 0\"; echo 'failed 1'; exit 1")
+        try script("verify.sh", "echo \"$3: ok 3, screen 0, without anchor 0\"; echo 'failed 0'")
+        try placeScript()
+    }
+
+    /// Like place_notes.py: copies the minute draft to the planned minute, records its digest and prints the files.
+    func placeScript(_ before: String = "", after: String = "") throws {
+        let media = project.appendingPathComponent("media/2026-12-07-0945-orbit-daily").path
+        try script(
+            "place.sh",
+            """
+            echo place >> '\(scripts.path)/calls.txt'
+            \(before)
+            cp "$1/notes-draft/minute.md" '\(minute.path)' || exit 1
+            sum=$(shasum -a 256 '\(minute.path)' | cut -d' ' -f1)
+            printf '{"%s": "%s"}' '\(minute.path)' "$sum" > "$1/notes-placed.json"
+            \(after)
+            echo '{"files": {"minute": "\(minute.path)", "transcript_srt": "\(media)/transcript.srt", "transcript_txt": "\(media)/transcript.txt", "provenance": "\(media)/PROVENANCE.md", "proposals": null, "tickets": null}, "placed": ["\(minute.path)"]}'
+            """)
+    }
+
+    /// A fake claude that writes the two drafts, as the skill does, then prints `fixture` through `edit`.
+    func claude(_ fixture: String = "two-results.jsonl", edit: String = "cat", before: String = "") throws {
+        let drafts = folder.appendingPathComponent("notes-draft").path
+        try script(
+            "claude",
+            """
+            echo claude >> '\(scripts.path)/calls.txt'
+            \(before)
+            mkdir -p '\(drafts)'
+            printf '# Orbit Daily\\n' > '\(drafts)/minute.md'
+            printf 'provenance\\n' > '\(drafts)/PROVENANCE.md'
+            \(edit) '\(Fixture.url(fixture).path)'
+            """)
+    }
+
+    var calls: [String] {
+        ((try? String(contentsOf: scripts.appendingPathComponent("calls.txt"), encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
     }
 
     /// What prepare.py and place_notes.py leave in the call folder: the planned minute and its digest.
@@ -55,7 +92,7 @@ struct FakeSetup {
         NotesPaths(
             python: "sh", prepareScript: scripts.appendingPathComponent("prepare.sh").path,
             verifyScript: scripts.appendingPathComponent("verify.sh").path,
-            claude: scripts.appendingPathComponent("claude").path,
+            placeScript: scripts.appendingPathComponent("place.sh").path, claude: scripts.appendingPathComponent("claude").path,
             schema: scripts.appendingPathComponent("notes.schema.json").path,
             runConfig: scripts.appendingPathComponent("run.json").path)
     }
@@ -89,14 +126,9 @@ struct RunnerTests {
         let setup = try FakeSetup()
         defer { setup.remove() }
         // A grandchild keeps stdout open after claude exits, like a background task.
-        try setup.script(
-            "claude",
-            """
-            { pwd; echo "$1|$2|$7|${CLAUDE_CONFIG_DIR-unset}"; cat; } > '\(setup.scripts.path)/seen.txt'
-            cat '\(Fixture.url("two-results.jsonl").path)'
-            sleep 20 &
-            echo $! > '\(setup.scripts.path)/bg.pid'
-            """)
+        try setup.claude(
+            edit: "sleep 20 & echo $! > '\(setup.scripts.path)/bg.pid'; cat",
+            before: "{ pwd; echo \"$1|$2|$7|${CLAUDE_CONFIG_DIR-unset}\"; cat; } > '\(setup.scripts.path)/seen.txt'")
         let runner = NotesRunner(
             callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": "/x"])
         let started = Date()
@@ -107,8 +139,11 @@ struct RunnerTests {
         #expect(runner.state == .done(NotesSummary(title: "Orbit Daily", decisions: 2, actions: 3, proposals: 4)))
         #expect(runner.sessionId == "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14")
         let notes = try setup.json("notes.json")
-        #expect(notes["verify"] as? [String: Int] == ["passed": 3, "failed": 1])
+        #expect(notes["verify"] as? [String: Int] == ["passed": 3, "failed": 0])
+        #expect(notes["status"] as? String == "ok")
+        #expect((notes["files"] as? [String: Any])?["minute"] as? String == setup.minute.path)
         #expect((notes["files"] as? [String: Any])?["tickets"] is NSNull)
+        #expect(setup.calls == ["claude", "place"])
         let run = try setup.json("notes-run.json")
         #expect(run["state"] as? String == "done")
         #expect(run["session_id"] as? String == "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14")
@@ -123,7 +158,7 @@ struct RunnerTests {
     }
 
     func runWithTheStandardResult(_ setup: FakeSetup, edit: String = "cat") async throws -> NotesRunner {
-        try setup.script("claude", "\(edit) '\(Fixture.url("two-results.jsonl").path)'")
+        try setup.claude(edit: edit)
         let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
         await runner.run()
         return runner
@@ -136,36 +171,114 @@ struct RunnerTests {
         #expect(!FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("notes.json").path))
     }
 
-    @Test func aRunThePlacementOfWhichIsNotRecordedIsPartialNotDone() async throws {
-        let setup = try FakeSetup()
-        defer { setup.remove() }
-        try FileManager.default.removeItem(at: setup.folder.appendingPathComponent("notes-placed.json"))
-        let runner = try await runWithTheStandardResult(setup)
-        try expectPartial(runner, setup, kind: .notPlaced)
-        #expect(try setup.json("notes-run.json")["error"] as? String == "Le note non sono state copiate nel progetto.")
-        try setup.script("claude", "cat '\(Fixture.url("two-results.jsonl").path)'")
-        guard case .failed(let restored) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
-        else { Issue.record("not failed"); return }
-        #expect(restored.kind == .notPlaced)
+    func failure(_ runner: NotesRunner) -> NotesFailure? {
+        if case .failed(let failure) = runner.state { return failure }
+        Issue.record("not failed: \(runner.state)")
+        return nil
     }
 
-    @Test func aMinuteChangedAfterPlacementOrNotThePlannedOneIsPartial() async throws {
+    @Test func aPlacementThatFailsIsItsOwnStepAndRiprovaPlacesTheSameDraftsWithoutANewModelRun() async throws {
         let setup = try FakeSetup()
         defer { setup.remove() }
-        try Data("# changed\n".utf8).write(to: setup.minute)
-        try expectPartial(try await runWithTheStandardResult(setup), setup, kind: .notPlaced)
+        try setup.placeScript("echo \"place_notes: [Errno 1] Operation not permitted: '$1/notes-placed.json'\" >&2; exit 1")
+        let runner = try await runWithTheStandardResult(setup)
+        let failed = try #require(failure(runner))
+        #expect(failed.kind == .placementFailed("[Errno 1] Operation not permitted: '\(setup.folder.path)/notes-placed.json'"))
+        #expect(failed.phase == .place)
+        #expect(failed.message(accountName: "claude") == "Minuta scritta, non ancora nel progetto.")
+        try expectPartial(runner, setup, kind: failed.kind)
+        #expect(try setup.json("notes-run.json")["error"] as? String == "Minuta scritta, non ancora nel progetto.")
+        let restoredRunner = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths))
+        let restored = try #require(failure(restoredRunner))
+        #expect(restored.kind == .placementFailed("") && restored.phase == .place)
 
-        try Data("# Orbit Daily\n".utf8).write(to: setup.minute)
+        try setup.placeScript()
+        runner.retry()
+        try await waitUntil { if case .done = runner.state { return true } else { return false } }
+        #expect(setup.calls == ["claude", "place", "place"])
+        #expect(runner.sessionId == "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14")
+        #expect(try setup.json("notes-run.json")["session_id"] as? String == "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14")
+        #expect(try String(contentsOf: setup.minute, encoding: .utf8) == "# Orbit Daily\n")
+    }
+
+    @Test func aMinuteThatIsNotThePlannedOneOrNotTheRecordedOneIsNotDone() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.placeScript()
         try FakeSetup.recordPlacement(
             folder: setup.folder, minute: setup.minute, planned: setup.project.appendingPathComponent("meetings/other.md"))
-        try expectPartial(try await runWithTheStandardResult(setup), setup, kind: .notPlaced)
+        let runner = try await runWithTheStandardResult(setup)
+        try expectPartial(runner, setup, kind: .placementFailed(""))
+
+        try FakeSetup.recordPlacement(folder: setup.folder, minute: setup.minute, planned: setup.minute)
+        try setup.placeScript(after: "printf x >> '\(setup.minute.path)'")
+        try expectPartial(try await runWithTheStandardResult(setup), setup, kind: .placementFailed(""))
     }
 
-    @Test func aStatusPartialFromTheModelIsPartialNotDone() async throws {
+    @Test func theModelSaysPartialButTheAppDecidesOnTheDraftsAndTheirCheck() async throws {
         let setup = try FakeSetup()
         defer { setup.remove() }
         let runner = try await runWithTheStandardResult(setup, edit: "sed 's/\"status\": \"ok\"/\"status\": \"partial\"/'")
-        try expectPartial(runner, setup, kind: .minuteFailed)
+        guard case .done = runner.state else { Issue.record("not done: \(runner.state)"); return }
+        #expect(try setup.json("notes.json")["status"] as? String == "ok")
+
+        try setup.script("claude", "cat '\(Fixture.url("two-results.jsonl").path)'")
+        let noDrafts = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        try FileManager.default.removeItem(at: setup.folder.appendingPathComponent("notes.json"))
+        await noDrafts.run()
+        #expect(failure(noDrafts)?.kind == .minuteFailed)
+        #expect(failure(noDrafts)?.phase == .write)
+    }
+
+    @Test func quotesThatFailTheAppsCheckAreNotPlacedAndRiprovaWritesTheMinuteAgain() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("verify.sh", "echo \"$3: ok 3, screen 0, without anchor 0\"; echo 'failed 2'; exit 1")
+        let runner = try await runWithTheStandardResult(setup)
+        let failed = try #require(failure(runner))
+        #expect(failed.kind == .quotesFailed(2) && failed.phase == .verify)
+        #expect(failed.detail(accountName: "claude") == "2 citazioni non trovate nella trascrizione.")
+        try expectPartial(runner, setup, kind: .quotesFailed(2))
+        #expect(setup.calls == ["claude"])
+
+        try setup.script("verify.sh", "echo \"$3: ok 3, screen 0, without anchor 0\"; echo 'failed 0'")
+        runner.retry()
+        try await waitUntil { if case .done = runner.state { return true } else { return false } }
+        #expect(setup.calls == ["claude", "claude", "place"])
+    }
+
+    @Test func riprovaOnAMinuteFailedBeforeThisVersionPlacesTheDraftsOfThatRunAndSkipsTheModel() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.claude(edit: "sed 's/\"status\": \"ok\"/\"status\": \"partial\"/'")
+        try FileManager.default.createDirectory(
+            at: setup.folder.appendingPathComponent("transcript"), withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: setup.folder.appendingPathComponent(CallFile.transcriptSrt))
+        let old = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        try setup.placeScript("exit 1")
+        await old.run()
+        try record(setup, state: "partial", error: "Trascrizione pronta, la minuta non è riuscita.")
+        let restored = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths))
+        #expect(failure(restored)?.kind == .minuteFailed)
+
+        try setup.placeScript()
+        restored.retry()
+        try await waitUntil { if case .done = restored.state { return true } else { return false } }
+        #expect(setup.calls == ["claude", "place", "place"])
+        #expect(try String(contentsOf: restored.logURL, encoding: .utf8).contains("riprendo dalle bozze"))
+    }
+
+    @Test func riprovaAfterAModelRunWithoutAnAnswerRunsTheModelAgain() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("claude", "echo claude >> '\(setup.scripts.path)/calls.txt'; echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s-1\"}'; exit 1")
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run()
+        #expect(failure(runner)?.kind == .minuteFailed)
+        try setup.claude()
+        runner.retry()
+        try await waitUntil { if case .done = runner.state { return true } else { return false } }
+        #expect(setup.calls == ["claude", "claude", "place"])
     }
 
     @Test func theRunKnowsItsCallFolderAndStartsWithEmptyDrafts() async throws {
@@ -174,13 +287,11 @@ struct RunnerTests {
         let drafts = setup.folder.appendingPathComponent("notes-draft")
         try FileManager.default.createDirectory(at: drafts.appendingPathComponent("old"), withIntermediateDirectories: true)
         try Data("old".utf8).write(to: drafts.appendingPathComponent("minute.md"))
-        try setup.script(
-            "claude",
-            """
-            echo "$MEET_RECORDER_CALL_FOLDER" > '\(setup.scripts.path)/env.txt'
-            ls -A notes-draft > /dev/null 2>&1; ls -A '\(drafts.path)' > '\(setup.scripts.path)/drafts.txt'
-            cat '\(Fixture.url("two-results.jsonl").path)'
-            """)
+        try setup.claude(
+            before: """
+                echo "$MEET_RECORDER_CALL_FOLDER" > '\(setup.scripts.path)/env.txt'
+                ls -A '\(drafts.path)' > '\(setup.scripts.path)/drafts.txt'
+                """)
         let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
         await runner.run()
         let real = String(cString: try #require(realpath(setup.folder.path, nil)))
@@ -239,11 +350,10 @@ struct RunnerTests {
         #expect(failure.kind == .minuteFailed)
         #expect(try setup.json("notes-run.json")["state"] as? String == "partial")
 
-        try setup.script("claude", "cat '\(Fixture.url("two-results.jsonl").path)'")
+        try setup.claude()
         runner.retry()
         try await waitUntil { if case .done = runner.state { return true } else { return false } }
-        let calls = try String(contentsOf: setup.scripts.appendingPathComponent("calls.txt"), encoding: .utf8)
-        #expect(calls == "prepare\n")
+        #expect(setup.calls == ["prepare", "claude", "place"])
     }
 
     @Test func prepareErrorStopsBeforeClaude() async throws {

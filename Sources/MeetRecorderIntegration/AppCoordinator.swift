@@ -14,12 +14,18 @@ public protocol AppShell: AnyObject {
     /// Keeps the popover open while a save panel is in front: a transient popover closes when the app loses focus.
     /// Calls come in pairs (`true` then `false`) and the shell counts them: it opens again when the count is back to 0.
     func holdPopover(_ hold: Bool)
+    /// The popover's window, read for the level and the screen the panels in front of it use; nil when it is not shown.
+    var popoverWindow: NSWindow? { get }
     func showSettings()
     func showPermissions()
     func closePermissions()
     func showNotes(_ model: NotesWindowModel)
     func post(_ content: UNMutableNotificationContent, id: String)
     func removeNotification(id: String)
+}
+
+extension AppShell {
+    public var popoverWindow: NSWindow? { nil }
 }
 
 /// The holds on the popover: overlapping save dialogs (two rows) keep it open until the last one is gone.
@@ -59,9 +65,13 @@ public final class AppCoordinator {
     /// Tests replace it so no window opens.
     var makePillPanel: (PillModel, ActionSink) -> PillPanelController? = { PillPanelController(model: $0, onAction: $1) }
     /// Tests replace it so no save panel opens. The folder memory is the one of `defaults`.
-    var pickDestination: @MainActor (_ defaultName: String, _ fallback: URL, _ memory: SaveFolderMemory) async -> URL? = {
-        await SaveVideoPanel.run(defaultName: $0, fallbackFolder: $1, memory: $2)
-    }
+    var pickDestination: @MainActor (_ defaultName: String, _ fallback: URL, _ memory: SaveFolderMemory) async -> URL? = { _, _, _ in nil }
+    /// Tests replace it so no Quick Look panel opens. Returns false when there is no panel: the file opens in the default player.
+    var showPreview: @MainActor (_ video: URL, _ onClose: @escaping () -> Void) -> Bool = { _, _ in false }
+    /// Every video decision is logged here (`video_decision`); tests pass their own.
+    let log: EventLog
+    /// The Quick Look panel is up and holds the popover open.
+    private var previewHeld = false
 
     private var pillPanel: PillPanelController?
     /// The pill is on screen (or its question is).
@@ -70,10 +80,16 @@ public final class AppCoordinator {
     /// recording, follows "Pannello durante la registrazione".
     private var pillOverride: Bool?
     private var recordingActive = false
+    /// "Registra" was pressed and the recording has not shown its first sign yet.
+    private var confirmPending = false
+    private var confirmationUntil: Date?
+    /// How long the confirmation stays on the panel.
+    static let confirmationSeconds = 3.0
     private let hotKeys = GlobalHotKeys()
     private var loop: Task<Void, Never>?
     private var lastStatus: RecordingController.Status = .idle
     private var lastQuestion: CallQuestion?
+    private var lastEndQuestion: EndQuestion?
     private var header: CallHeader?
     private var frames = 0
     private var bytes: Int64 = 0
@@ -90,17 +106,25 @@ public final class AppCoordinator {
     var askNotificationID: String?
 
     public init(
-        root: URL = MeetRecorderCore.Settings.meetRoot, defaults: UserDefaults = .standard,
+        log: EventLog = .shared, root: URL = MeetRecorderCore.Settings.meetRoot, defaults: UserDefaults = .standard,
         projectsFile: URL = MeetRecorderCore.Settings.projectsFile
     ) {
+        self.log = log
         self.root = root
         self.defaults = defaults
         self.projectsFile = projectsFile
-        controller = RecordingController(root: root)
+        controller = RecordingController(root: root, log: log)
         settings = Self.settingsModel(defaults, projectsFile: projectsFile)
         menu = MenuModel()
         menu.projects = Self.projectOptions(settings.projects)
         applyRecordingStart(settings.recordingStart)
+        controller.autoClose = settings.autoClose
+        pickDestination = { [weak self] name, fallback, memory in
+            await SaveVideoPanel.run(defaultName: name, fallbackFolder: fallback, memory: memory, above: self?.shell?.popoverWindow)
+        }
+        showPreview = { [weak self] url, onClose in
+            QuickLookPreview.shared.show(url, above: self?.shell?.popoverWindow, onClose: onClose)
+        }
     }
 
     public var sink: ActionSink { ActionSink { [weak self] action in self?.handle(action) } }
@@ -164,7 +188,13 @@ public final class AppCoordinator {
         refreshRecent()
     }
 
-    public func popoverDidClose() { menu.popoverDidClose() }
+    public func popoverDidClose() {
+        // The first time a row is left undecided it is logged, so "Da decidere" after a relaunch can be traced.
+        for recap in menu.recaps where recap.video == .undecided && !recap.isPending {
+            logDecision(CallFolder(url: URL(fileURLWithPath: recap.id)), "closed_without_choice")
+        }
+        menu.popoverDidClose()
+    }
 
     public func refreshPermissions() async {
         permissions.statuses = await SystemPermissions.statuses(defaults)
@@ -183,6 +213,13 @@ public final class AppCoordinator {
             questionChanged(from: lastQuestion, to: question)
             lastQuestion = question
         }
+        let endQuestion = controller.endQuestion
+        if endQuestion != lastEndQuestion {
+            lastEndQuestion = endQuestion
+            pill.endPrompt = endQuestion.map { EndPrompt(id: $0.id, closesAt: $0.closesAt) }
+            updatePill()
+        }
+        expireConfirmation(now: now)
         if now.timeIntervalSince(lastSlowTick) >= 1 {
             lastSlowTick = now
             menu.now = now
@@ -194,6 +231,7 @@ public final class AppCoordinator {
             checkRunners()
             // A row whose call folder was deleted (retention, Finder) has nothing left to decide.
             for recap in menu.recaps where !FileManager.default.fileExists(atPath: recap.id) { removeRecap(recap.id) }
+            for recap in menu.recaps { refreshVideoAvailability(recap) }
         }
         if let folder = controller.lastFolder, folder != lastFolderSeen {
             lastFolderSeen = folder
@@ -231,6 +269,10 @@ public final class AppCoordinator {
             pill.prompt = nil
             pill.isCollapsed = false
             recordingActive = true
+            if confirmPending {
+                confirmPending = false
+                if !(pillOverride ?? settings.floatingPanel) { showConfirmation(.started, now: Date()) }
+            }
             updatePill()
             hotKeys.register(.mark) { [weak self] in self?.handle(.mark) }
             hotKeys.register(.recordPresentedScreen) { [weak self] in
@@ -238,6 +280,8 @@ public final class AppCoordinator {
                 handle(.setRecordsPresentedScreen(!controller.recordsDisplay))
             }
         case .saving:
+            confirmPending = false
+            clearConfirmation()
             leaveRecording()
         case .idle, .waiting:
             leaveRecording()
@@ -256,20 +300,53 @@ public final class AppCoordinator {
         hotKeys.unregisterAll()
     }
 
-    /// The question panel is always on screen; the recording pill follows "Pannello durante la registrazione". × or
-    /// "Mostra pannello" decide for this call. A call that is not asked about or recorded any more forgets that choice.
+    /// "Registra" from the panel, a notification or the popover: starts the recording, then tells the panel how it went.
+    func recordAsked() {
+        let clicked = Date()
+        expectConfirmation()
+        Task {
+            await controller.recordAskedCall()
+            if case .recording = controller.status { return }
+            let failure = controller.lastFailure.flatMap { $0.at >= clicked ? controller.notice : nil }
+            if let failure { showConfirmation(.failed(failure), now: Date()) } else { confirmPending = false }
+        }
+    }
+
+    func expectConfirmation() { confirmPending = true }
+
+    func showConfirmation(_ confirmation: PillConfirmation, now: Date) {
+        pill.confirmation = confirmation
+        confirmationUntil = now.addingTimeInterval(Self.confirmationSeconds)
+        updatePill()
+    }
+
+    func expireConfirmation(now: Date) {
+        guard let until = confirmationUntil, now >= until else { return }
+        clearConfirmation()
+        updatePill()
+    }
+
+    private func clearConfirmation() {
+        pill.confirmation = nil
+        confirmationUntil = nil
+    }
+
+    /// The question panels ("Call rilevata", "La call sembra finita") are always on screen; the recording pill follows
+    /// "Pannello durante la registrazione". × or "Mostra pannello" decide for this call. A call that is not asked about
+    /// or recorded any more forgets that choice.
     func updatePill() {
-        guard pill.prompt != nil || recordingActive else {
+        guard pill.prompt != nil || pill.endPrompt != nil || recordingActive || pill.confirmation != nil else {
             if !controller.isStarting { pillOverride = nil }
             menu.pillHidden = false
             pillShown = false
             pillPanel?.hide()
             return
         }
-        let wanted = pillOverride ?? (recordingActive ? settings.floatingPanel : true)
+        let wanted = pill.endPrompt != nil || (pillOverride ?? (recordingActive ? settings.floatingPanel : true))
+        let confirming = pill.confirmation != nil
         menu.pillHidden = !wanted
-        pillShown = wanted
-        if wanted {
+        pillShown = wanted && !confirming
+        if wanted || confirming {
             pillPanel = pillPanel ?? makePillPanel(pill, sink)
             pillPanel?.show()
         } else {
@@ -287,7 +364,11 @@ public final class AppCoordinator {
             askNotificationID = nil
         }
         if let open {
-            if old?.id != open.id { pillOverride = nil }
+            if old?.id != open.id {
+                pillOverride = nil
+                confirmPending = false
+                clearConfirmation()
+            }
             if askNotificationID == nil, old?.id != open.id {
                 askNotificationID = Self.askNotificationID(open.id)
                 shell?.post(MeetNotifications.callDetected(open), id: Self.askNotificationID(open.id))
@@ -345,15 +426,22 @@ public final class AppCoordinator {
         case .openSystemSettings(let kind):
             NSWorkspace.shared.open(kind.settingsURL)
         case .recordCall(let id):
-            if Self.isAsked(id, current: controller.question) { Task { await controller.recordAskedCall() } }
+            if Self.isAsked(id, current: controller.question) { recordAsked() }
         case .dontRecordCall(let id):
             if Self.isAsked(id, current: controller.question) { controller.declineAskedCall() }
+        case .closeEndedCall(let id):
+            if controller.endQuestion?.id == id { Task { await controller.closeEndedCall() } }
+        case .keepRecording(let id):
+            if controller.endQuestion?.id == id { controller.keepRecordingAfterEnd() }
         case .saveVideo(let id), .chooseAnotherFolder(let id):
             guard let recap = recap(id) else { return }
             Task { await save(recap) }
         case .dontSaveVideo(let id):
             guard let recap = recap(id) else { return }
-            if case .saved = recap.video { Task { await restore(recap) } } else { decline(recap) }
+            if case .saved = recap.video { Task { await restore(recap) } } else if savedOnDisk(recap) { Task { await restore(recap) } } else { decline(recap) }
+        case .previewVideo(let id):
+            guard let recap = recap(id) else { return }
+            preview(recap)
         case .revealSavedVideo(let id):
             if case .saved(let url) = recap(id)?.video { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         case .retryMove(let id):
@@ -413,7 +501,7 @@ public final class AppCoordinator {
     public func handleNotification(action: String, category: String, callFolder: String?, prompt: String? = nil) {
         switch action {
         case MeetNotifications.recordAction:
-            if Self.isAsked(prompt, current: controller.question) { Task { await controller.recordAskedCall() } }
+            if Self.isAsked(prompt, current: controller.question) { recordAsked() }
         case MeetNotifications.dontRecordAction:
             if Self.isAsked(prompt, current: controller.question) { controller.declineAskedCall() }
         case MeetNotifications.stopAction:
@@ -453,6 +541,7 @@ public final class AppCoordinator {
             runnerDone[recap.id] = if case .done = runner.state { true } else { false }
             recap.notes = Self.needsNewRequest(runner.state) ? .choosing : .started
         }
+        refreshVideoAvailability(recap)
         menu.recaps.insert(recap, at: 0)
         saveOpenRecaps()
         refreshRecent()
@@ -465,9 +554,15 @@ public final class AppCoordinator {
         refreshRecent()
     }
 
-    private func keepInQuarantine(_ recap: RecapModel, declined: Bool = false) {
+    /// The row is closed with the video undecided: it stays in quarantine, not declined.
+    private func keepInQuarantine(_ recap: RecapModel) {
         let folder = CallFolder(url: URL(fileURLWithPath: recap.id))
-        try? folder.keepInQuarantine(days: settings.quarantineDays, declined: declined)
+        do {
+            try folder.keepInQuarantine(days: settings.quarantineDays)
+            logDecision(folder, "closed_without_choice")
+        } catch {
+            logDecision(folder, "closed_without_choice", error: error)
+        }
         if let meta = try? folder.readMeta() { recap.quarantineUntil = meta.deleteAfter }
         if recap.video == .undecided { recap.video = .notSaved }
     }
@@ -513,18 +608,84 @@ public final class AppCoordinator {
         let destination = await pickDestination(
             Fmt.videoFileName(start: recap.start, header: recap.header), fallbackSaveFolder, folderMemory)
         shell?.holdPopover(false)
-        guard let destination else { return }
+        guard let destination else {
+            logDecision(CallFolder(url: URL(fileURLWithPath: recap.id)), "cancelled_save_panel")
+            return
+        }
         await move(recap, to: destination)
+    }
+
+    /// One `video_decision` line: the call folder, what was asked and whether `meta.json` took it.
+    func logDecision(_ folder: CallFolder, _ action: String, error: Error? = nil) {
+        var line: [String: Any] = ["folder": folder.url.lastPathComponent, "action": action, "outcome": error == nil ? "ok" : "error"]
+        if let error { line["error"] = error.logInfo }
+        log.emit("video_decision", line)
+    }
+
+    /// `meta.json` says the video was saved elsewhere although the row does not: "Non salvare" must bring it back.
+    private func savedOnDisk(_ recap: RecapModel) -> Bool {
+        (try? CallFolder(url: URL(fileURLWithPath: recap.id)).readMeta())?.videoState == .saved
+    }
+
+    private struct NotPersisted: Error, CustomNSError {
+        static var errorDomain: String { "MeetRecorder.VideoDecision" }
+        var errorCode: Int { 1 }
+        var errorUserInfo: [String: Any] { [NSLocalizedDescriptionKey: "meta.json does not say the video was declined"] }
+    }
+
+    /// The video of the row where it is now: the saved path while `video_state` is saved, else `call.mp4`.
+    func videoFile(_ recap: RecapModel) -> URL {
+        let folder = CallFolder(url: URL(fileURLWithPath: recap.id))
+        return CallLibrary.videoLocation(folder)
+    }
+
+    /// The thumbnail is clickable only while the file exists.
+    func refreshVideoAvailability(_ recap: RecapModel) {
+        if case .moving = recap.video { return }
+        let available = FileManager.default.fileExists(atPath: videoFile(recap).path)
+        if recap.videoAvailable != available { recap.videoAvailable = available }
+    }
+
+    /// The thumbnail: Quick Look in front of the popover, held open until the panel closes; without a panel, the
+    /// default player.
+    func preview(_ recap: RecapModel) {
+        refreshVideoAvailability(recap)
+        guard recap.videoAvailable else { return }
+        let url = videoFile(recap)
+        if !previewHeld {
+            previewHeld = true
+            shell?.holdPopover(true)
+        }
+        let shown = showPreview(url) { [weak self] in
+            guard let self, previewHeld else { return }
+            previewHeld = false
+            shell?.holdPopover(false)
+        }
+        if !shown {
+            previewHeld = false
+            shell?.holdPopover(false)
+            NSWorkspace.shared.open(url)
+        }
     }
 
     /// "Non salvare" on a video that is not saved elsewhere: quarantine with the usual date.
     func decline(_ recap: RecapModel) {
         let folder = CallFolder(url: URL(fileURLWithPath: recap.id))
         destinations[recap.id] = nil
-        try? folder.keepInQuarantine(days: settings.quarantineDays, declined: true)
-        if let meta = try? folder.readMeta() { recap.quarantineUntil = meta.deleteAfter }
-        recap.saveError = nil
-        recap.video = .notSaved
+        // The row says "Non salvato" only once meta.json says so too, read back from the disk.
+        do {
+            try folder.keepInQuarantine(days: settings.quarantineDays, declined: true)
+            let meta = try folder.readMeta()
+            guard meta.videoState == .quarantine, meta.videoDeclined else { throw NotPersisted() }
+            recap.quarantineUntil = meta.deleteAfter
+            recap.saveError = nil
+            recap.video = .notSaved
+            logDecision(folder, "decline")
+        } catch {
+            logDecision(folder, "decline", error: error)
+            recap.video = .restoreFailed(CallLibrary.moveFailure(error, destination: folder.video))
+        }
+        refreshVideoAvailability(recap)
     }
 
     /// "Non salvare" on a saved video: it comes back into the call folder (off the main actor, with the progress of a
@@ -543,9 +704,12 @@ public final class AppCoordinator {
         case .success:
             if let meta = try? folder.readMeta() { recap.quarantineUntil = meta.deleteAfter }
             recap.video = .notSaved
+            logDecision(folder, "restore")
         case .failure(let error):
             recap.video = .restoreFailed(CallLibrary.moveFailure(error, destination: folder.video))
+            logDecision(folder, "restore", error: error)
         }
+        refreshVideoAvailability(recap)
     }
 
     /// Moves the MP4 off the main actor; the progress is the size reached at the destination. The folder is remembered
@@ -564,7 +728,9 @@ public final class AppCoordinator {
         case .success:
             folderMemory.remember(savedFile: destination)
             recap.video = .saved(destination)
+            logDecision(folder, "save")
         case .failure(let error):
+            logDecision(folder, "save", error: error)
             let failure = CallLibrary.moveFailure(error, destination: destination)
             // A saved video is still where it was: the row goes back to it and says why the move failed.
             if case .saved = previous {
@@ -574,6 +740,7 @@ public final class AppCoordinator {
                 recap.video = .moveFailed(failure)
             }
         }
+        refreshVideoAvailability(recap)
     }
 
     /// Runs a file move in the background with the row in `.moving`, its progress the size reached at `destination`.
@@ -657,7 +824,8 @@ public final class AppCoordinator {
             defaultSaveFolder: MeetRecorderCore.Settings.saveFolder(defaults),
             quarantineDays: MeetRecorderCore.Settings.quarantineDays(defaults),
             recordingStart: MeetRecorderCore.Settings.recordingStart(defaults) == .automatic ? .automatic : .ask,
-            floatingPanel: MeetRecorderCore.Settings.floatingPanel(defaults))
+            floatingPanel: MeetRecorderCore.Settings.floatingPanel(defaults),
+            autoClose: MeetRecorderCore.Settings.autoClose(defaults))
     }
 
     private func applyRecordingStart(_ choice: RecordingStartChoice) {
@@ -689,7 +857,9 @@ public final class AppCoordinator {
         defaults.set(settings.quarantineDays, forKey: MeetRecorderCore.Settings.quarantineDaysKey)
         defaults.set(settings.recordingStart.rawValue, forKey: MeetRecorderCore.Settings.recordingStartKey)
         defaults.set(settings.floatingPanel, forKey: MeetRecorderCore.Settings.floatingPanelKey)
+        defaults.set(settings.autoClose, forKey: MeetRecorderCore.Settings.autoCloseKey)
         applyRecordingStart(settings.recordingStart)
+        controller.autoClose = settings.autoClose
         updatePill()
         menu.projects = Self.projectOptions(settings.projects)
         for recap in menu.recaps where recap.notes == .choosing {

@@ -29,10 +29,23 @@ public final class RecordingController {
     public private(set) var recordsDisplay = false
     /// The call found in `.ask` mode while it lasts and nobody pressed "Registra".
     public private(set) var question: CallQuestion?
+    /// "La call sembra finita" while recording out of call, until an answer, the timeout or the call coming back.
+    public private(set) var endQuestion: EndQuestion?
     /// "Avvio della registrazione".
     public var recordingStart: RecordingStart {
         get { detector.mode }
         set { detector.mode = newValue }
+    }
+    /// "Chiudi da sola dopo 10 secondi": with it off the end question waits for an answer, up to `endCapSeconds`.
+    public var autoClose: Bool {
+        get { detector.autoClose }
+        set {
+            detector.autoClose = newValue
+            if var endQuestion {
+                endQuestion.closesAt = detector.endClosesAt
+                self.endQuestion = endQuestion
+            }
+        }
     }
 
     private let root: URL
@@ -47,6 +60,7 @@ public final class RecordingController {
     private var loop: Task<Void, Never>?
     private var meters: Task<Void, Never>?
     private var lastSweep: Date?
+    private var lastSnapshot: CallSnapshot?
     private var screenErrorLogged = false
     /// Between the start request and the recorder being up; a stop arriving then waits for it.
     private var starting = false
@@ -91,9 +105,20 @@ public final class RecordingController {
             }
         }
         loop = Task { [weak self] in
+            var lastProbe = Date.distantPast
             while !Task.isCancelled {
-                await self?.tick()
-                try? await Task.sleep(for: .seconds(Settings.pollSeconds))
+                guard let self else { return }
+                if Date().timeIntervalSince(lastProbe) >= Settings.pollSeconds - 0.01 {
+                    lastProbe = Date()
+                    await self.tick()
+                } else {
+                    await self.recheck()
+                }
+                let untilProbe = max(0, lastProbe.addingTimeInterval(Settings.pollSeconds).timeIntervalSinceNow)
+                // The system is read every `pollSeconds`; a call waiting for its question is re-decided on the last
+                // reading as soon as its delay is over.
+                let due = self.recheckDelay()
+                try? await Task.sleep(for: .seconds(max(0.05, min(untilProbe, due ?? untilProbe))))
             }
         }
     }
@@ -130,11 +155,32 @@ public final class RecordingController {
             return
         }
         guard status != .saving else { return }
+        lastSnapshot = snapshot
+        await process(snapshot)
+    }
+
+    /// Only a question is decided again between two readings: a recording starts on a fresh one, and the end question
+    /// closes the recording when its countdown is over, not up to a reading later.
+    func recheckDelay() -> TimeInterval? {
+        let now = Date()
+        let asking = detector.mode == .ask ? detector.pendingRemaining(at: now) : nil
+        return [asking, detector.endRemaining(at: now)].compactMap { $0 }.filter { $0 > 0 }.min()
+    }
+
+    func recheck() async {
+        guard let snapshot = lastSnapshot else { return }
+        let asking = status == .waiting && detector.mode == .ask && detector.pendingRemaining(at: Date()) != nil
+        let ending = detector.endRemaining(at: Date()) == 0
+        guard asking || ending else { return }
+        await process(snapshot)
+    }
+
+    private func process(_ snapshot: CallSnapshot) async {
         let events = detector.observe(snapshot, at: Date())
         log.emitIfChanged("in_call", [
             "in_call": snapshot.inCall, "chrome_window": !snapshot.meetWindows.isEmpty, "chrome_input": snapshot.chromeInput,
             "chrome_output": snapshot.chromeOutput, "keep_alive": detector.keepAlive(snapshot), "recording": detector.isRecording,
-            "suppressed": detector.suppressed, "asking": detector.isAsking,
+            "suppressed": detector.suppressed, "asking": detector.isAsking, "end_asked": detector.endAskedAt != nil,
         ])
         for event in events { await handle(event) }
         if recorder == nil, status != .saving {
@@ -151,7 +197,17 @@ public final class RecordingController {
         case .askWithdrawn:
             question = nil
             log.emit("ask_withdrawn")
+        case .askEnd:
+            endQuestion = EndQuestion(id: UUID().uuidString, closesAt: detector.endClosesAt)
+            log.emit("end_ask", ["auto_close": detector.autoClose])
+        case .endWithdrawn:
+            endQuestion = nil
+            log.emit("end_withdrawn")
         case .stop(let reason):
+            if endQuestion != nil {
+                endQuestion = nil
+                if reason == .callEnded { log.emit("end_timeout", ["auto_close": detector.autoClose]) }
+            }
             if starting {
                 stopDuringStart = (reason.rawValue, reason == .discarded)
             } else {
@@ -242,8 +298,35 @@ public final class RecordingController {
 
     private func recorderFailed(_ error: RecorderError) async {
         guard recorder != nil else { return }
+        if case .streamStopped = error {
+            // The Meet window closed after the call (or the stream stopped then): that is the end, not an interruption.
+            let inCallNow = (try? await probe.snapshot(pattern: titlePattern))?.inCall ?? true
+            guard recorder != nil else { return }
+            if detector.captureLost(inCallNow: inCallNow) {
+                log.emit("capture_ended", ["error": error.description, "in_call_now": inCallNow])
+                endQuestion = nil
+                await finish(reason: CallDetector.StopReason.callEnded.rawValue, discard: false, captureEnded: true)
+                return
+            }
+        }
         detector.recordingFailed(retry: error.retry)
         await finish(reason: "error: \(error.description)", discard: false)
+    }
+
+    /// "Chiudi ora" on the end question: the recording ends at once, as a call that ended.
+    public func closeEndedCall() async {
+        guard endQuestion != nil else { return }
+        endQuestion = nil
+        log.emit("end_answered", ["close": true])
+        for event in detector.closeAfterEnd() { await handle(event) }
+    }
+
+    /// "Continua a registrare": the recording goes on; the question comes back only for a new end of the call.
+    public func keepRecordingAfterEnd() {
+        guard endQuestion != nil else { return }
+        endQuestion = nil
+        detector.continueAfterEnd(at: Date())
+        log.emit("end_answered", ["close": false])
     }
 
     /// "Registra" on the question, also after "Non registrare": the recording starts as in automatic mode.
@@ -306,9 +389,11 @@ public final class RecordingController {
         log.emit("video_saved", ["folder": folderURL.lastPathComponent, "to": destination.path])
     }
 
-    private func finish(reason: String, discard: Bool) async {
+    /// `captureEnded`: the capture stopped because the call was over, so a stopped stream is no interruption.
+    private func finish(reason: String, discard: Bool, captureEnded: Bool = false) async {
         guard let recorder, let folder, var meta else { return }
         self.recorder = nil
+        endQuestion = nil
         meters?.cancel()
         meters = nil
         levels = .silent
@@ -331,7 +416,7 @@ public final class RecordingController {
             let to = min(result.durationS, interval.end.timeIntervalSince(start)).rounded(1)
             return to > from ? CallMeta.Interval(startS: from, endS: to) : nil
         }
-        if let failure = result.failure {
+        if let failure = Self.interruption(result.failure, captureEnded: captureEnded) {
             meta.interruptedAtS = result.durationS.rounded(1)
             lastFailure = (failure, start.addingTimeInterval(result.durationS))
             notice = "Registrazione interrotta alle \(CallFolder.clock(start.addingTimeInterval(result.durationS))): \(failure.description)."
@@ -340,6 +425,13 @@ public final class RecordingController {
         await Self.writeOutputs(recorder: recorder, folder: folder, result: result, log: log)
         log.emit("call_saved", ["folder": folder.url.lastPathComponent, "reason": reason])
         reset(lastFolder: folder.url)
+    }
+
+    /// The failure that makes a saved call "interrotta": none when the capture stopped because the call was over, but a
+    /// write failure or a full disk still is one.
+    nonisolated static func interruption(_ failure: RecorderError?, captureEnded: Bool) -> RecorderError? {
+        guard let failure, !(captureEnded && failure.isStreamStopped) else { return nil }
+        return failure
     }
 
     private func reset(lastFolder: URL?) {
@@ -394,6 +486,18 @@ public final class RecordingController {
         if !report.deleted.isEmpty || !report.keptForSavedVideo.isEmpty {
             log.emit("retention", ["deleted": report.deleted, "kept_for_saved_video": report.keptForSavedVideo])
         }
+    }
+}
+
+/// "La call sembra finita": asked while recording out of call. `closesAt`: when the recording closes on its own,
+/// nil with "Chiudi da sola" off.
+public struct EndQuestion: Equatable, Sendable {
+    public let id: String
+    public var closesAt: Date?
+
+    public init(id: String, closesAt: Date?) {
+        self.id = id
+        self.closesAt = closesAt
     }
 }
 

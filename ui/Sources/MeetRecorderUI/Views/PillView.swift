@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The floating pill during a call: time, levels, "Segna", stop; or a dot when collapsed. Under it, the one-line
-/// note of the last marker. Before a recording in "Chiedi ogni volta" mode: the question about the call found.
+/// note of the last marker. Before a recording in "Chiedi ogni volta" mode: the question about the call found; at the
+/// end of one, "La call sembra finita".
 public struct PillView: View {
     @Bindable var model: PillModel
     let onAction: ActionSink
@@ -30,6 +31,10 @@ public struct PillView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let prompt = model.prompt {
                 question(prompt)
+            } else if let end = model.endPrompt {
+                endQuestion(end)
+            } else if let confirmation = model.confirmation {
+                confirmationView(confirmation)
             } else {
                 if model.isCollapsed { dot } else { pill }
                 if let marker = model.marker, !model.isCollapsed { markerEditor(marker) }
@@ -83,6 +88,96 @@ public struct PillView: View {
         .modifier(WindowDrag(enabled: !render.isStatic))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Call rilevata: \(prompt.header.displayName)")
+    }
+
+    private func endQuestion(_ end: EndPrompt) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Circle().fill(Color.pillRed).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("La call sembra finita").font(.system(size: 13, weight: .semibold))
+                    Group {
+                        if let closesAt = end.closesAt {
+                            if render.isStatic {
+                                Text(Self.closing(closesAt.timeIntervalSinceNow))
+                            } else {
+                                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                                    Text(Self.closing(closesAt.timeIntervalSince(context.date)))
+                                }
+                            }
+                        } else {
+                            Text("Continuo a registrare finché non rispondi")
+                        }
+                    }
+                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
+                }
+            }
+            HStack(spacing: 6) {
+                Button { onAction(.keepRecording(end.id)) } label: {
+                    Text("Continua a registrare").font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(.white.opacity(0.16), in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                Button { onAction(.closeEndedCall(end.id)) } label: {
+                    HStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(.white).frame(width: 7, height: 7)
+                        Text("Chiudi ora").font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.leading, 9).padding(.trailing, 11)
+                    .frame(height: 26)
+                    .background(Color.pillRed, in: .capsule)
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
+        .frame(minHeight: 36)
+        .background(background, in: .rect(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(edge, lineWidth: 0.5) }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+        .fixedSize()
+        .modifier(WindowDrag(enabled: !render.isStatic))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("La call sembra finita")
+    }
+
+    /// "Chiudo la registrazione tra 7 s", counting down to the closing.
+    static func closing(_ remaining: TimeInterval) -> String {
+        "Chiudo la registrazione tra \(max(0, Int(remaining.rounded(.up)))) s"
+    }
+
+    private func confirmationView(_ confirmation: PillConfirmation) -> some View {
+        HStack(spacing: 8) {
+            switch confirmation {
+            case .started:
+                Circle().fill(Color.pillRed).frame(width: 8, height: 8)
+                Text("Registrazione avviata").font(.system(size: 13, weight: .semibold))
+                Text(Fmt.elapsed(model.elapsed)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.75))
+            case .failed(let message):
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(Color.markerYellow)
+                Text(message).font(.system(size: 12, weight: .semibold))
+                    .lineLimit(3)
+                    .frame(maxWidth: 320, alignment: .leading)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .frame(minHeight: 36)
+        .background(background, in: .rect(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(edge, lineWidth: 0.5) }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+        .fixedSize()
+        .modifier(WindowDrag(enabled: !render.isStatic))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(confirmation == .started ? "Registrazione avviata" : "Registrazione non partita")
     }
 
     private var pill: some View {

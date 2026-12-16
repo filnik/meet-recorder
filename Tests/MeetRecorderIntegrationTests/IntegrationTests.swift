@@ -13,6 +13,28 @@ private func temporaryRoot() throws -> URL {
     return url
 }
 
+/// The log of tests that do not read it: a folder of its own, never the user's log.
+private let quietLog = EventLog(
+    directory: FileManager.default.temporaryDirectory.appendingPathComponent("meet-recorder-test-logs-\(UUID().uuidString)"))
+
+private func logDirectory() -> URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent("meet-recorder-test-logs-\(UUID().uuidString)", isDirectory: true)
+}
+
+/// The `video_decision` events of a log folder, in order: (action, outcome).
+private func decisions(_ directory: URL) throws -> [(action: String, outcome: String, folder: String, hasError: Bool)] {
+    let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+    return try files.flatMap { file -> [(String, String, String, Bool)] in
+        try String(contentsOf: file, encoding: .utf8).split(separator: "\n").compactMap { line in
+            guard let object = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                object["ev"] as? String == "video_decision"
+            else { return nil }
+            return (object["action"] as? String ?? "", object["outcome"] as? String ?? "", object["folder"] as? String ?? "",
+                (object["error"] as? [String: Any])?["desc"] is String)
+        }
+    }.map { (action: $0.0, outcome: $0.1, folder: $0.2, hasError: $0.3) }
+}
+
 private func freshDefaults() -> UserDefaults {
     UserDefaults(suiteName: "meet-recorder-integration-\(UUID().uuidString)")!
 }
@@ -117,7 +139,7 @@ struct CoordinatorTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let defaults = freshDefaults()
         defaults.set(3, forKey: Settings.quarantineDaysKey)
-        let coordinator = AppCoordinator(root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
         let first = try makeCall(root: root, start: Date().addingTimeInterval(-7200), title: "Meet - First")
         let second = try makeCall(root: root, start: Date().addingTimeInterval(-3600), title: "Meet - Second")
         coordinator.addRecap(first.url)
@@ -141,7 +163,7 @@ struct CoordinatorTests {
     @Test func notSavingShowsTheChoiceWithTheDeleteDateAndSavingStaysPossible() async throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
         coordinator.addRecap(call.url)
@@ -171,7 +193,7 @@ struct CoordinatorTests {
                 NotesProject(name: "a", path: "/p/a", accountConfigDir: nil),
                 NotesProject(name: "b", path: "/p/b", accountConfigDir: "/u/.claude-work"),
             ], file: projectsFile)
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: projectsFile)
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: projectsFile)
         var started: [URL] = []
         coordinator.startRunner = { started.append($0.callFolder) }
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
@@ -196,7 +218,7 @@ struct CoordinatorTests {
     @Test func savingMovesTheVideoAndMarksItSaved() async throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
         coordinator.addRecap(call.url)
@@ -223,7 +245,7 @@ struct CoordinatorTests {
         ]
         try JSONSerialization.data(withJSONObject: record).write(to: call.url.appendingPathComponent(CallFile.run))
 
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         coordinator.addRecap(call.url)
         let recap = try #require(coordinator.recap(call.url.path))
         #expect(recap.video == .notSaved)
@@ -243,7 +265,7 @@ struct CoordinatorTests {
         ]
         try JSONSerialization.data(withJSONObject: record).write(to: call.url.appendingPathComponent(CallFile.run))
 
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: projectsFile)
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: projectsFile)
         var started = 0
         coordinator.startRunner = { _ in started += 1 }
         coordinator.addRecap(call.url)
@@ -274,7 +296,7 @@ struct CoordinatorTests {
             "ended": NSNull(), "state": "failed", "error": "Claude Code non trovato", "log": "/dev/null",
         ]
         try JSONSerialization.data(withJSONObject: record).write(to: call.url.appendingPathComponent(CallFile.run))
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: projectsFile)
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: projectsFile)
         let shell = RecordingShell()
         coordinator.shell = shell
         var started = 0
@@ -298,7 +320,7 @@ struct CoordinatorTests {
     }
 
     @Test func quittingTakesDownTheStartNotification() async {
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
@@ -318,7 +340,7 @@ struct CoordinatorTests {
             .appendingPathComponent("notes/Tests/MeetRecorderNotesTests/Fixtures/notes-sample.json")
         try Data(contentsOf: sample).write(to: call.url.appendingPathComponent(CallFile.notes))
 
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         coordinator.addRecap(call.url)
         #expect(coordinator.recap(call.url.path)?.video == .notSaved)
         #expect(coordinator.menu.recent.isEmpty)
@@ -337,7 +359,7 @@ struct CoordinatorTests {
         let sample = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("notes/Tests/MeetRecorderNotesTests/Fixtures/notes-sample.json")
         try Data(contentsOf: sample).write(to: withNotes.url.appendingPathComponent(CallFile.notes))
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
         coordinator.refreshRecent()
@@ -365,7 +387,7 @@ struct CoordinatorTests {
     }
 
     @Test func aCallFoundAsksOnThePillAndANotificationAndNonRegistrareLeavesOnlyThePopover() {
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
@@ -399,7 +421,7 @@ struct CoordinatorTests {
     }
 
     @Test func theCallEndingWithdrawsAnUnansweredQuestionAndTheNextCallAsksAgain() {
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
@@ -428,7 +450,7 @@ struct CoordinatorTests {
 
     @Test func theRecordingStartAsksByDefaultAndTheSettingReachesTheDetector() {
         let defaults = freshDefaults()
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         #expect(coordinator.settings.recordingStart == .ask)
         #expect(coordinator.controller.recordingStart == .ask)
@@ -439,7 +461,7 @@ struct CoordinatorTests {
         #expect(defaults.string(forKey: Settings.recordingStartKey) == "automatic")
         #expect(coordinator.controller.recordingStart == .automatic)
         #expect(!coordinator.menu.asksBeforeRecording)
-        let relaunched = AppCoordinator(
+        let relaunched = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         #expect(relaunched.controller.recordingStart == .automatic)
     }
@@ -449,7 +471,7 @@ struct CoordinatorTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let defaults = freshDefaults()
         defaults.set(3, forKey: Settings.quarantineDaysKey)
-        let coordinator = AppCoordinator(root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
         var dialogs = 0
@@ -513,7 +535,7 @@ struct CoordinatorTests {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let defaults = freshDefaults()
-        let coordinator = AppCoordinator(root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
@@ -546,7 +568,7 @@ struct CoordinatorTests {
     @Test func aFailedMoveOfASavedVideoGoesBackToSavedWithTheErrorAndTheFileWhereItWas() async throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
         coordinator.addRecap(call.url)
         let recap = try #require(coordinator.recap(call.url.path))
@@ -575,7 +597,7 @@ struct CoordinatorTests {
     @Test func aFailedNonSalvareHasItsOwnStateAndRiprovaRestoresAgain() async throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
         coordinator.addRecap(call.url)
         let recap = try #require(coordinator.recap(call.url.path))
@@ -601,7 +623,7 @@ struct CoordinatorTests {
     @Test func aRetryAfterAFailedMoveMovesToTheSameDestinationAndNonSalvareForgetsIt() async throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
         coordinator.addRecap(call.url)
         let recap = try #require(coordinator.recap(call.url.path))
@@ -619,10 +641,166 @@ struct CoordinatorTests {
         #expect(recap.video == .saved(destination))
     }
 
+    @Test func everyVideoDecisionIsLoggedWithItsOutcome() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let logs = logDirectory()
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let coordinator = AppCoordinator(
+            log: EventLog(directory: logs), root: root, defaults: freshDefaults(),
+            projectsFile: root.appendingPathComponent("none.json"))
+        coordinator.shell = RecordingShell()
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        let other = try makeCall(root: root, start: Date().addingTimeInterval(-900), title: "Meet - Other")
+        coordinator.addRecap(call.url)
+        coordinator.addRecap(other.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let name = call.url.lastPathComponent
+
+        coordinator.pickDestination = { _, _, _ in nil }
+        await coordinator.save(recap)
+        coordinator.handle(.dontSaveVideo(call.url.path))
+        let destination = root.appendingPathComponent("saved/Orbit Daily.mp4")
+        coordinator.pickDestination = { _, _, _ in destination }
+        await coordinator.save(recap)
+        await coordinator.restore(recap)
+        coordinator.handle(.closeRecap(other.url.path))
+
+        let events = try decisions(logs)
+        #expect(events.map(\.action) == ["cancelled_save_panel", "decline", "save", "restore", "closed_without_choice"])
+        #expect(events.allSatisfy { $0.outcome == "ok" && !$0.hasError })
+        #expect(events.map(\.folder) == [name, name, name, name, other.url.lastPathComponent])
+    }
+
+    @Test func aDeclineThatCannotBeWrittenIsLoggedAsAnErrorAndTheRowDoesNotSayNotSaved() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let logs = logDirectory()
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let coordinator = AppCoordinator(
+            log: EventLog(directory: logs), root: root, defaults: freshDefaults(),
+            projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        let good = try Data(contentsOf: call.meta)
+        try Data("not json".utf8).write(to: call.meta)
+
+        coordinator.handle(.dontSaveVideo(call.url.path))
+        guard case .restoreFailed = recap.video else { Issue.record("not failed: \(recap.video)"); return }
+        let events = try decisions(logs)
+        #expect(events.map(\.action) == ["decline"] && events.map(\.outcome) == ["error"] && events[0].hasError)
+
+        // "Riprova" writes it once meta.json is readable again.
+        try good.write(to: call.meta)
+        coordinator.handle(.retryMove(call.url.path))
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(recap.video == .notSaved)
+        #expect(try call.readMeta().videoDeclined)
+    }
+
+    @Test func cancellingTheSavePanelChangesNeitherVideoDeclinedNorVideoState() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(
+            log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        coordinator.shell = RecordingShell()
+        coordinator.pickDestination = { _, _, _ in nil }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+
+        // Undecided, then declined, then saved: the panel is cancelled in each state.
+        let undecided = try call.readMeta()
+        await coordinator.save(recap)
+        #expect(try call.readMeta() == undecided && recap.video == .undecided)
+
+        coordinator.handle(.dontSaveVideo(call.url.path))
+        let declined = try call.readMeta()
+        #expect(declined.videoDeclined && declined.videoState == .quarantine)
+        await coordinator.save(recap)
+        #expect(try call.readMeta() == declined && recap.video == .notSaved)
+
+        let destination = root.appendingPathComponent("saved/Orbit Daily.mp4")
+        await coordinator.move(recap, to: destination)
+        let saved = try call.readMeta()
+        #expect(saved.videoState == .saved && !saved.videoDeclined)
+        await coordinator.save(recap)
+        #expect(try call.readMeta() == saved && recap.video == .saved(destination))
+    }
+
+    @Test func aDeclineIsReadBackAsNotSavedByAFreshLibraryAndByARelaunchedCoordinator() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = freshDefaults()
+        let coordinator = AppCoordinator(
+            log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        coordinator.handle(.dontSaveVideo(call.url.path))
+
+        // A relaunch: nothing is kept in memory, the folder is read again.
+        let reread = try #require(CallLibrary.read(call.url))
+        #expect(CallLibrary.videoState(reread.meta) == .notSaved)
+        #expect(CallLibrary.recap(reread, projects: [], selectedProject: nil).video == .notSaved)
+
+        let relaunched = AppCoordinator(
+            log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        relaunched.start()
+        #expect(relaunched.recap(call.url.path)?.video == .notSaved)
+
+        // The core on its own, as the coordinator calls it.
+        let plain = try makeCall(root: root, start: Date().addingTimeInterval(-300), title: "Meet - Plain")
+        try plain.keepInQuarantine(days: 7, declined: true)
+        #expect(CallLibrary.videoState(try plain.readMeta()) == .notSaved)
+    }
+
+    @Test func theThumbnailOpensThePreviewOfTheVideoWhereItIsAndHoldsThePopoverUntilItCloses() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(
+            log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let shell = RecordingShell()
+        coordinator.shell = shell
+        var shown: [URL] = []
+        var close: (() -> Void)?
+        coordinator.showPreview = { url, onClose in
+            shown.append(url)
+            close = onClose
+            return true
+        }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(call.url.path))
+        #expect(recap.videoAvailable)
+
+        coordinator.handle(.previewVideo(call.url.path))
+        #expect(shown == [call.video] && shell.holds == [true])
+        coordinator.handle(.previewVideo(call.url.path))
+        #expect(shown == [call.video, call.video] && shell.holds == [true])
+        close?()
+        close?()
+        #expect(shell.holds == [true, false])
+
+        // Saved elsewhere: the preview follows the file.
+        let destination = root.appendingPathComponent("saved/Orbit Daily.mp4")
+        await coordinator.move(recap, to: destination)
+        coordinator.handle(.previewVideo(call.url.path))
+        #expect(shown.last == destination)
+        close?()
+
+        // The file is gone: the thumbnail is not clickable and nothing opens.
+        try FileManager.default.removeItem(at: destination)
+        coordinator.refresh(now: Date())
+        coordinator.handle(.previewVideo(call.url.path))
+        #expect(!recap.videoAvailable && shown.count == 3)
+        #expect(shell.holds == [true, false, true, false])
+    }
+
     @Test func retentionLeavesASavedVideoAlone() async throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let coordinator = AppCoordinator(root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
         coordinator.addRecap(call.url)
         let recap = try #require(coordinator.recap(call.url.path))
@@ -635,7 +813,7 @@ struct CoordinatorTests {
 
     @Test func theQuestionPanelAlwaysShowsAndTheSettingGovernsOnlyTheRecordingPill() {
         let defaults = freshDefaults()
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
@@ -687,9 +865,101 @@ struct CoordinatorTests {
         coordinator.statusChanged(from: .idle, to: .recording(since: Date()))
         #expect(coordinator.pillShown && !coordinator.menu.pillHidden)
         coordinator.statusChanged(from: .recording(since: Date()), to: .idle)
-        let relaunched = AppCoordinator(
+        let relaunched = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         #expect(relaunched.settings.floatingPanel)
+    }
+
+    @Test func theEndQuestionShowsOnThePanelEvenWithThePillHiddenAndAutoCloseIsASavedSetting() {
+        let defaults = freshDefaults()
+        let coordinator = AppCoordinator(log: quietLog,
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        var panels = 0
+        coordinator.makePillPanel = { _, _ in
+            panels += 1
+            return nil
+        }
+        #expect(coordinator.settings.autoClose && coordinator.controller.autoClose)
+        coordinator.statusChanged(from: .idle, to: .recording(since: Date()))
+        coordinator.handle(.closePill)
+        #expect(!coordinator.pillShown && panels == 0)
+        coordinator.pill.endPrompt = EndPrompt(id: "e1", closesAt: Date().addingTimeInterval(10))
+        coordinator.updatePill()
+        #expect(coordinator.pillShown && panels == 1)
+        // An answer to another question does nothing.
+        coordinator.handle(.keepRecording("e0"))
+        coordinator.handle(.closeEndedCall("e0"))
+        #expect(coordinator.controller.status == .idle)
+        coordinator.pill.endPrompt = nil
+        coordinator.updatePill()
+        #expect(!coordinator.pillShown)
+
+        coordinator.settings.autoClose = false
+        coordinator.handle(.settingsChanged)
+        #expect(!coordinator.controller.autoClose)
+        #expect(defaults.object(forKey: Settings.autoCloseKey) as? Bool == false)
+        let relaunched = AppCoordinator(log: quietLog,
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        #expect(!relaunched.settings.autoClose && !relaunched.controller.autoClose)
+    }
+
+    @Test func registraWithThePillHiddenConfirmsOnThePanelForThreeSecondsAndThenHides() {
+        let coordinator = AppCoordinator(log: quietLog,
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        coordinator.shell = RecordingShell()
+        coordinator.makePillPanel = { _, _ in nil }
+        let question = CallQuestion(id: "q1", title: MeetTitle("Meet - Orbit Daily"))
+        coordinator.questionChanged(from: nil, to: question)
+        coordinator.questionChanged(from: question, to: nil)
+        coordinator.expectConfirmation()
+        let started = Date()
+        coordinator.statusChanged(from: .idle, to: .recording(since: started))
+        #expect(coordinator.pill.confirmation == .started)
+        #expect(coordinator.pill.prompt == nil)
+
+        coordinator.expireConfirmation(now: started.addingTimeInterval(2))
+        #expect(coordinator.pill.confirmation == .started)
+        coordinator.expireConfirmation(now: started.addingTimeInterval(4))
+        #expect(coordinator.pill.confirmation == nil)
+
+        // Not asked: a recording that starts on its own shows nothing.
+        coordinator.statusChanged(from: .recording(since: started), to: .saving)
+        coordinator.statusChanged(from: .saving, to: .idle)
+        coordinator.statusChanged(from: .idle, to: .recording(since: started))
+        #expect(coordinator.pill.confirmation == nil)
+    }
+
+    @Test func registraWithThePillOnShowsThePillAndNoConfirmation() {
+        let coordinator = AppCoordinator(log: quietLog,
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        coordinator.shell = RecordingShell()
+        coordinator.makePillPanel = { _, _ in nil }
+        coordinator.settings.floatingPanel = true
+        coordinator.handle(.settingsChanged)
+        coordinator.expectConfirmation()
+        coordinator.statusChanged(from: .idle, to: .recording(since: Date()))
+        #expect(coordinator.pill.confirmation == nil)
+        #expect(coordinator.pillShown)
+    }
+
+    @Test func aFailedStartShowsTheNoticeOnThePanelAndItGoesAwayByItself() {
+        let coordinator = AppCoordinator(log: quietLog,
+            root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        coordinator.shell = RecordingShell()
+        var shown = 0
+        coordinator.makePillPanel = { _, _ in
+            shown += 1
+            return nil
+        }
+        let now = Date()
+        coordinator.showConfirmation(.failed("Registrazione non partita: permesso negato."), now: now)
+        #expect(coordinator.pill.confirmation == .failed("Registrazione non partita: permesso negato."))
+        #expect(shown == 1 && !coordinator.pillShown)
+        coordinator.expireConfirmation(now: now.addingTimeInterval(2.9))
+        #expect(coordinator.pill.confirmation != nil)
+        coordinator.expireConfirmation(now: now.addingTimeInterval(3))
+        #expect(coordinator.pill.confirmation == nil)
+        #expect(!coordinator.pillShown)
     }
 
     @Test func overlappingHoldsKeepThePopoverOpenUntilTheLastOneIsReleased() {
@@ -707,7 +977,7 @@ struct CoordinatorTests {
     }
 
     @Test func theStartNotificationIsTakenDownWhenTheRecordingEnds() {
-        let coordinator = AppCoordinator(
+        let coordinator = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell

@@ -1,8 +1,8 @@
 import Foundation
 
-/// The four steps the UI shows, in order.
+/// The steps the UI shows, in order. `place` is the app's own copy of the drafts into the project.
 public enum NotesPhase: Int, CaseIterable, Comparable, Sendable {
-    case transcribe, speakers, write, verify
+    case transcribe, speakers, write, verify, place
 
     public var title: String {
         switch self {
@@ -10,6 +10,7 @@ public enum NotesPhase: Int, CaseIterable, Comparable, Sendable {
         case .speakers: "Riconosco chi parla"
         case .write: "Scrivo la minuta"
         case .verify: "Verifico le citazioni"
+        case .place: "Metto la minuta nel progetto"
         }
     }
 

@@ -134,8 +134,20 @@ def speech_seconds(levels, mic_open=None):
     return {m: s for m, s in sorted(seconds.items()) if s >= MIN_SPEECH_S}
 
 
+def first_call_sound(levels):
+    """Seconds to the first speech-level frame of the call track: before it nobody else is in the call (the lobby).
+    None when the call track never gets there, so a call whose call track stayed silent is checked in full."""
+    step = float(levels.get("interval_s") or 0.1)
+    for k, db in enumerate(levels.get("call_db") or []):
+        if db > SPEECH_DB:
+            return k * step
+    return None
+
+
 def lost_minutes(cues, looped, levels, mic_open=None):
-    """Minutes whose audio is speech-level but that real (non-loop) cues barely cover."""
+    """Minutes whose audio is speech-level but that real (non-loop) cues barely cover. A minute that ends before
+    anyone else is heard on the call track is the lobby: what the microphone picks up there is not lost."""
+    lobby = first_call_sound(levels) or 0.0
     covered = {}
     for i, (start, end, text) in enumerate(cues):
         if i in looped or not norm(text):
@@ -143,7 +155,7 @@ def lost_minutes(cues, looped, levels, mic_open=None):
         for minute in range(int(start // 60), int(max(start, end - 0.001) // 60) + 1):
             covered[minute] = covered.get(minute, 0.0) + min(end, minute * 60 + 60) - max(start, minute * 60)
     return [m for m, speech in speech_seconds(levels, mic_open).items()
-            if covered.get(m, 0.0) < max(MIN_COVERED_S, MIN_COVERED_RATIO * speech)]
+            if (m + 1) * 60 > lobby and covered.get(m, 0.0) < max(MIN_COVERED_S, MIN_COVERED_RATIO * speech)]
 
 
 def check(srt, levels, mic_open):

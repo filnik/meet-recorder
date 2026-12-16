@@ -98,6 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         if popover.isShown { popover.performClose(nil) }
     }
 
+    var popoverWindow: NSWindow? { popover.contentViewController?.view.window }
+
     func holdPopover(_ hold: Bool) {
         holds.hold(hold)
         popover.behavior = holds.isHeld ? .applicationDefined : .transient

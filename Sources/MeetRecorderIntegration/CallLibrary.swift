@@ -50,6 +50,12 @@ public enum CallLibrary {
         return recap
     }
 
+    /// Where the MP4 is now: the saved path while `video_state` is saved, else the call folder's `call.mp4`.
+    public static func videoLocation(_ folder: CallFolder) -> URL {
+        guard let meta = try? folder.readMeta(), meta.videoState == .saved, let saved = meta.video else { return folder.video }
+        return URL(fileURLWithPath: saved)
+    }
+
     public static func videoState(_ meta: MeetRecorderCore.CallMeta) -> VideoState {
         switch meta.videoState {
         case .saved: meta.video.map { .saved(URL(fileURLWithPath: $0)) } ?? .undecided

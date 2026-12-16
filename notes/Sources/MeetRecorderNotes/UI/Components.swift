@@ -33,6 +33,7 @@ struct LinkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 11))
+            .lineLimit(1)
             .underline()
             .foregroundStyle(NotesTheme(scheme).secondary)
             .opacity(configuration.isPressed ? 0.6 : 1)
@@ -295,17 +296,38 @@ struct ErrorBox<Actions: View>: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 6) {
-                if let onShowLog {
-                    Button("Mostra log", action: onShowLog).buttonStyle(LinkButtonStyle())
+            // "Mostra log" never wraps: next to the buttons when they all fit, on its own line below them otherwise.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    showLog
+                    Spacer(minLength: 0)
+                    actions
                 }
-                Spacer(minLength: 0)
-                actions
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Spacer(minLength: 0)
+                        actions
+                    }
+                    showLog
+                }
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 9).fill(theme.errorBackground))
+    }
+
+    @ViewBuilder private var showLog: some View {
+        if let onShowLog { ShowLogLink(action: onShowLog) }
+    }
+}
+
+/// "Mostra log", always on one line: a narrow box moves it, never wraps it.
+struct ShowLogLink: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button("Mostra log", action: action).buttonStyle(LinkButtonStyle()).fixedSize()
     }
 }
 

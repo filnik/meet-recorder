@@ -4,9 +4,11 @@ The Claude Code skill behind Meet Recorder's "Fai le note". The app runs it in t
 
 1. `python3 scripts/prepare.py <call folder>` transcribes the call with whisper.cpp and writes `prepared.json`;
 2. `claude -p "/call-notes <call folder>"` writes the minute, the provenance and the proposals as drafts in the call
-   folder (`notes-draft/`), checks the quotes, runs `scripts/place_notes.py` to copy them into the project, and
-   returns one JSON shaped by `notes.schema.json`. The run edits only files in the call folder and never commits;
-3. `python3 scripts/verify_quotes.py --strict …` checks every quote again, on the files in the project.
+   folder (`notes-draft/`), checks the quotes and returns one JSON shaped by `notes.schema.json`. The run edits only
+   its drafts and never commits;
+3. the app runs `python3 scripts/verify_quotes.py --strict …` on the drafts, then `python3 scripts/place_notes.py
+   <call folder>`, which copies them into the project. The run itself cannot do this last step: the sandbox of its
+   Bash does not let it write the call folder root, where `notes-placed.json` lives.
 
 The contract between the app and the skill is `docs/contracts.md` at the root of the repository.
 
@@ -19,7 +21,7 @@ The contract between the app and the skill is `docs/contracts.md` at the root of
 | `run.local.json` | optional, gitignored: your own rules and commands, read on top of `run.json` |
 | `scripts/prepare.py` | phase 1: transcription, coverage check, turns; empties `notes-draft/` |
 | `scripts/verify_quotes.py` | the quote check, in the run and in phase 3 |
-| `scripts/place_notes.py` | the end of the run: copies the drafts from the call folder into the project |
+| `scripts/place_notes.py` | phase 3, run by the app: copies the drafts from the call folder into the project |
 | `tests/` | tests of `prepare.py` with a fake whisper-cli (no GPU, no network), of `verify_quotes.py` and of `place_notes.py` |
 
 `verify_quotes.py` is a copy of the one in a separate `meeting-notes` skill, so this folder needs nothing outside it.
@@ -83,7 +85,7 @@ The notes go into the project chosen in the app. These keys are read when presen
 - `locale`: the language of the minute (English when absent).
 - `known_speakers`: spelling candidates for names, never evidence of who spoke.
 - `meetings_dir`, `media_dir`: where the minute and the rest go, inside the project (a folder that leaves the
-  project is refused). `place_notes.py` writes there, so the run needs no Edit rule for them.
+  project is refused). `place_notes.py` writes there when the app runs it, so the run needs no Edit rule for them.
 - `knowledge_base`: turns on the knowledge-base proposals. The run only proposes, whatever `mode` says.
 - `tickets`: turns on the ticket plan. `board_command` prints the open tickets as JSON and must be read-only;
   `apply_command <plan> [--dry-run]` applies a plan, and only runs when you continue the session and say yes.
@@ -113,10 +115,10 @@ run, so a broken file never drops a deny rule without notice.
 
 ### Permission rules
 
-The run edits only its drafts: the app adds `Edit(//<real call folder>/notes-draft/**)` for each run (with `\`, `[`, `]`, `*` and `?` of the path escaped by a backslash, or a folder like "[Mobile] Weekly" would never match), so the transcript, `meta.json` and `notes-request.json` (which `verify_quotes.py` and `place_notes.py` trust) stay out of its reach. `prepare.py` and the app empty `notes-draft/` at the start of every run. `place_notes.py` copies the drafts into the
-project. The app passes the call folder as `MEET_RECORDER_CALL_FOLDER`, and the script refuses any other folder, any folder inside a `notes-draft` folder and any without the app's `meta.json`. It writes all the files or none (temporary names first, then renames), never overwrites a file that differs from the draft and that it did not place itself, refuses any
+The run edits only its drafts: the app adds `Edit(//<real call folder>/notes-draft/**)` for each run (with `\`, `[`, `]`, `*` and `?` of the path escaped by a backslash, or a folder like "[Mobile] Weekly" would never match), so the transcript, `meta.json` and `notes-request.json` (which `verify_quotes.py` and `place_notes.py` trust) stay out of its reach. `prepare.py` and the app empty `notes-draft/` before every model run. After the run, the app checks the quotes on the drafts and runs `place_notes.py`, which copies them into the
+project; the run has no rule for that script. The app passes the call folder as `MEET_RECORDER_CALL_FOLDER`, and the script refuses any other folder, any folder inside a `notes-draft` folder and any without the app's `meta.json`. It writes all the files or none (temporary names first, then renames; a rename that fails halfway puts back the files already replaced, and the record is written last), never overwrites a file that differs from the draft and that it did not place itself, refuses any
 destination whose real path is outside the project (`..`, links), and never runs git. A hook that blocks the Edit
-and Write tools inside a git work tree therefore does not stop the run. A rule `Write(path)` never matches in Claude
+and Write tools inside a git work tree therefore does not stop the notes. A rule `Write(path)` never matches in Claude
 Code: `Edit(path)` covers both.
 
 The rules in `run.json` use `~`, like `Bash(python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict *)`.

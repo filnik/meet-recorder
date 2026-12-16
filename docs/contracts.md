@@ -41,7 +41,9 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
 1. **Trascrivo.** The app runs `python3 ~/.claude/skills/call-notes/scripts/prepare.py <call folder>`.
    - What it does:
      - transcribes with whisper.cpp `large-v3-turbo-q5_0` on Metal, with `--vad`;
-     - checks coverage against `levels.json`; on a loop it re-runs with `-mc 0`;
+     - checks coverage against `levels.json`; on a loop it re-runs with `-mc 0`; the minutes before the first
+       speech-level frame of the call track (the lobby, before anyone else is heard) are never lost, and a call track
+       that never gets there is checked in full;
      - labels turns from `voice-activity.json`.
    - What it writes:
      - `transcript/transcript.srt`, `transcript.txt` and `transcript.json`;
@@ -51,8 +53,9 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
    - Progress on stdout, one JSON per line: `{"phase":"transcribe"|"speakers"|"done","progress":0..1,"message":str}`.
    - Errors: exit ≠ 0, with `{"error":str}` as the last line.
    - Idempotent: work already done is skipped, except that `<call folder>/notes-draft/` is emptied (the folder stays)
-     at every run, so a draft of an earlier run is never placed by this one. The app empties it again before step 2,
-     which "Riprova la minuta" starts without `prepare.py`.
+     at every run, so a draft of an earlier run is never placed by this one. The app empties it again before every
+     model run of step 2, which "Riprova la minuta" starts without `prepare.py`; a retry that only checks and places
+     the drafts of the last run keeps them.
 2. **Scrivo le note.** The app runs `claude -p "/call-notes <call folder>"`.
    - Run configuration:
      - cwd = `project_root`;
@@ -72,27 +75,38 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
    - The app adds one Edit rule per run, next to the `Read` one: `Edit(//<real call folder>/notes-draft/**)` (real path,
      links resolved). So the run edits only the drafts: not `transcript/`, `meta.json`, `notes-request.json` or anything
      in the project. In the rule, `\`, `[`, `]`, `*` and `?` of the path get a backslash (`Edit(//…/\[Mobile\] Weekly/notes-draft/**)`),
-     because unescaped brackets make the rule never match. It writes the drafts in `notes-draft/`,
-     runs `verify_quotes.py --strict` on them, then `python3 ~/.claude/skills/call-notes/scripts/place_notes.py <call folder>`.
-     That script refuses a folder other than `MEET_RECORDER_CALL_FOLDER` (by real path) when the variable is set, and
+     because unescaped brackets make the rule never match. It writes the drafts in `notes-draft/` and
+     runs `verify_quotes.py --strict` on them. It does not place them: the sandbox of the run's Bash cannot write the
+     call folder root, where `notes-placed.json` lives, and the model must not be able to forge that file.
+   - The run is done when the process exits, not at the first `result` event. The last `result` event carries
+     `structured_output` and `session_id`.
+3. **Controllo e posa.** The app, not the model:
+   - runs `python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
+     on the drafts in `notes-draft/` against `<call folder>/transcript/transcript.srt`. Any failed quote ends the run as
+     `partial` with **Minuta scritta, ma le citazioni non tornano.** at the step **Verifico le citazioni**, and nothing
+     is placed;
+   - then runs `python3 ~/.claude/skills/call-notes/scripts/place_notes.py <call folder>` as its own child process, with
+     cwd = `project_root` and `MEET_RECORDER_CALL_FOLDER` set. A failure ends the run as `partial` with
+     **Minuta scritta, non ancora nel progetto.** and the script's reason, at the step **Metto la minuta nel progetto**;
+     **Riprova** then runs only this step again on the same drafts, when the last run's answer is in `notes-run.log`
+     and the drafts still pass the check.
+   - `place_notes.py` refuses a folder other than `MEET_RECORDER_CALL_FOLDER` (by real path) when the variable is set, and
      always refuses a folder inside a `notes-draft` folder or without the app's `meta.json` (`start` and `video_state`),
-     so the run cannot aim it at a folder it wrote. It reads `project_root` from `notes-request.json`, works out the destinations itself (the paths of
+     so it can never be aimed at a folder the run wrote. It reads `project_root` from `notes-request.json`, works out the destinations itself (the paths of
      `outputs`, not the ones written in `prepared.json`), copies each draft there, creates the folders, never
      overwrites a file that differs from the draft unless it placed that file earlier and nobody changed it since
      (fingerprints in `<call folder>/notes-placed.json`, written only by the script; a `placed.json` in the drafts is ignored; otherwise exit 1 and nothing is written),
      writes every file under a temporary name beside its destination first and renames them together (a failure removes the temporaries
      and writes nothing; each file gets the mode of the file it replaces, or `0666 & ~umask`), refuses any destination whose
      real path is outside the project (`..`, links), never runs git, and prints `{"files":{…},"placed":[…]}` on stdout.
-     Hooks that deny the Edit and Write tools in a git work tree therefore do not stop the run. The run never commits
-     (`Bash(git *)` is denied).
-   - The run is done when the process exits, not at the first `result` event. The last `result` event carries
-     `structured_output` and `session_id`.
-3. **Controllo.** The app runs
-   `python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
-   on the files named in `files` (the placed copies in the project). It then writes `notes.json` and `notes-run.json`.
-   The run counts as done only when `status` is `ok` and `files.minute` is the minute planned in `prepared.json`
-   (`outputs.minute`) with the fingerprint recorded in `notes-placed.json`; otherwise it ends as `partial`
-   (**Le note non sono state copiate nel progetto.** for the second case).
+     It keeps a copy of each file it replaces until the end: when a rename fails halfway, the files already replaced
+     get their old content back and `notes-placed.json` (written last) is not touched.
+     Hooks that deny the Edit and Write tools in a git work tree therefore do not stop the notes. Nobody commits
+     (`Bash(git *)` is denied to the run).
+   - writes `notes.json` (the model's answer with `status` `ok`, `files` from `place_notes.py` and `verify` from its own
+     check) and `notes-run.json`. The run counts as done only when the check passed, the placement succeeded and the
+     placed minute is the one planned in `prepared.json` (`outputs.minute`) with the fingerprint recorded in
+     `notes-placed.json`; otherwise it ends as `partial`. The model's own `status` is only logged.
 
 The skill never applies anything. Applying the proposals happens only in "Continua in Claude":
 - cwd = `project_root`;

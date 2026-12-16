@@ -60,7 +60,7 @@ public final class EventLog: @unchecked Sendable {
 }
 
 extension Error {
-    var logInfo: [String: Any] {
+    public var logInfo: [String: Any] {
         let error = self as NSError
         return ["domain": error.domain, "code": error.code, "desc": error.localizedDescription]
     }

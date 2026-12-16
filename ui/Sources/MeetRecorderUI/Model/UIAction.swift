@@ -15,6 +15,12 @@ public enum UIAction: Equatable, Sendable {
     case recordCall(String)
     case dontRecordCall(String)
 
+    // "La call sembra finita" on the panel; the id is `EndPrompt.id`
+    /// "Chiudi ora": the recording ends at once, as a call that ended.
+    case closeEndedCall(String)
+    /// "Continua a registrare".
+    case keepRecording(String)
+
     // Recap row
     /// "Salva…": run `SaveVideoPanel` (it opens in the last folder a save succeeded in), then move the MP4. The popover
     /// stays open while the panel does.
@@ -22,6 +28,8 @@ public enum UIAction: Equatable, Sendable {
     /// "Non salvare": quarantine; a video already saved goes back into the call folder.
     case dontSaveVideo(CallID)
     case revealSavedVideo(CallID)
+    /// The thumbnail of the row: a Quick Look preview of the call's video, in front of the popover.
+    case previewVideo(CallID)
     /// "Riprova" after a failed move, or after a failed "Non salvare" (`VideoState.restoreFailed`).
     case retryMove(CallID)
     /// "Scegli un'altra cartella…": like `saveVideo`, after a failed move.

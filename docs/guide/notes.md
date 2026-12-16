@@ -52,12 +52,13 @@ The button is disabled while no project is set up. The **…** button next to it
 
 ## While the notes run
 
-The recap shows four steps:
+The recap shows five steps:
 
 1. **Trascrivo l'audio** (Transcribing the audio): `prepare.py` transcribes `audio-16k.wav` with whisper.cpp.
 2. **Riconosco chi parla** (Recognising who speaks): turns are labelled from the "me" and "others" voice activity.
 3. **Scrivo la minuta** (Writing the minute): `claude -p` runs the `call-notes` skill in the project.
-4. **Verifico le citazioni** (Checking the quotes): the app runs `verify_quotes.py --strict` on the files the skill placed in the project.
+4. **Verifico le citazioni** (Checking the quotes): the app runs `verify_quotes.py --strict` on the drafts in `notes-draft/`, against the call's transcript.
+5. **Metto la minuta nel progetto** (Putting the minute in the project): the app runs `place_notes.py`, which copies the drafts into the project.
 
 The footer shows the time so far and "di solito 10–20 min per un'ora di call" (usually 10–20 minutes for an hour of call). A line at the top of the popover shows the same progress. **Interrompi** (Stop) stops the run.
 
@@ -71,9 +72,10 @@ Each error has **Mostra log** (Show log), which opens `notes-run.log` in the cal
 |---|---|---|
 | **Claude Code non trovato** | `~/.local/bin/claude` is missing, or the account is not logged in. | **Apri in iTerm**, then install or log in in that tab, where the notes run. |
 | **Limite di Claude raggiunto, riprova …** | The account hit its usage limit; the reset time when known. | **Riprova**, after the reset, or **Apri in iTerm**. |
-| **Trascrizione pronta, la minuta non è riuscita.** | The transcript is done, the minute failed or did not match the schema. | **Riprova la minuta** (runs only steps 3 and 4) or **Apri trascrizione**. |
+| **Trascrizione pronta, la minuta non è riuscita.** | The transcript is done; the Claude run failed, its answer did not match the schema, or it left no minute or provenance draft. | **Riprova la minuta** or **Apri trascrizione**. When the last run left an answer and drafts that pass the check, only steps 4 and 5 run again; otherwise steps 3 to 5. |
+| **Minuta scritta, ma le citazioni non tornano.** | The app's check found quotes in the drafts that are not in the transcript; the detail says how many. Nothing was put in the project. | **Riprova la minuta** (steps 3 to 5) or **Apri trascrizione**. |
+| **Minuta scritta, non ancora nel progetto.** | The drafts passed the check, but `place_notes.py` could not copy them; the detail says why, for example a file in the project that differs from the draft and was changed after the last copy. Nothing in the project changed. | Fix the cause, then **Riprova**: only step 5 runs again, on the same drafts, without a new Claude run. |
 | **La trascrizione non è riuscita.** | `prepare.py` failed; the detail is its error. | **Riprova**. |
-| **Trascrizione pronta, la minuta non è riuscita.**, and the log says `not overwriting files` | A file in the project differs from the new draft and was not written by the app's script, for example a minute you edited. | Move or rename that file, then **Riprova la minuta**. |
 | **Cartella del progetto non trovata** | The project folder was moved or deleted. | Fix the project in **Impostazioni…**, then **Rifai le note**. |
 | **Note interrotte durante «…».** | The run was stopped (**Interrompi**, or the app quit). | **Rifai le note**. |
 
@@ -103,7 +105,7 @@ The **Trascrizione** tab shows the transcript with **Cerca nella trascrizione** 
 
 ## Where the notes are written
 
-The Claude run can only edit its drafts in the call folder (`notes-draft/`, by a rule the app adds for each run; the folder is emptied at the start of every run): it writes the minute and the other files as drafts in `notes-draft/`, checks the quotes, and then runs `scripts/place_notes.py`, which copies them into the project. The script accepts only the call folder the run belongs to, and writes all the files or none. The run never commits. A hook that blocks the Edit and Write tools in a git work tree therefore does not stop it. `place_notes.py` never overwrites a file that differs from the draft and that it did not write itself (the run then ends as partial and says which file), and it refuses any path outside the project. A run whose minute `place_notes.py` did not record ends as partial, with **Le note non sono state copiate nel progetto.**
+The Claude run can only edit its drafts in the call folder (`notes-draft/`, by a rule the app adds for each run; the folder is emptied at the start of every run): it writes the minute and the other files as drafts in `notes-draft/` and checks the quotes. When it is over, the app checks the quotes on the drafts again and then runs `scripts/place_notes.py` itself, which copies them into the project. The script accepts only the call folder of the run, and writes all the files or none: when a copy fails halfway, the files already replaced get their old content back and `notes-placed.json` stays as it was. Nobody commits. A hook that blocks the Edit and Write tools in a git work tree therefore does not stop the notes. `place_notes.py` never overwrites a file that differs from the draft and that it did not write itself (the step fails with **Minuta scritta, non ancora nel progetto.** and names the file), and it refuses any path outside the project. A run whose minute `place_notes.py` did not record ends as partial with the same message.
 
 In the project:
 

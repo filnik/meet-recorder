@@ -277,7 +277,8 @@ public final class NotesWindowModel {
         if let onRetry { onRetry() } else { runner?.retry() }
     }
 
-    public func retryMinute() { runner?.start(.minuteOnly) }
+    /// "Riprova la minuta": the runner places the drafts already written when they pass, else writes them again.
+    public func retryMinute() { runner?.retry() }
 
     // MARK: - Files
 

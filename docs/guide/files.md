@@ -23,7 +23,7 @@ The name is the start time and the title from the Meet window, or the meeting co
 | `audio-16k.wav` | Mono 16 kHz WAV for transcription: the call, plus your microphone only where you speak (all of it when the app cannot tell) | At the end |
 | `notes-request.json` | The project, account and questions of **Fai le note** | When you start the notes |
 | `transcript/`, `prepared.json` | Written by the `call-notes` skill's `prepare.py` | During the notes |
-| `notes-draft/` | The minute, the provenance and the proposals as the Claude run wrote them, before `place_notes.py` copies them into the project; emptied at the start of every run | During the notes |
+| `notes-draft/` | The minute, the provenance and the proposals as the Claude run wrote them, before the app checks them and `place_notes.py` copies them into the project; emptied before every Claude run | During the notes |
 | `notes-placed.json` | The fingerprints of the files `place_notes.py` put in the project, so a later run may replace them but never a file you edited | During the notes |
 | `notes.json`, `notes-run.json`, `notes-run.log` | The notes, the state of the last run, and the raw log of every run | During and after the notes |
 

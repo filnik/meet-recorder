@@ -39,24 +39,117 @@ struct CallDetectorTests {
         #expect(detector.phase == .idle)
     }
 
-    @Test func `stops after twenty seconds out of call and not before`() {
+    @Test func `asks after eight seconds out of call and closes ten seconds after the question with no answer`() {
         var detector = CallDetector(mode: .automatic)
         _ = run(&detector, inCall(), from: 0, to: 6)
         let left = CallSnapshot(windows: [meet], chromeInput: false)
         let events = run(&detector, left, from: 8, to: 40)
-        #expect(events.count == 1)
-        #expect(events.first?.0 == 28)
-        #expect(events.first?.1 == .stop(.callEnded))
+        #expect(events.map(\.0) == [16, 26])
+        #expect(events.map(\.1) == [.askEnd, .stop(.callEnded)])
         #expect(detector.phase == .idle)
+        #expect(detector.endAskedAt == nil)
     }
 
-    @Test func `a short drop out of the call does not stop the recording`() {
+    @Test func `a short drop out of the call asks nothing and a longer one is withdrawn when the call comes back`() {
         var detector = CallDetector(mode: .automatic)
         _ = run(&detector, inCall(), from: 0, to: 6)
-        let drop = run(&detector, CallSnapshot(windows: [meet], chromeInput: false), from: 8, to: 20)
-        let back = run(&detector, inCall(), from: 22, to: 60)
+        let drop = run(&detector, CallSnapshot(windows: [meet], chromeInput: false), from: 8, to: 14)
+        let back = run(&detector, inCall(), from: 16, to: 30)
         #expect(drop.isEmpty && back.isEmpty)
+        let longer = run(&detector, CallSnapshot(windows: [meet], chromeInput: false), from: 32, to: 42)
+        let again = run(&detector, inCall(), from: 44, to: 60)
+        #expect(longer.map(\.1) == [.askEnd])
+        #expect(again.map(\.1) == [.endWithdrawn])
         #expect(detector.isRecording)
+    }
+
+    @Test func `the time left on the end question follows the auto close setting`() {
+        var detector = CallDetector(mode: .automatic)
+        _ = run(&detector, inCall(), from: 0, to: 6)
+        #expect(detector.endRemaining(at: t0.addingTimeInterval(6)) == nil)
+        _ = run(&detector, CallSnapshot(windows: [meet], chromeInput: false), from: 8, to: 16)
+        #expect(detector.endRemaining(at: t0.addingTimeInterval(19)) == 7)
+        #expect(detector.endClosesAt == t0.addingTimeInterval(26))
+        detector.autoClose = false
+        #expect(detector.endRemaining(at: t0.addingTimeInterval(19)) == Settings.endCapSeconds - 3)
+        #expect(detector.endClosesAt == nil)
+    }
+
+    @Test func `Chiudi ora ends at once as a call that ended and Ferma still stops during the question`() {
+        var detector = CallDetector(mode: .automatic)
+        #expect(detector.closeAfterEnd().isEmpty)
+        _ = run(&detector, inCall(), from: 0, to: 6)
+        #expect(detector.closeAfterEnd().isEmpty)
+        _ = run(&detector, CallSnapshot(windows: [meet], chromeInput: false), from: 8, to: 16)
+        #expect(detector.closeAfterEnd() == [.stop(.callEnded)])
+        #expect(detector.phase == .idle && !detector.suppressed)
+
+        var stopped = CallDetector(mode: .automatic)
+        _ = run(&stopped, inCall(), from: 0, to: 6)
+        _ = run(&stopped, CallSnapshot(windows: [meet], chromeInput: false), from: 8, to: 16)
+        #expect(stopped.stopManually() == [.stop(.manual)])
+        #expect(stopped.endAskedAt == nil)
+    }
+
+    @Test func `Continua keeps recording and asks again only for a new end or after the cap with no call`() {
+        var detector = CallDetector(mode: .automatic, endCapAfter: 60)
+        _ = run(&detector, inCall(), from: 0, to: 6)
+        let out = CallSnapshot(windows: [meet], chromeInput: false)
+        #expect(run(&detector, out, from: 8, to: 16).map(\.1) == [.askEnd])
+        detector.continueAfterEnd(at: t0.addingTimeInterval(17))
+        #expect(run(&detector, out, from: 18, to: 76).isEmpty)
+        #expect(detector.isRecording)
+        #expect(run(&detector, out, from: 78, to: 78).map(\.1) == [.askEnd])
+
+        detector.continueAfterEnd(at: t0.addingTimeInterval(79))
+        #expect(run(&detector, inCall(), from: 80, to: 90).isEmpty)
+        let ended = run(&detector, out, from: 92, to: 120)
+        #expect(ended.map(\.1) == [.askEnd, .stop(.callEnded)])
+        #expect(ended.map(\.0) == [100, 110])
+    }
+
+    @Test func `with auto close off the question waits and the cap stops a recording with no call and no answer`() {
+        var detector = CallDetector(mode: .automatic, endCapAfter: 120)
+        detector.autoClose = false
+        _ = run(&detector, inCall(), from: 0, to: 6)
+        let events = run(&detector, CallSnapshot(windows: [], chromeInput: false), from: 8, to: 200)
+        #expect(events.map(\.1) == [.meetHidden, .askEnd, .stop(.callEnded)])
+        #expect(events.map(\.0) == [8, 16, 136])
+    }
+
+    @Test func `a capture stopped at the end of the call is no interruption and a write failure or a full disk still is`() {
+        let gone = RecorderError.streamStopped("SCStreamErrorDomain -3815: no displays or windows to capture")
+        #expect(RecordingController.interruption(gone, captureEnded: true) == nil)
+        #expect(RecordingController.interruption(gone, captureEnded: false) == gone)
+        #expect(RecordingController.interruption(.diskFull, captureEnded: true) == .diskFull)
+        #expect(RecordingController.interruption(.writerFailed("x"), captureEnded: true) == .writerFailed("x"))
+        #expect(RecordingController.interruption(nil, captureEnded: false) == nil)
+    }
+
+    @Test func `a window that closes after the call was seen over is a normal end and one that closes in call is not`() {
+        var seenOver = CallDetector(mode: .automatic)
+        _ = run(&seenOver, inCall(), from: 0, to: 6)
+        _ = run(&seenOver, CallSnapshot(windows: [meet], chromeInput: false), from: 8, to: 8)
+        let ended = seenOver.captureLost(inCallNow: true)
+        #expect(ended)
+        #expect(seenOver.phase == .idle && seenOver.failuresInRow == 0)
+
+        var noCallNow = CallDetector(mode: .automatic)
+        _ = run(&noCallNow, inCall(), from: 0, to: 6)
+        let gone = noCallNow.captureLost(inCallNow: false)
+        #expect(gone)
+        #expect(noCallNow.phase == .idle)
+
+        var moved = CallDetector(mode: .automatic)
+        _ = run(&moved, inCall(), from: 0, to: 6)
+        let interrupted = !moved.captureLost(inCallNow: true)
+        #expect(interrupted)
+        #expect(moved.isRecording)
+        moved.recordingFailed(retry: true)
+        #expect(moved.failuresInRow == 1)
+        var idle = CallDetector(mode: .automatic)
+        let idleEnded = idle.captureLost(inCallNow: false)
+        #expect(!idleEnded)
     }
 
     @Test func `keeps recording on another tab while Chrome holds the input and marks Meet hidden and visible`() {
@@ -69,11 +162,11 @@ struct CallDetectorTests {
         #expect(detector.isRecording)
     }
 
-    @Test func `stops twenty seconds after the recorded window closes and the input is released`() {
+    @Test func `asks and closes after the recorded window closes and the input is released`() {
         var detector = CallDetector(mode: .automatic)
         _ = run(&detector, inCall(), from: 0, to: 6)
         let events = run(&detector, CallSnapshot(windows: [], chromeInput: false), from: 8, to: 40)
-        #expect(events.map(\.1) == [.meetHidden, .stop(.callEnded)])
+        #expect(events.map(\.1) == [.meetHidden, .askEnd, .stop(.callEnded)])
     }
 
     @Test func `a manual stop does not restart during the call and arms again after it ended`() {
@@ -130,7 +223,7 @@ struct CallDetectorTests {
         var detector = CallDetector(mode: .ask)
         let events = run(&detector, inCall(), from: 0, to: 30)
         #expect(events.map(\.1) == [.ask(meet)])
-        #expect(events.first?.0 == 6)
+        #expect(events.first?.0 == 2)
         #expect(!detector.isRecording)
         #expect(detector.accept(at: t0.addingTimeInterval(32)) == [.start(meet)])
         #expect(detector.recordedWindow == 7)
@@ -211,8 +304,49 @@ struct CallDetectorTests {
         detector.recordingFailed(retry: true)
         #expect(run(&detector, inCall(), from: 8, to: 14).map(\.1) == [.start(meet)])
         let ended = run(&detector, CallSnapshot(windows: [], chromeInput: false), from: 16, to: 40)
-        #expect(ended.map(\.1) == [.meetHidden, .stop(.callEnded)])
+        #expect(ended.map(\.1) == [.meetHidden, .askEnd, .stop(.callEnded)])
         #expect(run(&detector, inCall(), from: 42, to: 50).map(\.1) == [.ask(meet)])
+    }
+
+    /// Feeds `snapshot` every half second, like a re-check between two readings.
+    func runFast(_ detector: inout CallDetector, _ snapshot: CallSnapshot, from: Double, to: Double) -> [(Double, CallDetector.Event)] {
+        var events: [(Double, CallDetector.Event)] = []
+        for t in stride(from: from, through: to, by: 0.5) {
+            events += detector.observe(snapshot, at: t0.addingTimeInterval(t)).map { (t, $0) }
+        }
+        return events
+    }
+
+    @Test func `in ask mode the question comes after one second and not before`() {
+        var detector = CallDetector(mode: .ask)
+        let events = runFast(&detector, inCall(), from: 0, to: 10)
+        #expect(events.map(\.1) == [.ask(meet)])
+        #expect(events.first?.0 == 1)
+    }
+
+    @Test func `automatic mode still waits five seconds and a retry after Registra too`() {
+        var detector = CallDetector(mode: .automatic)
+        #expect(runFast(&detector, inCall(), from: 0, to: 10).first?.0 == 5)
+        var asking = CallDetector(mode: .ask)
+        _ = runFast(&asking, inCall(), from: 0, to: 1)
+        _ = asking.accept(at: t0.addingTimeInterval(2))
+        asking.recordingFailed(retry: true)
+        let retry = runFast(&asking, inCall(), from: 3, to: 12)
+        #expect(retry.map(\.1) == [.start(meet)])
+        #expect(retry.first?.0 == 8)
+    }
+
+    @Test func `the time left on a pending call follows the mode`() {
+        var detector = CallDetector(mode: .ask)
+        #expect(detector.pendingRemaining(at: t0) == nil)
+        _ = detector.observe(inCall(), at: t0)
+        #expect(detector.pendingRemaining(at: t0.addingTimeInterval(0.25)) == 0.75)
+        #expect(detector.pendingRemaining(at: t0.addingTimeInterval(3)) == 0)
+        var automatic = CallDetector(mode: .automatic)
+        _ = automatic.observe(inCall(), at: t0)
+        #expect(automatic.pendingRemaining(at: t0.addingTimeInterval(1)) == 4)
+        _ = automatic.observe(inCall(), at: t0.addingTimeInterval(5))
+        #expect(automatic.pendingRemaining(at: t0.addingTimeInterval(5)) == nil)
     }
 
     @Test func `automatic mode starts on its own and never asks`() {

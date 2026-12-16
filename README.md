@@ -73,7 +73,7 @@ The app's interface is in Italian; this documentation quotes its labels as they 
 
 ## First steps
 
-Look for the ring icon in the menu bar: it means the app is waiting for Meet. Join a call in Chrome. After about 5 seconds a notification, the popover and a small panel at the top of the screen say **Call rilevata** (Call detected), and the icon gets an empty red dot: press **Registra** (Record). The icon turns red with a timer and a notification says **Registrazione avviata** (Recording started). When the call ends, click the icon and choose **Salva…** (Save…) or **Non salvare** (Don't save) in the recap; you can change your mind until the call folder is deleted.
+Look for the minus icon (⊖) in the menu bar: it means the app is waiting for Meet. Join a call in Chrome. After a couple of seconds a notification, the popover and a small panel at the top of the screen say **Call rilevata** (Call detected), and the icon turns into an outlined plus: press **Registra** (Record). The plus fills in and a timer appears, a notification says **Registrazione avviata** (Recording started) and, with the pill off, the panel confirms it for 3 seconds. When the call ends, click the icon and choose **Salva…** (Save…) or **Non salvare** (Don't save) in the recap; you can change your mind until the call folder is deleted.
 
 The [user guide](docs/README.md) walks through each window.
 

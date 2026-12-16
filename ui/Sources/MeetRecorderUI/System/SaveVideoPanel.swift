@@ -25,14 +25,15 @@ public struct SaveFolderMemory {
     }
 }
 
-/// "Salva…": a free-standing save panel (not a sheet), brought in front of the other apps. The popover is
-/// held open meanwhile by the caller: a panel opened while it was closing was cancelled on its own, and a menu bar
-/// app that is not active leaves the panel behind the windows of other apps.
+/// "Salva…": a free-standing save panel (not a sheet), brought in front of the other apps and above the popover's own
+/// window (its level is read, not guessed). The popover is held open meanwhile by the caller: a panel opened while it
+/// was closing was cancelled on its own, and a menu bar app that is not active leaves the panel behind other windows.
 @MainActor
 public enum SaveVideoPanel {
     /// Returns the chosen destination of the MP4, or nil when cancelled.
     public static func run(
-        defaultName: String, fallbackFolder: URL, memory: SaveFolderMemory = SaveFolderMemory()
+        defaultName: String, fallbackFolder: URL, memory: SaveFolderMemory = SaveFolderMemory(),
+        above popover: NSWindow? = nil
     ) async -> URL? {
         let panel = NSSavePanel()
         panel.title = "Salva il video"
@@ -43,12 +44,9 @@ public enum SaveVideoPanel {
         panel.allowedContentTypes = [.mpeg4Movie]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.level = .floating
-        NSApp.activate(ignoringOtherApps: true)
-        panel.center()
         let response = await withCheckedContinuation { continuation in
             panel.begin { continuation.resume(returning: $0) }
-            panel.orderFrontRegardless()
+            PanelPlacement.bringToFront(panel, above: popover)
         }
         guard response == .OK, let url = panel.url else { return nil }
         return url

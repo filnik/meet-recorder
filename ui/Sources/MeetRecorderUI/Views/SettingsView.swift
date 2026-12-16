@@ -59,6 +59,18 @@ public struct SettingsView: View {
                 }
                 .toggleStyle(SmallSwitchStyle())
                 .padding(.horizontal, 12).padding(.vertical, 10)
+                Hairline(color: p.sep).padding(.horizontal, 12)
+                Toggle(isOn: $model.autoClose) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Chiudi da sola dopo 10 secondi")
+                        Text(model.autoClose
+                            ? "Quando la call sembra finita chiede se chiudere; se non rispondi, chiude"
+                            : "Quando la call sembra finita chiede e aspetta, al massimo 30 minuti senza call")
+                            .font(.system(size: 11)).foregroundStyle(p.sec)
+                    }
+                }
+                .toggleStyle(SmallSwitchStyle())
+                .padding(.horizontal, 12).padding(.vertical, 10)
             }
             section("Video", note: nil, p) {
                 HStack(spacing: 12) {
@@ -112,6 +124,7 @@ public struct SettingsView: View {
         .onChange(of: model.quarantineDays) { onAction(.settingsChanged) }
         .onChange(of: model.recordingStart) { onAction(.settingsChanged) }
         .onChange(of: model.floatingPanel) { onAction(.settingsChanged) }
+        .onChange(of: model.autoClose) { onAction(.settingsChanged) }
     }
 
     private func section<Content: View>(

@@ -8,8 +8,10 @@ public struct NotesFailure: Sendable, Equatable {
         case claudeNotFound
         /// The transcript is ready, the minute failed: "Riprova la minuta" re-runs phase 2 only.
         case minuteFailed
-        /// The minute is not the file place_notes.py recorded: nothing says the notes reached the project.
-        case notPlaced
+        /// The app's own check found quotes of the drafts that are not in the transcript (how many; 0 when unknown).
+        case quotesFailed(Int)
+        /// The drafts passed the check but place_notes.py did not put them in the project, with its reason.
+        case placementFailed(String)
         case interrupted
         case transcriptionFailed(String)
         /// The project folder was moved or deleted since "Fai le note".
@@ -37,9 +39,11 @@ public struct NotesFailure: Sendable, Equatable {
         case .claudeNotFound:
             return "Claude Code non trovato"
         case .minuteFailed:
-            return "Trascrizione pronta, la minuta non è riuscita."
-        case .notPlaced:
-            return "Le note non sono state copiate nel progetto."
+            return Kind.minuteFailedMessage
+        case .quotesFailed:
+            return Kind.quotesFailedMessage
+        case .placementFailed:
+            return Kind.placementFailedMessage
         case .interrupted:
             let saved = transcriptReady ? " La trascrizione è salvata." : ""
             return "Note interrotte durante «\(phase.title)».\(saved)"
@@ -58,10 +62,22 @@ public struct NotesFailure: Sendable, Equatable {
             reason.isEmpty ? nil : reason
         case .projectFolderMissing(let path):
             "\(path) non c'è più. Sistema il progetto in Impostazioni, poi rifai le note."
+        case .quotesFailed(let count):
+            count > 0 ? NotesFormat.count(count, "citazione non trovata", "citazioni non trovate") + " nella trascrizione." : nil
+        case .placementFailed(let reason):
+            reason.isEmpty ? nil : reason
         default:
             nil
         }
     }
+}
+
+extension NotesFailure.Kind {
+    static let minuteFailedMessage = "Trascrizione pronta, la minuta non è riuscita."
+    static let quotesFailedMessage = "Minuta scritta, ma le citazioni non tornano."
+    static let placementFailedMessage = "Minuta scritta, non ancora nel progetto."
+    /// What a placement failure was called before the app placed the drafts itself, still read back after a relaunch.
+    static let oldPlacementMessage = "Le note non sono state copiate nel progetto."
 }
 
 /// Decides how a `claude -p` run ended, from what it streamed, its exit status and its stderr.

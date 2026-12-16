@@ -12,6 +12,11 @@ public enum RecorderError: Error, Equatable, Sendable, CustomStringConvertible {
     case diskFull
     case writerFailed(String)
 
+    public var isStreamStopped: Bool {
+        if case .streamStopped = self { return true }
+        return false
+    }
+
     /// Whether a new recording may get past it.
     public var retry: Bool {
         switch self {

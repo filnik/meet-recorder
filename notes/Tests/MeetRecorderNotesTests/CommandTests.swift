@@ -143,19 +143,47 @@ struct CommandTests {
         #expect(rule(#"a\b"#) == #"Edit(//nonexistent/a\\b/notes-draft/**)"#)
     }
 
-    @Test func verifyRunsOnTheFilesOfTheNotesResolvedInTheProject() throws {
-        let notes = try NotesDocument.decode(Data(contentsOf: Fixture.url("notes-sample.json")))
-        let files = ResolvedFiles(notes.files, projectRoot: project)
+    @Test func verifyRunsOnTheDraftsAgainstTheTranscriptOfTheCallFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drafts-\(UUID().uuidString)")
+        let drafts = folder.appendingPathComponent("notes-draft")
+        try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("m".utf8).write(to: drafts.appendingPathComponent("minute.md"))
+        #expect(!DraftFiles(callFolder: folder).ready)
+        try FileManager.default.createSymbolicLink(
+            at: drafts.appendingPathComponent("PROVENANCE.md"), withDestinationURL: drafts.appendingPathComponent("minute.md"))
+        #expect(!DraftFiles(callFolder: folder).ready)
+        try FileManager.default.removeItem(at: drafts.appendingPathComponent("PROVENANCE.md"))
+        try Data("p".utf8).write(to: drafts.appendingPathComponent("PROVENANCE.md"))
+        #expect(DraftFiles(callFolder: folder).ready)
+        #expect(DraftFiles(callFolder: folder).proposals == nil)
         #expect(
-            RunCommand.verifyArguments(script: "/s/verify_quotes.py", files: files) == [
-                "/s/verify_quotes.py", "--strict", "\(project)/meetings/meeting-2026-12-07-0945-orbit-daily.md",
-                "\(project)/media/2026-12-07-0945-orbit-daily/transcript.srt",
-                "\(project)/media/2026-12-07-0945-orbit-daily/PROVENANCE.md",
-                "\(project)/media/2026-12-07-0945-orbit-daily/product-updates.md",
-            ])
+            RunCommand.verifyArguments(script: "/s/verify_quotes.py", drafts: DraftFiles(callFolder: folder), transcript: "/t.srt")
+                == ["/s/verify_quotes.py", "--strict", drafts.path + "/minute.md", "/t.srt", drafts.path + "/PROVENANCE.md"])
+        try Data("u".utf8).write(to: drafts.appendingPathComponent("product-updates.md"))
+        #expect(
+            RunCommand.verifyArguments(script: "/s/v.py", drafts: DraftFiles(callFolder: folder), transcript: "/t.srt").last
+                == drafts.path + "/product-updates.md")
+    }
+
+    @Test func notesFilesResolveAgainstTheProject() throws {
+        let notes = try NotesDocument.decode(Data(contentsOf: Fixture.url("notes-sample.json")))
+        #expect(ResolvedFiles(notes.files, projectRoot: project).minute == "\(project)/meetings/meeting-2026-12-07-0945-orbit-daily.md")
         var absolute = notes.files
         absolute.minute = "/elsewhere/m.md"
         #expect(ResolvedFiles(absolute, projectRoot: project).minute == "/elsewhere/m.md")
+    }
+
+    @Test func placeOutputGivesTheFilesOrAReasonForTheCard() {
+        let files = PlaceOutput.files(#"{"files": {"minute": "/p/meetings/m.md", "proposals": null}, "placed": []}"#)
+        #expect(files?["minute"] as? String == "/p/meetings/m.md")
+        #expect(files?["proposals"] is NSNull)
+        #expect(PlaceOutput.files("") == nil)
+        #expect(PlaceOutput.files(#"{"placed": []}"#) == nil)
+        let conflict = "place_notes: not overwriting files that differ from the drafts and were not placed by this tool:\n  /p/meetings/meeting-x.md"
+        #expect(PlaceOutput.reason(conflict).hasPrefix("Nel progetto c'è già meeting-x.md,"))
+        #expect(PlaceOutput.reason("place_notes: [Errno 1] Operation not permitted: '/c/notes-placed.json'")
+            == "[Errno 1] Operation not permitted: '/c/notes-placed.json'")
     }
 
     @Test func verifyOutputIsCounted() {

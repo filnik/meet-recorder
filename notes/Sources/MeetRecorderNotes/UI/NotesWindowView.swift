@@ -362,7 +362,3 @@ struct NotesDocumentBody: View {
         }
     }
 }
-
-extension NotesFailure.Kind {
-    static let minuteFailedMessage = "Trascrizione pronta, la minuta non è riuscita."
-}

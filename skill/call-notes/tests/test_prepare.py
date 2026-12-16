@@ -95,6 +95,17 @@ class PureChecks(unittest.TestCase):
         self.assertEqual(prepare.speech_seconds(levels, []), {})
         self.assertAlmostEqual(prepare.speech_seconds(levels, [(10.0, 40.0)])[0], 30.0, delta=0.2)
 
+    def test_the_lobby_before_anyone_else_is_heard_is_not_lost_and_a_silent_call_track_is_checked_in_full(self):
+        quiet, loud = [-120.0] * 600, [-25.0] * 600
+        talk = [cue(130, 170, "good morning everyone")]
+        levels = {"interval_s": 0.1, "call_db": quiet + quiet[:300] + loud[:300] + loud, "mic_db": loud + quiet + loud}
+        self.assertAlmostEqual(prepare.first_call_sound(levels), 90.0)
+        self.assertEqual(list(prepare.speech_seconds(levels, None)), [0, 1, 2])
+        self.assertEqual(prepare.lost_minutes(talk, set(), levels), [1])
+        silent_call = dict(levels, call_db=quiet * 3)
+        self.assertIsNone(prepare.first_call_sound(silent_call))
+        self.assertEqual(prepare.lost_minutes(talk, set(), silent_call), [0])
+
     def test_turns_merge_close_segments_of_the_same_speaker_and_keep_the_others(self):
         segments = [{"start_s": 5.0, "end_s": 6.0, "who": "me"}, {"start_s": 0.0, "end_s": 2.0, "who": "others"},
                     {"start_s": 2.5, "end_s": 4.0, "who": "others"}, {"start_s": 8.0, "end_s": 9.0, "who": "me"},

@@ -177,6 +177,39 @@ render("menubar-states") {
     .background(PaletteBackground())
 }
 
+/// The four marks, light on the left and dark on the right, in one image.
+struct MenuBarMarks: View {
+    var body: some View {
+        let states: [(String, MenuBarState)] = [
+            ("In attesa", MenuBarState(activity: .idle)),
+            ("Call rilevata", MenuBarState(activity: .asking)),
+            ("Registrazione", MenuBarState(activity: .recording(elapsed: 754))),
+            ("Salvataggio", MenuBarState(activity: .saving)),
+        ]
+        HStack(spacing: 0) {
+            ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(states, id: \.0) { caption, state in
+                        HStack {
+                            Text(caption).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
+                            Spacer()
+                            MenuBarLabelView(state: state).frame(height: 24)
+                        }
+                        .padding(.horizontal, 10)
+                        .background { Wallpaper().clipShape(.rect(cornerRadius: 8)) }
+                    }
+                }
+                .padding(16)
+                .frame(width: 260)
+                .background(PaletteBackground())
+                .environment(\.colorScheme, scheme)
+            }
+        }
+    }
+}
+
+render("menubar-marks") { MenuBarMarks() }
+
 struct PaletteBackground: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View { scheme == .dark ? hex(0x1E1E20) : hex(0xF5F5F7) }
@@ -260,6 +293,12 @@ render("pill-long") { PillScene { PillView(model: PillModel(elapsed: 10693, micD
 render("pill-prompt") { PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: orbit)), onAction: ignore) } }
 render("pill-prompt-long") {
     PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: MockData.longTitle)), onAction: ignore) }
+}
+render("pill-end") {
+    PillScene { PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: Date().addingTimeInterval(7.4))), onAction: ignore) }
+}
+render("pill-end-waiting") {
+    PillScene { PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: nil)), onAction: ignore) }
 }
 render("pill-marker") {
     PillScene {

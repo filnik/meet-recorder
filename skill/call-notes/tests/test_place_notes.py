@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Tests of place_notes.py: the drafts of the call folder go into the project, and nowhere else.
 # Run from the repository root: python3 -m unittest discover -s skill/call-notes/tests -v
+import importlib.util
 import json
 import os
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PLACE = Path(__file__).resolve().parent.parent / "scripts" / "place_notes.py"
 NAME = "2026-12-08 1000 Prova Call Notes"
@@ -245,6 +247,46 @@ class PlaceNotes(unittest.TestCase):
         self.assertEqual(self.run_place()[0], 0)
         self.assertEqual(self.minute.read_text(), "# second run\n")
         self.assertEqual(self.minute.stat().st_mode & 0o777, 0o640)
+
+    def test_a_call_folder_that_cannot_take_the_record_leaves_the_project_untouched(self):
+        self.folder.chmod(0o555)
+        self.addCleanup(self.folder.chmod, 0o755)
+        code, out, err = self.run_place()
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("Errno", err)
+        self.assertFalse((self.project / "meetings").exists())
+        self.assertFalse((self.project / "media").exists())
+        self.folder.chmod(0o755)
+        self.assertEqual(self.run_place()[0], 0)
+        self.assertTrue((self.folder / "notes-placed.json").exists())
+
+    def test_a_rename_that_fails_halfway_puts_back_the_files_already_replaced_and_keeps_the_record(self):
+        self.assertEqual(self.run_place()[0], 0)
+        record = (self.folder / "notes-placed.json").read_text()
+        self.draft("minute.md", "# second run\n")
+        self.draft("PROVENANCE.md", "second provenance\n")
+        spec = importlib.util.spec_from_file_location("place_notes_under_test", str(PLACE))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        real = os.replace
+
+        def replace(src, dst):
+            if str(dst).endswith("PROVENANCE.md") and ".place-keep-" not in str(src):
+                raise OSError(28, "No space left on device")
+            real(src, dst)
+
+        with mock.patch.object(module.os, "replace", replace), \
+                mock.patch.dict(os.environ, {"MEET_RECORDER_CALL_FOLDER": str(self.folder)}):
+            with self.assertRaises(OSError):
+                module.place(str(self.folder))
+        self.assertEqual(self.minute.read_text(), "# minute\n")
+        self.assertEqual((self.media / "PROVENANCE.md").read_text(), "provenance\n")
+        self.assertEqual((self.folder / "notes-placed.json").read_text(), record)
+        leftovers = [(str(d), p) for d in (self.minute.parent, self.media, self.folder) for p in os.listdir(d) if p.startswith(".")]
+        self.assertEqual(leftovers, [])
+        self.assertEqual(self.run_place()[0], 0)
+        self.assertEqual(self.minute.read_text(), "# second run\n")
 
 
 if __name__ == "__main__":

@@ -68,6 +68,8 @@ public final class RecapModel: Identifiable {
     /// Set when the recording stopped early; the file is readable up to here.
     public var interruptedAt: Date?
     public var video: VideoState
+    /// The MP4 is where the row says it is: the thumbnail opens its preview only then.
+    public var videoAvailable: Bool
     /// A move of a saved video failed: the row went back to `.saved` with the file where it was, and says why.
     public var saveError: MoveFailure?
     public var selectedProjectPath: String?
@@ -80,7 +82,7 @@ public final class RecapModel: Identifiable {
     public init(
         id: CallID, header: CallHeader, start: Date, end: Date, videoBytes: Int64, audioBytes: Int64, frames: Int,
         preview: PreviewFrame, quarantineUntil: Date, isPending: Bool = false, interruptedAt: Date? = nil,
-        video: VideoState = .undecided, saveError: MoveFailure? = nil, selectedProjectPath: String? = nil,
+        video: VideoState = .undecided, videoAvailable: Bool = true, saveError: MoveFailure? = nil, selectedProjectPath: String? = nil,
         question: String = "", command: String = "", notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil
     ) {
         self.id = id
@@ -95,6 +97,7 @@ public final class RecapModel: Identifiable {
         self.isPending = isPending
         self.interruptedAt = interruptedAt
         self.video = video
+        self.videoAvailable = videoAvailable
         self.saveError = saveError
         self.selectedProjectPath = selectedProjectPath
         self.question = question
@@ -118,17 +121,24 @@ public final class PillModel {
     public var marker: MarkerDraft?
     /// A call found and not answered yet: the panel shows the question instead of the pill.
     public var prompt: CallPrompt?
+    /// After "Registra" with the pill hidden: the panel confirms (or reports the failure) for a few seconds.
+    public var confirmation: PillConfirmation?
+    /// "La call sembra finita" while recording: the panel shows it, even with the pill hidden.
+    public var endPrompt: EndPrompt?
 
     public init(
         elapsed: TimeInterval = 0, micDB: Double = -120, callDB: Double = -120, isCollapsed: Bool = false,
-        marker: MarkerDraft? = nil, prompt: CallPrompt? = nil
+        marker: MarkerDraft? = nil, prompt: CallPrompt? = nil, confirmation: PillConfirmation? = nil,
+        endPrompt: EndPrompt? = nil
     ) {
+        self.endPrompt = endPrompt
         self.elapsed = elapsed
         self.micDB = micDB
         self.callDB = callDB
         self.isCollapsed = isCollapsed
         self.marker = marker
         self.prompt = prompt
+        self.confirmation = confirmation
     }
 }
 
@@ -180,13 +190,17 @@ public final class SettingsModel {
     /// "Pannello durante la registrazione": show the pill on screen while recording. Off by default; the question about
     /// a call found always shows.
     public var floatingPanel: Bool
+    /// "Chiudi da sola dopo 10 secondi": the end question closes the recording when nobody answers. On by default.
+    public var autoClose: Bool
 
     public init(
         projects: [ProjectSetting], accountChoices: [String?], defaultSaveFolder: String, quarantineDays: Int,
-        recordingStart: RecordingStartChoice = .ask, floatingPanel: Bool = false, selection: UUID? = nil
+        recordingStart: RecordingStartChoice = .ask, floatingPanel: Bool = false, autoClose: Bool = true,
+        selection: UUID? = nil
     ) {
         self.recordingStart = recordingStart
         self.floatingPanel = floatingPanel
+        self.autoClose = autoClose
         self.projects = projects
         self.accountChoices = accountChoices
         self.defaultSaveFolder = defaultSaveFolder

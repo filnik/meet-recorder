@@ -25,8 +25,11 @@ Events worth knowing:
 | `audio` | Chrome's audio state changes | Whether Chrome holds the input; which processes use the microphone |
 | `in_call` | The detector's inputs change | Why a recording did or did not start (`chrome_window`, `chrome_input`, `keep_alive`, `suppressed`, `asking`) |
 | `ask`, `ask_answered`, `ask_withdrawn` | **Chiedi ogni volta**: a call found, the answer (`record`), the call ended without **Registra** | Whether a missing recording was declined or never answered |
+| `end_ask`, `end_answered`, `end_timeout`, `end_withdrawn` | **La call sembra finita**: asked (`auto_close`), answered (`close` true for **Chiudi ora**, false for **Continua a registrare**), closed for lack of an answer, or taken back because the call came back | Why a recording stopped, or went on after the call |
+| `capture_ended` | The capture of the window stopped after the call was over (`error`, `in_call_now`): a normal end, no warning | Why a closed Meet window did not show **Registrazione interrotta** |
 | `start_failed`, `rec_error`, `error` | Something failed | The error and whether a retry follows |
 | `meet_hidden`, `meet_visible` | The recorded window stops or starts showing Meet | |
+| `video_decision` | Every choice about a video | `folder`, `action` (`save`, `decline`, `restore`, `cancelled_save_panel`, `closed_without_choice`) and `outcome` (`ok`, or `error` with `error`): what was pressed and whether `meta.json` took it |
 | `marker`, `discarded`, `call_saved` | User actions and the end of a call | |
 | `frames`, `voice_activity`, `whisper_wav` | After the stop | Keyframe counts, speaker bleed estimate, WAV length |
 | `retention` | A sweep deleted or kept folders | |

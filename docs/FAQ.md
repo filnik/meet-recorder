@@ -53,11 +53,11 @@ Saved videos and notes written into your projects are not touched, unless you sa
 ## Recording
 
 ### Nothing was recorded
-A call is noticed only when all of these hold for 5 seconds: the app is running, it has the Screen Recording permission, a **Chrome** window has a Meet-like title, and Chrome is using the microphone input. With **Chiedi ogni volta** (the default) the app then asks, and records only after **Registra**.
+A call is noticed only when all of these hold for 1 second (5 seconds in **Automatico**): the app is running, it has the Screen Recording permission, a **Chrome** window has a Meet-like title, and Chrome is using the microphone input. With **Chiedi ogni volta** (the default) the app then asks, and records only after **Registra**.
 
 **Solution:** check each one:
 
-1. The ring icon is in the menu bar. The app does not start at login on its own; add it in **System Settings → General → Login Items & Extensions** if you want it always running.
+1. The minus icon (⊖) is in the menu bar. The app does not start at login on its own; add it in **System Settings → General → Login Items & Extensions** if you want it always running.
 2. **System Settings → Privacy & Security → Screen & System Audio Recording** has **Meet Recorder** on.
 3. The call is in Google Chrome, not in another browser or the Meet app on a phone.
 4. The window title starts with `Meet` or `Google Meet`, or contains `meet.google.com`. If yours is different, set your own pattern ([Settings](guide/settings.md#title-pattern)).
@@ -77,12 +77,12 @@ The Microphone permission is off, so the `mic` track is recorded empty.
 **Solution:** open **System Settings → Privacy & Security → Microphone** and switch **Meet Recorder** on. The next recording has your voice.
 
 ### The recording stopped in the middle of the call
-The recap says **Registrazione interrotta alle HH:MM — il file è leggibile fino a lì**. The capture stopped on its own: the free disk space dropped below 1 GB, the screen capture stream stopped, or the video writer failed.
+The recap says **Registrazione interrotta alle HH:MM — il file è leggibile fino a lì**. The capture stopped on its own while the call went on: the free disk space dropped below 1 GB, the screen capture stream stopped (for example because the Meet tab was dragged into another window), or the video writer failed. Closing the Meet window after leaving the call is a normal end and shows no warning.
 
 **Solution:** the video is readable up to that time, because it is written in 10-second fragments. If the disk is full, free space; a full disk or a missing permission is not retried until the call ends. For a stopped stream the app starts a new recording in a new folder by itself, up to 3 times in a row.
 
 ### One call produced two folders
-After a capture failure, the app starts a new recording in a new folder. Leaving the call for more than 20 seconds and coming back also starts a new one.
+After a capture failure, the app starts a new recording in a new folder. Leaving the call until **La call sembra finita** closes the recording, then coming back, also starts a new one.
 
 **Solution:** both folders appear in **Ultimi 7 giorni**; save each video you want to keep.
 
@@ -90,6 +90,11 @@ After a capture failure, the app starts a new recording in a new folder. Leaving
 While the recorded window exists and Chrome still uses the microphone, the call is considered in progress. The video records whatever the window shows; keyframes pause until Meet is visible again, and the gap is noted in `meta.json`.
 
 **Solution:** this is on purpose. To stop, click **Ferma registrazione** or the stop button on the pill.
+
+### "La call sembra finita" appeared while I was still in the call
+For 8 seconds the app saw no call: Chrome stopped using the microphone, or no window showed Meet while the recorded one was gone. It asks instead of stopping.
+
+**Solution:** click **Continua a registrare**. It does not ask again until you are back in the call and leave it, or after 30 more minutes with no call. To never close without an answer, switch off **Chiudi da sola dopo 10 secondi** in Settings.
 
 ### ⌥⌘M or ⌥⌘P does nothing
 The shortcuts exist only while a recording is in progress. If another app already uses the same combination, Meet Recorder cannot take it.
@@ -117,6 +122,11 @@ Through the Mac's speakers, part of the call reaches your microphone. The app es
 An unsaved video stays in quarantine (7 days by default) and is then deleted with its call folder. Folders are checked at launch and every 6 hours.
 
 **Solution:** choose **Salva…** in the recap before the date shown under the buttons. A saved video is never deleted. To keep unsaved calls longer, raise **Giorni prima di cancellare** in [Settings](guide/settings.md).
+
+### The recap says "Da decidere" after I pressed "Non salvare"
+**Non salvare** is written to the call folder's `meta.json` (`video_declined`) and read back before the row says **Non salvato**; if it cannot be written, the row shows an error with **Riprova** instead. Every choice is also logged.
+
+**Solution:** look for the `video_decision` events of that call in `~/Library/Logs/MeetRecorder/<date>.jsonl` ([Logs and debugging](developer/debugging.md)): `decline` with `outcome` `ok` means it was saved, `closed_without_choice` means the recap was left or closed without an answer.
 
 ### I changed the quarantine days but an old call keeps its date
 Each call folder stores its own deletion date when it is created.
@@ -168,12 +178,17 @@ The account used for the project reached its usage limit. When the reset time is
 ### "Trascrizione pronta, la minuta non è riuscita."
 The transcript is done, but the Claude run did not return notes in the expected shape or did not write the minute.
 
-**Solution:** click **Riprova la minuta**: only the minute and the quote check run again. **Apri trascrizione** opens the transcript meanwhile.
+**Solution:** click **Riprova la minuta**. When the last run left an answer and drafts that pass the quote check, the app only checks them and puts them in the project, without a new Claude run; otherwise the minute is written again. **Apri trascrizione** opens the transcript meanwhile.
 
-### The notes end as partial and the log says "not overwriting files"
-`place_notes.py` found a minute or another notes file in the project that differs from the new draft and that it did not write itself, for example one you edited after the last run. It leaves it alone.
+### "Minuta scritta, ma le citazioni non tornano."
+The app checked the drafts against the transcript and some quotes are not in it. Nothing was put in the project.
 
-**Solution:** move or rename your file, then click **Riprova la minuta**. The new draft is still in `notes-draft/` in the call folder.
+**Solution:** click **Riprova la minuta** to write the minute again.
+
+### "Minuta scritta, non ancora nel progetto."
+The drafts passed the quote check, but `place_notes.py` could not copy them into the project, and nothing in the project changed. The detail says why, for example **Nel progetto c'è già PROVENANCE.md, diverso dalla bozza e modificato dopo l'ultima copia: non lo sovrascrivo.** when you edited a notes file after the last run.
+
+**Solution:** fix the cause (move or rename your file), then click **Riprova**: it copies the same drafts, without a new Claude run. They stay in `notes-draft/` in the call folder.
 
 ### "Cartella del progetto non trovata"
 The project folder was moved or deleted after you started the notes.
