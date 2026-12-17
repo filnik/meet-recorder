@@ -8,7 +8,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/recording-dark.png">
-    <img alt="The Meet Recorder popover open under its menu bar icon during a call: elapsed time, level meters for your microphone and for the call, and a Stop button" src="docs/images/recording-light.png" width="400">
+    <img alt="The Meet Recorder popover open under its menu bar icon during a call: elapsed time with the Normale tag, level meters for your microphone and for the call, the Discreta switch, Ricorda per questa riunione, and a Stop button" src="docs/images/recording-light.png" width="400">
   </picture>
 </p>
 
@@ -60,12 +60,13 @@ The first notes run downloads the two whisper models (about 600 MB) into `~/.cac
 ## Features
 
 - Notices when you join a Meet call in Chrome and asks before recording: **Registra** (Record) or **Non registrare** (Don't record). Set it to **Automatico** to record on its own. Stops about 20 seconds after you leave.
+- Two recording modes: **Normale**, with the red recorder mark and the running time in the menu bar, and **Discreta**, with only a minus or a plus and no time, pill, confirmation or start notification. Choose the default in Settings, change it per call with the eye on the question or while recording (<kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>H</kbd>), and let a meeting remember its mode.
 - Video of the Meet window only, encoded live to HEVC.
 - Two audio tracks in one MP4: the call, and your microphone.
 - An optional floating pill (**Pannello durante la registrazione** in Settings, off by default) with the time, both levels, **Segna** (mark a moment, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>) and stop; close it with × and bring it back from the popover.
 - Optional keyframes of the screen you present (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>), kept out of the video.
 - Per-call working files: keyframes, contact sheets, levels, who spoke when ("me" or "others") and a 16 kHz WAV for transcription.
-- An end-of-call recap: save the video where you want, or leave it in quarantine for 7 days.
+- An end-of-call recap: the video is not saved unless you choose **Salva…**; until then it stays in quarantine for 7 days.
 - Meeting notes through Claude Code run headless, in the project you pick, with your questions answered and quotes checked.
 - A notes window with a timeline, decisions, actions, speakers and a searchable transcript.
 
@@ -73,7 +74,7 @@ The app's interface is in Italian; this documentation quotes its labels as they 
 
 ## First steps
 
-Look for the minus icon (⊖) in the menu bar: it means the app is waiting for Meet. Join a call in Chrome. After a couple of seconds a notification, the popover and a small panel at the top of the screen say **Call rilevata** (Call detected), and the icon turns into an outlined plus: press **Registra** (Record). The plus fills in and a timer appears, a notification says **Registrazione avviata** (Recording started) and, with the pill off, the panel confirms it for 3 seconds. When the call ends, click the icon and choose **Salva…** (Save…) or **Non salvare** (Don't save) in the recap; you can change your mind until the call folder is deleted.
+Look for the empty ring in the menu bar: it means the app is waiting for Meet. Join a call in Chrome. After a couple of seconds a notification, the popover and a small panel at the top of the screen say **Call rilevata** (Call detected), and the ring turns red: press **Registra** (Record). A red dot and a timer appear, a notification says **Registrazione avviata** (Recording started) and, with the pill off, the panel confirms it for 3 seconds. To record without any of that, set **Modalità** to **Discreta** in Settings, or press the eye next to **Registra** for one call. When the call ends, the recap keeps the video in quarantine, not saved: choose **Salva…** (Save…) to keep it, until the call folder is deleted.
 
 The [user guide](docs/README.md) walks through each window.
 

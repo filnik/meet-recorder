@@ -69,6 +69,14 @@ public enum Settings {
     public static let recordingStartKey = "recordingStart"
     public static let floatingPanelKey = "floatingPanel"
     public static let autoCloseKey = "autoCloseEndedCall"
+    public static let recordingModeKey = "recordingMode"
+    /// "Ricorda per questa riunione": JSON of `[RememberedMeeting]`.
+    public static let rememberedMeetingsKey = "rememberedMeetings"
+
+    /// "Modalità": the mode a call starts in unless its meeting is remembered. Normale by default.
+    public static func recordingMode(_ defaults: UserDefaults = .standard) -> RecordingMode {
+        defaults.string(forKey: recordingModeKey).flatMap(RecordingMode.init(rawValue:)) ?? .normal
+    }
 
     /// "Chiudi da sola dopo 10 secondi": the end question closes the recording when nobody answers. On by default.
     public static func autoClose(_ defaults: UserDefaults = .standard) -> Bool {

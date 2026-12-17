@@ -91,7 +91,8 @@ sips --resampleWidth 800 ui/renders/popover-recording-light.png --out docs/image
 | `recap-light.png`, `recap-dark.png` | `ui/renders/popover-recap-*.png` | 760 |
 | `pill-light.png`, `pill-dark.png` | `ui/renders/pill-default-*.png` | 700 |
 | `ask-light.png`, `ask-dark.png` | `ui/renders/pill-prompt-*.png` | 700 |
-| `settings-light.png`, `settings-dark.png` | `ui/renders/settings-*.png` | 900 |
+| `settings-light.png`, `settings-dark.png` | `ui/renders/settings-light.png`, `settings-dark.png` | 900 |
+| `modes-light.png`, `modes-dark.png` | `ui/renders/menubar-modes-*.png` | as rendered |
 | `notes-light.png`, `notes-dark.png` | `notes/renders/window-result.png`, `window-result-dark.png` | 900 |
 
 Keep each image under about 500 KB.

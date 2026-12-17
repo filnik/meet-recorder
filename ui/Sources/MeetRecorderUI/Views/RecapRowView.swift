@@ -19,14 +19,6 @@ public struct RecapRowView: View {
     public var body: some View {
         let p = Palette.of(scheme)
         VStack(alignment: .leading, spacing: 10) {
-            if recap.isPending && recap.video == .undecided {
-                Text("Da decidere")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(p.tagText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(p.tagBg, in: .capsule)
-            }
             if let interruptedAt = recap.interruptedAt {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -55,7 +47,7 @@ public struct RecapRowView: View {
                 Button("Mostra nel Finder") { send(.showInFinder(recap.id)) }
                     .buttonStyle(TextButtonStyle(color: p.link))
                 Spacer()
-                Button("Chiudi") { send(.closeRecap(recap.id)) }
+                Button("Minimizza") { send(.minimizeRecap(recap.id)) }
                     .buttonStyle(TextButtonStyle(color: p.ter))
             }
             .padding(.top, 10)
@@ -108,21 +100,8 @@ public struct RecapRowView: View {
     @ViewBuilder
     private func video(_ p: Palette) -> some View {
         switch recap.video {
-        case .undecided:
-            HStack(spacing: 12) {
-                Text("Video").font(.system(size: 12, weight: .semibold))
-                Spacer()
-                HStack(spacing: 5) {
-                    Button("Non salvare") { send(.dontSaveVideo(recap.id)) }
-                        .buttonStyle(SmallButtonStyle(horizontalPadding: 8))
-                    saveButton(horizontalPadding: 8)
-                }
-            }
-            Text(Fmt.quarantine(until: recap.quarantineUntil, pending: recap.isPending))
-                .font(.system(size: 11)).foregroundStyle(p.sec)
-                .fixedSize(horizontal: false, vertical: true)
         case .notSaved:
-            // The choice is never final: "Salva…" stays until retention deletes the folder.
+            // Where every call starts; "Salva…" stays until retention deletes the folder.
             HStack(spacing: 7) {
                 Image(systemName: "trash").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.sec)
                 Text(Fmt.notSaved(until: recap.quarantineUntil)).font(.system(size: 12))

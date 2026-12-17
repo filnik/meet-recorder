@@ -18,7 +18,7 @@ enum Renderer {
                 let runner = NotesRunner(previewState: state, callFolder: Mocks.folder, request: Mocks.request)
                 let row = RowCard {
                     if name == "progress" { NotesStatusStrip(runner: runner, title: "Orbit Daily") }
-                    NotesRunSection(runner: runner, onOpenTranscript: {})
+                    NotesRunSection(runner: runner, onOpenNotes: {}, onOpenTranscript: {})
                 }
                 try write(row, width: 380, scheme: scheme, to: folder, name: "row-\(name)\(suffix)")
             }
@@ -77,6 +77,7 @@ enum Renderer {
         }
         return [
             ("progress", .running(NotesProgress(phase: .write, startedAt: started))),
+            ("done", .done(NotesSummary(Mocks.orbit, fallbackTitle: "Orbit Daily"))),
             ("err-limit", failed(.usageLimit(resetsAt: reset), .write)),
             ("err-notfound", failed(.claudeNotFound, .write)),
             ("err-interrupted", failed(.interrupted, .write)),

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// What the buttons of the progress and error states do.
+/// What the buttons of the progress, done and error states do.
 @MainActor
 public struct NotesRunActions {
     public var cancel: () -> Void
@@ -10,10 +10,13 @@ public struct NotesRunActions {
     public var showLog: () -> Void
     public var openInITerm: () -> Void
     public var openTranscript: () -> Void
+    /// "Apri le note" once they are done, next to "Trascrizione"; nil where the notes are already on screen.
+    public var openNotes: (() -> Void)?
 
     public init(
         cancel: @escaping () -> Void, retry: @escaping () -> Void, retryMinute: @escaping () -> Void,
-        showLog: @escaping () -> Void, openInITerm: @escaping () -> Void, openTranscript: @escaping () -> Void
+        showLog: @escaping () -> Void, openInITerm: @escaping () -> Void, openTranscript: @escaping () -> Void,
+        openNotes: (() -> Void)? = nil
     ) {
         self.cancel = cancel
         self.retry = retry
@@ -21,10 +24,13 @@ public struct NotesRunActions {
         self.showLog = showLog
         self.openInITerm = openInITerm
         self.openTranscript = openTranscript
+        self.openNotes = openNotes
     }
 
     /// The runner's own actions; "Apri in iTerm" opens the manual run, or copies it when iTerm does not answer.
-    public static func runner(_ runner: NotesRunner, openTranscript: @escaping () -> Void) -> NotesRunActions {
+    public static func runner(
+        _ runner: NotesRunner, openNotes: (() -> Void)? = nil, openTranscript: @escaping () -> Void
+    ) -> NotesRunActions {
         NotesRunActions(
             cancel: { runner.cancel() }, retry: { runner.retry() }, retryMinute: { runner.retry() },
             showLog: { NSWorkspace.shared.open(runner.logURL) },
@@ -36,11 +42,11 @@ public struct NotesRunActions {
                 Task {
                     do { try await ClaudeCommands.openInITerm(command) } catch { ClaudeCommands.copy(command) }
                 }
-            }, openTranscript: openTranscript)
+            }, openTranscript: openTranscript, openNotes: openNotes)
     }
 }
 
-/// The "Note" section of the recap row while the notes run, and its error states.
+/// The "Note" section of the recap row while the notes run, once they are done, and its error states.
 public struct NotesRunSection: View {
     var runner: NotesRunner
     var actions: NotesRunActions
@@ -52,8 +58,8 @@ public struct NotesRunSection: View {
         self.actions = actions
     }
 
-    public init(runner: NotesRunner, onOpenTranscript: @escaping () -> Void) {
-        self.init(runner: runner, actions: .runner(runner, openTranscript: onOpenTranscript))
+    public init(runner: NotesRunner, onOpenNotes: (() -> Void)? = nil, onOpenTranscript: @escaping () -> Void) {
+        self.init(runner: runner, actions: .runner(runner, openNotes: onOpenNotes, openTranscript: onOpenTranscript))
     }
 
     public var body: some View {
@@ -104,6 +110,9 @@ struct NotesRunBody: View {
                     .fixedSize(horizontal: false, vertical: true)
             case .done:
                 PhaseList(current: nil, failed: false)
+                if let openNotes = actions.openNotes {
+                    DoneButtons(openNotes: openNotes, openTranscript: actions.openTranscript)
+                }
             case .failed(let failure):
                 if failure.kind != .claudeNotFound {
                     PhaseList(current: failure.phase, failed: true)
@@ -111,6 +120,28 @@ struct NotesRunBody: View {
                 FailureBox(failure: failure, accountName: accountName, actions: actions, now: fixedNow ?? Date())
             }
         }
+    }
+}
+
+/// "Trascrizione" and "Apri le note" under the steps, on one line; stacked when the row is too narrow, never cut.
+struct DoneButtons: View {
+    var openNotes: () -> Void
+    var openTranscript: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                buttons
+            }
+            VStack(alignment: .trailing, spacing: 6) { buttons }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button("Trascrizione", action: openTranscript).buttonStyle(PillButtonStyle(height: 24))
+        Button("Apri le note", action: openNotes).buttonStyle(PillButtonStyle(primary: true, height: 24))
     }
 }
 

@@ -18,6 +18,10 @@ public struct HotKey: Hashable, Sendable {
     public static let recordPresentedScreen = HotKey(
         keyCode: UInt32(kVK_ANSI_P), modifiers: UInt32(optionKey | cmdKey), display: "⌥⌘P"
     )
+    /// ⌃⌥⌘H: Normale ⇄ Discreta during a recording.
+    public static let discreet = HotKey(
+        keyCode: UInt32(kVK_ANSI_H), modifiers: UInt32(controlKey | optionKey | cmdKey), display: "⌃⌥⌘H"
+    )
     /// ⌥⌘M: "Segna".
     public static let mark = HotKey(keyCode: UInt32(kVK_ANSI_M), modifiers: UInt32(optionKey | cmdKey), display: "⌥⌘M")
 }

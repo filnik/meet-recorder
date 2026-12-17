@@ -37,11 +37,28 @@ public struct CallPrompt: Equatable, Sendable {
     public var header: CallHeader
     /// "Non registrare" was pressed: only the popover keeps "Registra questa call".
     public var declined: Bool
+    /// The mode "Registra" starts in: the eye next to it.
+    public var mode: RecordingModeChoice
 
-    public init(id: String, header: CallHeader, declined: Bool = false) {
+    public init(id: String, header: CallHeader, declined: Bool = false, mode: RecordingModeChoice = .normal) {
         self.id = id
         self.header = header
         self.declined = declined
+        self.mode = mode
+    }
+}
+
+/// "Ricorda per questa riunione" in the recording card. `label`: what it is remembered by, the Meet code (`isCode`)
+/// or the meeting name. `checked`: remembered with the mode in use.
+public struct RememberInfo: Equatable, Sendable {
+    public var checked: Bool
+    public var label: String
+    public var isCode: Bool
+
+    public init(checked: Bool, label: String, isCode: Bool) {
+        self.checked = checked
+        self.label = label
+        self.isCode = isCode
     }
 }
 
@@ -74,11 +91,17 @@ public struct RecordingInfo: Equatable, Sendable {
     public var frames: Int
     public var bytes: Int64
     public var recordsPresentedScreen: Bool
+    public var mode: RecordingModeChoice
+    /// Nil when the call cannot be remembered (no name, no code).
+    public var remember: RememberInfo?
 
     public init(
         header: CallHeader, elapsed: TimeInterval, micDB: Double = -120, callDB: Double = -120, frames: Int = 0,
-        bytes: Int64 = 0, recordsPresentedScreen: Bool = false
+        bytes: Int64 = 0, recordsPresentedScreen: Bool = false, mode: RecordingModeChoice = .normal,
+        remember: RememberInfo? = nil
     ) {
+        self.mode = mode
+        self.remember = remember
         self.header = header
         self.elapsed = elapsed
         self.micDB = micDB
@@ -100,8 +123,7 @@ public enum PreviewFrame: Equatable, Sendable {
 
 /// The "Video" section of a recap row.
 public enum VideoState: Equatable, Sendable {
-    case undecided
-    /// "Non salvare" chosen: the MP4 stays in quarantine.
+    /// Not saved, the state every call starts in: the MP4 stays in quarantine until its date.
     case notSaved
     /// 0...1
     case moving(progress: Double)

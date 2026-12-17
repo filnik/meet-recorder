@@ -36,6 +36,12 @@ public final class RecordingController {
         get { detector.mode }
         set { detector.mode = newValue }
     }
+    /// "Modalità" in Settings: the mode of a call whose meeting is not remembered.
+    public var defaultMode: RecordingMode = .normal
+    /// The mode of the recording in progress, or of the last one; a question carries its own until "Registra".
+    public private(set) var mode: RecordingMode = .normal
+    /// "Ricorda per questa riunione".
+    public let memory: MeetingMemory
     /// "Chiudi da sola dopo 10 secondi": with it off the end question waits for an answer, up to `endCapSeconds`.
     public var autoClose: Bool {
         get { detector.autoClose }
@@ -65,13 +71,21 @@ public final class RecordingController {
     /// Between the start request and the recorder being up; a stop arriving then waits for it.
     private var starting = false
     private var stopDuringStart: (reason: String, discard: Bool)?
+    /// The question's mode at "Registra", for the start it causes.
+    private var acceptedChoice: ModeChoice?
+    private var modeSource: ModeSource = .default
+    /// Each mode of the recording in progress with when it began, for `meta.json`.
+    private var modeTimeline: [(mode: RecordingMode, at: Date)] = []
+    /// The meeting being recorded, for "Ricorda per questa riunione".
+    private var currentTitle: MeetTitle?
 
     /// Between the start request and the recorder being up: Quit then still has a recording to close.
     public var isStarting: Bool { starting }
 
-    public init(root: URL = Settings.meetRoot, log: EventLog = .shared) {
+    public init(root: URL = Settings.meetRoot, log: EventLog = .shared, memory: MeetingMemory = MeetingMemory()) {
         self.root = root
         self.log = log
+        self.memory = memory
         probe = SystemProbe(log: log)
     }
 
@@ -188,11 +202,23 @@ public final class RecordingController {
         }
     }
 
-    private func handle(_ event: CallDetector.Event) async {
+    func handle(_ event: CallDetector.Event) async {
         switch event {
-        case .start(let window): await startRecording(window)
+        case .start(let window):
+            // A retry after a failure keeps the mode of the call; otherwise the question's, or the resolved one.
+            let title = MeetTitle(window.title)
+            let choice = acceptedChoice
+                ?? (detector.failuresInRow > 0 ? ModeChoice(mode, modeSource) : nil)
+                ?? ModeChoice.resolve(title: title, defaultMode: defaultMode, memory: memory)
+            acceptedChoice = nil
+            mode = choice.mode
+            modeSource = choice.source
+            await startRecording(window)
         case .ask(let window):
-            question = CallQuestion(id: UUID().uuidString, title: MeetTitle(window.title))
+            let title = MeetTitle(window.title)
+            question = CallQuestion(
+                id: UUID().uuidString, title: title,
+                preset: ModeChoice.resolve(title: title, defaultMode: defaultMode, memory: memory))
             log.emit("ask")
         case .askWithdrawn:
             question = nil
@@ -236,7 +262,8 @@ public final class RecordingController {
         let created: (CallFolder, CallMeta)
         do {
             created = try CallFolder.create(
-                root: root, start: start, title: MeetTitle(window.title), days: Double(Settings.quarantineDays()))
+                root: root, start: start, title: MeetTitle(window.title), days: Double(Settings.quarantineDays()),
+                mode: mode)
         } catch {
             log.emit("error", ["where": "create call folder"].merging(error.logInfo) { a, _ in a })
             notice = "Non riesco a creare la cartella in \(root.path)."
@@ -285,6 +312,8 @@ public final class RecordingController {
         starting = false
         currentFolder = folder.url
         notice = nil
+        callStarted(title: MeetTitle(window.title), at: start)
+        log.emit("mode_chosen", ["mode": mode.rawValue, "source": modeSource.rawValue, "folder": folder.url.lastPathComponent])
         status = .recording(since: start)
         meters = Task { [weak self] in
             while !Task.isCancelled {
@@ -329,13 +358,67 @@ public final class RecordingController {
         log.emit("end_answered", ["close": false])
     }
 
-    /// "Registra" on the question, also after "Non registrare": the recording starts as in automatic mode.
+    /// "Registra" on the question, also after "Non registrare": the recording starts as in automatic mode, in the
+    /// question's mode.
     public func recordAskedCall() async {
+        let choice = question?.choice
         let events = detector.accept(at: Date())
         guard !events.isEmpty else { return }
+        acceptedChoice = choice
         question = nil
         log.emit("ask_answered", ["record": true])
         for event in events { await handle(event) }
+    }
+
+    /// The eye on the question: the mode the recording will start in.
+    public func setQuestionMode(_ mode: RecordingMode) {
+        guard var question, question.mode != mode else { return }
+        question.mode = mode
+        self.question = question
+    }
+
+    /// The popover's "Discreta" switch or ⌃⌥⌘H (`via`): the recording goes on in `new`. While the meeting is remembered
+    /// with the mode it leaves, the remembered mode follows.
+    public func setMode(_ new: RecordingMode, via: String) {
+        let old = mode
+        guard new != old else { return }
+        mode = new
+        guard let title = currentTitle else { return }
+        let now = Date()
+        modeTimeline.append((new, now))
+        let since = modeTimeline.first?.at ?? now
+        log.emit("mode_switched", [
+            "from": old.rawValue, "to": new.rawValue, "via": via, "t_s": JSON.number(now.timeIntervalSince(since), 1),
+        ])
+        if memory.follow(title, from: old, to: new, now: now), let key = MeetingKey(title) {
+            log.emit("remember_set", ["mode": new.rawValue, "key": key.isCode ? "code" : "name", "via": "follow"])
+        }
+    }
+
+    /// "Ricorda per questa riunione" for the call being recorded: nil when it cannot be remembered (no name, no code).
+    /// `checked`: remembered with the mode in use.
+    public var rememberState: (checked: Bool, key: MeetingKey)? {
+        guard let title = currentTitle, let key = MeetingKey(title) else { return nil }
+        return (memory.lookup(title)?.mode == mode, key)
+    }
+
+    /// Ticks or clears "Ricorda per questa riunione": remembers the mode in use, or forgets the meeting.
+    public func setRemembered(_ on: Bool) {
+        guard let title = currentTitle, let key = MeetingKey(title) else { return }
+        let kind = key.isCode ? "code" : "name"
+        if on {
+            memory.remember(title, mode: mode)
+            log.emit("remember_set", ["mode": mode.rawValue, "key": kind, "via": "popover"])
+        } else {
+            memory.forget(title)
+            log.emit("remember_forgotten", ["key": kind, "via": "popover"])
+        }
+    }
+
+    /// The recording of `title` is up: its modes are counted from here.
+    func callStarted(title: MeetTitle, at start: Date) {
+        currentTitle = title
+        modeTimeline = [(mode, start)]
     }
 
     /// "Non registrare": nothing is captured; the question stays for a late "Registra" until the call ends.
@@ -411,6 +494,7 @@ public final class RecordingController {
         meta.start = start
         meta.end = end
         meta.durationS = result.durationS
+        meta.modes = CallMeta.spans(modeTimeline, start: start)
         meta.notVisible = hidden.compactMap { interval in
             let from = max(0, interval.start.timeIntervalSince(start)).rounded(1)
             let to = min(result.durationS, interval.end.timeIntervalSince(start)).rounded(1)
@@ -435,6 +519,8 @@ public final class RecordingController {
     }
 
     private func reset(lastFolder: URL?) {
+        currentTitle = nil
+        modeTimeline = []
         folder = nil
         meta = nil
         hidden = []
@@ -506,10 +592,18 @@ public struct CallQuestion: Equatable, Sendable {
     public let id: String
     public let title: MeetTitle
     public var declined: Bool
+    /// The mode the question opened with: the remembered one, else the default.
+    public let preset: ModeChoice
+    /// The mode "Registra" starts in; the eye changes it.
+    public var mode: RecordingMode
 
-    public init(id: String, title: MeetTitle, declined: Bool = false) {
+    public init(id: String, title: MeetTitle, declined: Bool = false, preset: ModeChoice = ModeChoice(.normal, .default)) {
         self.id = id
         self.title = title
         self.declined = declined
+        self.preset = preset
+        mode = preset.mode
     }
+
+    public var choice: ModeChoice { mode == preset.mode ? preset : ModeChoice(mode, .toggled) }
 }

@@ -58,9 +58,9 @@ public enum CallLibrary {
 
     public static func videoState(_ meta: MeetRecorderCore.CallMeta) -> VideoState {
         switch meta.videoState {
-        case .saved: meta.video.map { .saved(URL(fileURLWithPath: $0)) } ?? .undecided
-        case .deleted: .notSaved
-        case .quarantine: meta.videoDeclined ? .notSaved : .undecided
+        case .saved: meta.video.map { .saved(URL(fileURLWithPath: $0)) } ?? .notSaved
+        // A video nobody saved is not saved, also in folders written before that was the default.
+        case .deleted, .quarantine: .notSaved
         }
     }
 
@@ -139,14 +139,15 @@ public enum CallLibrary {
 public enum SessionMapper {
     public static func session(
         status: RecordingController.Status, header: CallHeader?, levels: LiveLevels, recordsDisplay: Bool,
-        frames: Int, bytes: Int64, screenGranted: Bool, now: Date, question: CallPrompt? = nil
+        frames: Int, bytes: Int64, screenGranted: Bool, now: Date, question: CallPrompt? = nil,
+        mode: RecordingModeChoice = .normal, remember: RememberInfo? = nil
     ) -> SessionState {
         let header = header ?? CallHeader(title: nil, code: nil)
         switch status {
         case .recording(let since):
             return .recording(RecordingInfo(
                 header: header, elapsed: max(0, now.timeIntervalSince(since)), micDB: levels.mic, callDB: levels.call,
-                frames: frames, bytes: bytes, recordsPresentedScreen: recordsDisplay))
+                frames: frames, bytes: bytes, recordsPresentedScreen: recordsDisplay, mode: mode, remember: remember))
         case .saving:
             return .saving(header)
         case .idle, .waiting:

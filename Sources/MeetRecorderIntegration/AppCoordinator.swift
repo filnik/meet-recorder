@@ -97,6 +97,8 @@ public final class AppCoordinator {
     private var lastFolderSeen: URL?
     private var lastSlowTick = Date.distantPast
     private var lastMenuBarLabel: MenuBarLabel?
+    /// The controller's mode last applied to the pill, the notification and the confirmation.
+    private var lastMode: RecordingMode = .normal
     private var runnerDone: [CallID: Bool] = [:]
     private var destinations: [CallID: URL] = [:]
     private var notesWindows: [CallID: NotesWindowModel] = [:]
@@ -113,12 +115,13 @@ public final class AppCoordinator {
         self.root = root
         self.defaults = defaults
         self.projectsFile = projectsFile
-        controller = RecordingController(root: root, log: log)
+        controller = RecordingController(root: root, log: log, memory: MeetingMemory(defaults: defaults))
         settings = Self.settingsModel(defaults, projectsFile: projectsFile)
         menu = MenuModel()
         menu.projects = Self.projectOptions(settings.projects)
         applyRecordingStart(settings.recordingStart)
         controller.autoClose = settings.autoClose
+        applyDefaultMode(settings.recordingMode)
         pickDestination = { [weak self] name, fallback, memory in
             await SaveVideoPanel.run(defaultName: name, fallbackFolder: fallback, memory: memory, above: self?.shell?.popoverWindow)
         }
@@ -134,9 +137,7 @@ public final class AppCoordinator {
         NotesSlots(
             row: { [weak self] id in
                 guard let self, let runner = runners[id] else { return nil }
-                var actions = NotesRunActions.runner(runner) { [weak self] in self?.openNotes(id) }
-                actions.retry = { [weak self] in self?.retryNotes(id) }
-                return AnyView(NotesRunSection(runner: runner, actions: actions))
+                return AnyView(NotesRunSection(runner: runner, actions: rowActions(id, runner: runner)))
             },
             status: { [weak self] in
                 guard let self, let (id, runner) = runners.first(where: { $0.value.isRunning }) else { return nil }
@@ -188,14 +189,6 @@ public final class AppCoordinator {
         refreshRecent()
     }
 
-    public func popoverDidClose() {
-        // The first time a row is left undecided it is logged, so "Da decidere" after a relaunch can be traced.
-        for recap in menu.recaps where recap.video == .undecided && !recap.isPending {
-            logDecision(CallFolder(url: URL(fileURLWithPath: recap.id)), "closed_without_choice")
-        }
-        menu.popoverDidClose()
-    }
-
     public func refreshPermissions() async {
         permissions.statuses = await SystemPermissions.statuses(defaults)
     }
@@ -235,11 +228,15 @@ public final class AppCoordinator {
         }
         if let folder = controller.lastFolder, folder != lastFolderSeen {
             lastFolderSeen = folder
-            addRecap(folder)
+            callFinished(folder)
         }
+        applyMode()
+        menu.callMode = Self.callMode(status: status, question: question, mode: controller.mode)
         menu.session = SessionMapper.session(
             status: status, header: header, levels: controller.levels, recordsDisplay: controller.recordsDisplay,
-            frames: frames, bytes: bytes, screenGranted: screenGranted, now: now, question: question.map(Self.prompt))
+            frames: frames, bytes: bytes, screenGranted: screenGranted, now: now, question: question.map(Self.prompt),
+            mode: Self.choice(controller.mode),
+            remember: controller.rememberState.map { RememberInfo(checked: $0.checked, label: $0.key.label, isCode: $0.key.isCode) })
         if case .recording(let since) = status {
             pill.elapsed = now.timeIntervalSince(since)
             pill.micDB = controller.levels.mic
@@ -260,7 +257,11 @@ public final class AppCoordinator {
             header = meta.map(CallLibrary.header)
             frames = 0
             bytes = 0
-            if let header, let folder = controller.currentFolder {
+            lastMode = controller.mode
+            pill.mode = Self.choice(controller.mode)
+            // Discreta shows nothing that says a recording started: no notification, no confirmation, no pill.
+            let discreet = controller.mode == .discreet
+            if !discreet, let header, let folder = controller.currentFolder {
                 startNotificationID = "start-" + folder.path
                 shell?.post(MeetNotifications.recordingStarted(header, callFolder: folder.path), id: "start-" + folder.path)
             }
@@ -271,7 +272,7 @@ public final class AppCoordinator {
             recordingActive = true
             if confirmPending {
                 confirmPending = false
-                if !(pillOverride ?? settings.floatingPanel) { showConfirmation(.started, now: Date()) }
+                if !discreet && !(pillOverride ?? settings.floatingPanel) { showConfirmation(.started, now: Date()) }
             }
             updatePill()
             hotKeys.register(.mark) { [weak self] in self?.handle(.mark) }
@@ -279,6 +280,7 @@ public final class AppCoordinator {
                 guard let self else { return }
                 handle(.setRecordsPresentedScreen(!controller.recordsDisplay))
             }
+            hotKeys.register(.discreet) { [weak self] in self?.toggleMode(via: "hotkey") }
         case .saving:
             confirmPending = false
             clearConfirmation()
@@ -333,7 +335,8 @@ public final class AppCoordinator {
 
     /// The question panels ("Call rilevata", "La call sembra finita") are always on screen; the recording pill follows
     /// "Pannello durante la registrazione". × or "Mostra pannello" decide for this call. A call that is not asked about
-    /// or recorded any more forgets that choice.
+    /// or recorded any more forgets that choice. In Discreta the recording pill never shows, and the popover does not
+    /// offer it.
     func updatePill() {
         guard pill.prompt != nil || pill.endPrompt != nil || recordingActive || pill.confirmation != nil else {
             if !controller.isStarting { pillOverride = nil }
@@ -342,9 +345,11 @@ public final class AppCoordinator {
             pillPanel?.hide()
             return
         }
-        let wanted = pill.endPrompt != nil || (pillOverride ?? (recordingActive ? settings.floatingPanel : true))
+        let hiddenByMode = recordingActive && controller.mode == .discreet && pill.prompt == nil
+        let wanted = pill.endPrompt != nil
+            || !hiddenByMode && (pillOverride ?? (recordingActive ? settings.floatingPanel : true))
         let confirming = pill.confirmation != nil
-        menu.pillHidden = !wanted
+        menu.pillHidden = !wanted && !hiddenByMode
         pillShown = wanted && !confirming
         if wanted || confirming {
             pillPanel = pillPanel ?? makePillPanel(pill, sink)
@@ -386,7 +391,70 @@ public final class AppCoordinator {
     static func prompt(_ question: CallQuestion) -> CallPrompt {
         CallPrompt(
             id: question.id, header: CallHeader(title: question.title.name, code: question.title.code),
-            declined: question.declined)
+            declined: question.declined, mode: choice(question.mode))
+    }
+
+    // MARK: Modes
+
+    static func choice(_ mode: RecordingMode) -> RecordingModeChoice {
+        switch mode {
+        case .normal: .normal
+        case .discreet: .discreet
+        }
+    }
+
+    static func core(_ choice: RecordingModeChoice) -> RecordingMode {
+        switch choice {
+        case .normal: .normal
+        case .discreet: .discreet
+        }
+    }
+
+    /// The menu bar's mode: the recording's while it records or saves, the open question's while it asks, else nil
+    /// (the default).
+    static func callMode(status: RecordingController.Status, question: CallQuestion?, mode: RecordingMode) -> RecordingModeChoice? {
+        switch status {
+        case .recording, .saving: return choice(mode)
+        case .idle, .waiting: return question.flatMap { $0.declined ? nil : choice($0.mode) }
+        }
+    }
+
+    /// ⌃⌥⌘H: the other mode, for the recording in progress.
+    func toggleMode(via: String) {
+        controller.setMode(controller.mode == .discreet ? .normal : .discreet, via: via)
+        refresh(now: Date())
+    }
+
+    /// A switch while recording: to Discreta the start notification and confirmation go and the pill hides; back to
+    /// Normale the pill follows the setting again. No new notification: the recording did not start now.
+    func applyMode() {
+        let mode = controller.mode
+        pill.mode = Self.choice(mode)
+        guard mode != lastMode else { return }
+        lastMode = mode
+        guard recordingActive else { return }
+        if mode == .discreet {
+            if let id = startNotificationID {
+                shell?.removeNotification(id: id)
+                startNotificationID = nil
+            }
+            if pill.confirmation == .started { clearConfirmation() }
+        }
+        updatePill()
+    }
+
+    private func applyDefaultMode(_ choice: RecordingModeChoice) {
+        controller.defaultMode = Self.core(choice)
+        menu.defaultMode = choice
+    }
+
+    /// "Riunioni ricordate" in Settings, from the defaults.
+    func refreshRememberedMeetings() {
+        settings.rememberedMeetings = Self.rememberedRows(controller.memory)
+    }
+
+    static func rememberedRows(_ memory: MeetingMemory) -> [RememberedMeetingRow] {
+        memory.all.map { RememberedMeetingRow(id: $0.id, name: $0.name, code: $0.code, mode: choice($0.mode)) }
     }
 
     /// "Note pronte": the notification and the "Documento" window, once per run.
@@ -429,6 +497,25 @@ public final class AppCoordinator {
             if Self.isAsked(id, current: controller.question) { recordAsked() }
         case .dontRecordCall(let id):
             if Self.isAsked(id, current: controller.question) { controller.declineAskedCall() }
+        case .setPromptMode(let id, let mode):
+            guard Self.isAsked(id, current: controller.question) else { return }
+            controller.setQuestionMode(Self.core(mode))
+            refresh(now: Date())
+        case .setRecordingMode(let mode):
+            controller.setMode(Self.core(mode), via: "switch")
+            refresh(now: Date())
+        case .rememberMeeting(let on):
+            controller.setRemembered(on)
+            refreshRememberedMeetings()
+            refresh(now: Date())
+        case .forgetMeeting(let id):
+            controller.memory.forget(id: id)
+            log.emit("remember_forgotten", ["key": id.hasPrefix("code:") ? "code" : "name", "via": "settings"])
+            refreshRememberedMeetings()
+        case .setRememberedMode(let id, let mode):
+            controller.memory.setMode(id: id, mode: Self.core(mode))
+            log.emit("remember_set", ["mode": Self.core(mode).rawValue, "key": id.hasPrefix("code:") ? "code" : "name", "via": "settings"])
+            refreshRememberedMeetings()
         case .closeEndedCall(let id):
             if controller.endQuestion?.id == id { Task { await controller.closeEndedCall() } }
         case .keepRecording(let id):
@@ -467,9 +554,7 @@ public final class AppCoordinator {
             }
         case .showInFinder(let id):
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id)])
-        case .closeRecap(let id):
-            guard let recap = recap(id) else { return }
-            if recap.video == .undecided { keepInQuarantine(recap) }
+        case .minimizeRecap(let id):
             removeRecap(id)
         case .mark:
             guard case .recording(let since) = controller.status else { return }
@@ -530,6 +615,19 @@ public final class AppCoordinator {
 
     func recap(_ id: CallID) -> RecapModel? { menu.recaps.first { $0.id == id } }
 
+    /// A call just recorded: its video starts as not saved, as after "Non salvare" (the same quarantine and delete
+    /// date), and it becomes a recap row.
+    func callFinished(_ url: URL) {
+        let folder = CallFolder(url: url)
+        do {
+            try folder.keepInQuarantine(days: settings.quarantineDays, declined: true)
+            logDecision(folder, "default_not_saved")
+        } catch {
+            logDecision(folder, "default_not_saved", error: error)
+        }
+        addRecap(url)
+    }
+
     /// A finished call, or an older one reopened from "Ultimi 7 giorni", becomes a recap row at the top.
     func addRecap(_ folder: URL) {
         guard recap(folder.path) == nil, let call = CallLibrary.read(folder) else { return }
@@ -539,8 +637,9 @@ public final class AppCoordinator {
         if runners[recap.id] == nil, let runner = NotesRunner.restored(callFolder: folder) {
             runners[recap.id] = runner
             runnerDone[recap.id] = if case .done = runner.state { true } else { false }
-            recap.notes = Self.needsNewRequest(runner.state) ? .choosing : .started
         }
+        // Also a row minimized and reopened in the same session: its run is still in `runners`.
+        if let runner = runners[recap.id] { recap.notes = Self.needsNewRequest(runner.state) ? .choosing : .started }
         refreshVideoAvailability(recap)
         menu.recaps.insert(recap, at: 0)
         saveOpenRecaps()
@@ -552,19 +651,6 @@ public final class AppCoordinator {
         destinations[id] = nil
         saveOpenRecaps()
         refreshRecent()
-    }
-
-    /// The row is closed with the video undecided: it stays in quarantine, not declined.
-    private func keepInQuarantine(_ recap: RecapModel) {
-        let folder = CallFolder(url: URL(fileURLWithPath: recap.id))
-        do {
-            try folder.keepInQuarantine(days: settings.quarantineDays)
-            logDecision(folder, "closed_without_choice")
-        } catch {
-            logDecision(folder, "closed_without_choice", error: error)
-        }
-        if let meta = try? folder.readMeta() { recap.quarantineUntil = meta.deleteAfter }
-        if recap.video == .undecided { recap.video = .notSaved }
     }
 
     /// "Ultimi 7 giorni": the call comes back as a recap row with its video actions, and its notes window opens too
@@ -803,10 +889,26 @@ public final class AppCoordinator {
         }
     }
 
-    /// The "Documento" window of a call, with its run when there is one.
-    func openNotes(_ id: CallID) {
+    /// The buttons of the row's notes: "Apri le note", "Trascrizione" and "Apri trascrizione" open the window on their
+    /// tab; "Rifai le note" may go back to the project choice.
+    func rowActions(_ id: CallID, runner: NotesRunner) -> NotesRunActions {
+        var actions = NotesRunActions.runner(runner, openNotes: { [weak self] in self?.openNotesFromRow(id, tab: .notes) }) {
+            [weak self] in self?.openNotesFromRow(id, tab: .transcript)
+        }
+        actions.retry = { [weak self] in self?.retryNotes(id) }
+        return actions
+    }
+
+    private func openNotesFromRow(_ id: CallID, tab: NotesWindowModel.Tab) {
+        shell?.closePopover()
+        openNotes(id, tab: tab)
+    }
+
+    /// The "Documento" window of a call, with its run when there is one, in front; on `tab` when given.
+    func openNotes(_ id: CallID, tab: NotesWindowModel.Tab? = nil) {
         let model = notesWindows[id] ?? NotesWindowModel(callFolder: URL(fileURLWithPath: id), runner: runners[id])
         if model.runner == nil, let runner = runners[id] { model.runner = runner }
+        if let tab { model.tab = tab }
         model.onRetry = { [weak self] in self?.retryNotes(id, showChoice: true) }
         model.reload()
         notesWindows[id] = model
@@ -825,7 +927,9 @@ public final class AppCoordinator {
             quarantineDays: MeetRecorderCore.Settings.quarantineDays(defaults),
             recordingStart: MeetRecorderCore.Settings.recordingStart(defaults) == .automatic ? .automatic : .ask,
             floatingPanel: MeetRecorderCore.Settings.floatingPanel(defaults),
-            autoClose: MeetRecorderCore.Settings.autoClose(defaults))
+            autoClose: MeetRecorderCore.Settings.autoClose(defaults),
+            recordingMode: choice(MeetRecorderCore.Settings.recordingMode(defaults)),
+            rememberedMeetings: rememberedRows(MeetingMemory(defaults: defaults)))
     }
 
     private func applyRecordingStart(_ choice: RecordingStartChoice) {
@@ -858,8 +962,10 @@ public final class AppCoordinator {
         defaults.set(settings.recordingStart.rawValue, forKey: MeetRecorderCore.Settings.recordingStartKey)
         defaults.set(settings.floatingPanel, forKey: MeetRecorderCore.Settings.floatingPanelKey)
         defaults.set(settings.autoClose, forKey: MeetRecorderCore.Settings.autoCloseKey)
+        defaults.set(settings.recordingMode.rawValue, forKey: MeetRecorderCore.Settings.recordingModeKey)
         applyRecordingStart(settings.recordingStart)
         controller.autoClose = settings.autoClose
+        applyDefaultMode(settings.recordingMode)
         updatePill()
         menu.projects = Self.projectOptions(settings.projects)
         for recap in menu.recaps where recap.notes == .choosing {

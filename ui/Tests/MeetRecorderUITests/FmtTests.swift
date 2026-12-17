@@ -70,11 +70,6 @@ struct SizeFormattingTests {
 }
 
 struct QuarantineTextTests {
-    @Test func quarantineDateWithArticle() {
-        #expect(Fmt.quarantine(until: date(12, 14), pending: false, calendar: rome) == "Resta in quarantena fino al 14 dic, poi si cancella")
-        #expect(Fmt.quarantine(until: date(12, 14), pending: true, calendar: rome) == "Se non scegli, resta in quarantena fino al 14 dic, poi si cancella")
-    }
-
     @Test(arguments: [(1, "all'1 gen"), (8, "all'8 gen"), (11, "all'11 gen"), (18, "al 18 gen"), (2, "al 2 gen")] as [(Int, String)])
     func articleElidesBeforeUnoOttoUndici(day: Int, expected: String) {
         let date = rome.date(from: DateComponents(year: 2027, month: 1, day: day, hour: 9))!

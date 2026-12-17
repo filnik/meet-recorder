@@ -28,8 +28,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private var settingsWindow: NSWindow?
     private var permissionsWindow: NSWindow?
     private var notesWindows: [URL: NSWindow] = [:]
+    /// A window keeps only a weak reference to its delegate.
+    private var notesDelegates: [URL: NotesWindowDelegate] = [:]
     private var holds = HoldCounter()
     private var appearanceObservation: NSKeyValueObservation?
+    /// The pulse of the asking ring in Normale: frames rendered once, swapped by a timer.
+    private var pulseTimer: Timer?
+    private var pulseFrames: [NSImage] = []
+    private var pulseIndex = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         coordinator.shell = self
@@ -77,13 +83,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     private func redrawStatusItem() {
-        guard let button = statusItem?.button else { return }
-        StatusItemLabel.apply(coordinator.menu.menuBarState, to: button)
+        statusItemChanged(coordinator.menu.menuBarState)
     }
 
     func statusItemChanged(_ state: MenuBarState) {
         guard let button = statusItem?.button else { return }
         StatusItemLabel.apply(state, to: button)
+        updatePulse(state, button: button)
+    }
+
+    /// While a call asks in Normale the outer red ring pulses, unless Reduce Motion is on (then it stays as drawn).
+    private func updatePulse(_ state: MenuBarState, button: NSStatusBarButton) {
+        pulseTimer?.invalidate()
+        pulseTimer = nil
+        guard state.label.pulses, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        pulseFrames = StatusItemLabel.pulseFrames(state, for: button)
+        pulseIndex = 0
+        guard !pulseFrames.isEmpty else { return }
+        pulseTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let button = self.statusItem?.button, !self.pulseFrames.isEmpty else { return }
+                self.pulseIndex = (self.pulseIndex + 1) % self.pulseFrames.count
+                button.image = self.pulseFrames[self.pulseIndex]
+            }
+        }
     }
 
     func showPopover() {
@@ -105,17 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         popover.behavior = holds.isHeld ? .applicationDefined : .transient
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        coordinator.popoverDidClose()
-    }
-
     // MARK: Windows
 
     func showSettings() {
         let window = settingsWindow ?? makeWindow(
             title: "Impostazioni", content: SettingsView(model: coordinator.settings, onAction: coordinator.sink))
         settingsWindow = window
-        present(window)
+        presentUnderMenuBar(window)
     }
 
     func showPermissions() {
@@ -123,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             title: "Meet Recorder", content: PermissionsView(model: coordinator.permissions, onAction: coordinator.sink))
         permissionsWindow = window
         Task { await coordinator.refreshPermissions() }
-        present(window)
+        presentUnderMenuBar(window)
     }
 
     func closePermissions() {
@@ -145,6 +164,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             window.setContentSize(NSSize(width: 760, height: 820))
             window.center()
             window.setFrameAutosaveName("notes")
+            let delegate = NotesWindowDelegate(model: model)
+            window.delegate = delegate
+            self.notesDelegates[key] = delegate
             return window
         }()
         notesWindows[key] = window
@@ -158,13 +180,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         window.title = title
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
-        window.center()
         return window
     }
 
     private func present(_ window: NSWindow) {
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Settings and the permissions window open like a menu of the status item, every time: under the menu bar of
+    /// the icon's screen, lined up with the icon, with no saved frame.
+    private func presentUnderMenuBar(_ window: NSWindow) {
+        PanelPlacement.placeUnderMenuBar(window, statusItemWindow: statusItem?.button?.window)
+        present(window)
     }
 
     // MARK: Notifications

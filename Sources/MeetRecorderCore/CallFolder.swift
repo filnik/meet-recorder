@@ -26,6 +26,22 @@ public struct CallMeta: Codable, Sendable, Equatable {
         }
     }
 
+    /// One span per mode in use, from `startS` until the next span or the end.
+    public struct ModeSpan: Codable, Sendable, Equatable {
+        public var mode: RecordingMode
+        public var startS: Double
+
+        public init(mode: RecordingMode, startS: Double) {
+            self.mode = mode
+            self.startS = startS
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case mode
+            case startS = "start_s"
+        }
+    }
+
     public var version = 1
     public var title: String?
     public var meetCode: String?
@@ -40,11 +56,13 @@ public struct CallMeta: Codable, Sendable, Equatable {
     public var interruptedAtS: Double?
     /// "Non salvare" was chosen: the video stays in quarantine and the recap row remembers it after a relaunch.
     public var videoDeclined: Bool
+    /// The modes the call was recorded in; empty in files written before the modes existed.
+    public var modes: [ModeSpan]
 
     public init(
         title: String?, meetCode: String?, start: Date, end: Date? = nil, durationS: Double = 0, video: String?,
         videoState: VideoState = .quarantine, deleteAfter: Date, notVisible: [Interval] = [], interruptedAtS: Double? = nil,
-        videoDeclined: Bool = false
+        videoDeclined: Bool = false, modes: [ModeSpan] = []
     ) {
         self.title = title
         self.meetCode = meetCode
@@ -57,6 +75,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         self.notVisible = notVisible
         self.interruptedAtS = interruptedAtS
         self.videoDeclined = videoDeclined
+        self.modes = modes
     }
 
     enum CodingKeys: String, CodingKey {
@@ -68,6 +87,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         case notVisible = "not_visible"
         case interruptedAtS = "interrupted_at_s"
         case videoDeclined = "video_declined"
+        case modes
     }
 
     public init(from decoder: Decoder) throws {
@@ -85,6 +105,20 @@ public struct CallMeta: Codable, Sendable, Equatable {
         interruptedAtS = try c.decodeIfPresent(Double.self, forKey: .interruptedAtS)
         // Written by older builds without it.
         videoDeclined = try c.decodeIfPresent(Bool.self, forKey: .videoDeclined) ?? false
+        modes = try c.decodeIfPresent([ModeSpan].self, forKey: .modes) ?? []
+    }
+
+    /// The spans of a timeline of modes (each with when it began), counted from `start`: a mode chosen before the first
+    /// frame starts at 0, and a mode equal to the one before it adds nothing.
+    public static func spans(_ timeline: [(mode: RecordingMode, at: Date)], start: Date) -> [ModeSpan] {
+        var spans: [ModeSpan] = []
+        for entry in timeline {
+            let at = max(0, entry.at.timeIntervalSince(start)).rounded(1)
+            if let last = spans.last, last.startS >= at { spans.removeLast() }
+            if spans.last?.mode == entry.mode { continue }
+            spans.append(ModeSpan(mode: entry.mode, startS: at))
+        }
+        return spans
     }
 
     // Nullable keys are written as null, never left out.
@@ -102,6 +136,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         try c.encode(notVisible, forKey: .notVisible)
         try c.encode(interruptedAtS, forKey: .interruptedAtS)
         try c.encode(videoDeclined, forKey: .videoDeclined)
+        try c.encode(modes, forKey: .modes)
     }
 }
 
@@ -173,7 +208,7 @@ public struct CallFolder: Sendable {
 
     /// Creates the folder (adding " (2)", " (3)"… when the name is taken), writes `meta.json` and points `latest` at it.
     public static func create(
-        root: URL, start: Date, title: MeetTitle, days: Double = Settings.retentionDays
+        root: URL, start: Date, title: MeetTitle, days: Double = Settings.retentionDays, mode: RecordingMode = .normal
     ) throws -> (CallFolder, CallMeta) {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -188,7 +223,7 @@ public struct CallFolder: Sendable {
         let folder = CallFolder(url: candidate)
         let meta = CallMeta(
             title: title.name, meetCode: title.code, start: start, video: folder.video.path,
-            deleteAfter: start.addingTimeInterval(days * 86400))
+            deleteAfter: start.addingTimeInterval(days * 86400), modes: [CallMeta.ModeSpan(mode: mode, startS: 0)])
         try folder.write(meta)
         try folder.pointLatest(root: root)
         return (folder, meta)

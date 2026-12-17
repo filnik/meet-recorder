@@ -160,7 +160,7 @@ struct CapsuleButtonStyle: ButtonStyle {
     }
 }
 
-/// Text-only button ("Mostra nel Finder", "Chiudi").
+/// Text-only button ("Mostra nel Finder", "Minimizza").
 struct TextButtonStyle: ButtonStyle {
     var color: Color
     var size: CGFloat = 12
@@ -243,6 +243,133 @@ struct SmallSwitchStyle: ToggleStyle {
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(configuration.isOn ? "1" : "0")
         .accessibilityAction { configuration.isOn.toggle() }
+    }
+}
+
+// MARK: Checkbox
+
+/// The small checkbox of the recording card (14 × 14), with its label beside it.
+struct SmallCheckboxStyle: ToggleStyle {
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = scheme == .dark
+        HStack(spacing: 7) {
+            RoundedRectangle(cornerRadius: 4)
+                .fill(configuration.isOn ? Color.accentBlue : dark ? .white.opacity(0.1) : .white)
+                .overlay {
+                    if configuration.isOn {
+                        Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(.white)
+                    } else {
+                        RoundedRectangle(cornerRadius: 4).strokeBorder(dark ? .white.opacity(0.3) : .black.opacity(0.3), lineWidth: 0.5)
+                    }
+                }
+                .frame(width: 14, height: 14)
+                .compositingGroup()
+                .shadow(color: !dark && !configuration.isOn ? .black.opacity(0.06) : .clear, radius: 1, y: 1)
+            configuration.label
+        }
+        .contentShape(.rect)
+        .onTapGesture { configuration.isOn.toggle() }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "1" : "0")
+        .accessibilityAction { configuration.isOn.toggle() }
+    }
+}
+
+// MARK: Mode marks
+
+/// A circle with a minus or a plus: the sign of Discreta outside the menu bar.
+struct CircleSign: View {
+    var plus = true
+    var size: CGFloat
+    var lineWidth: CGFloat
+    var color: Color
+
+    var body: some View {
+        let diameter = size * 13.6 / 16
+        let arm = size * 6.2 / 16
+        ZStack {
+            Circle().stroke(color, lineWidth: lineWidth).frame(width: diameter, height: diameter)
+            Capsule().fill(color).frame(width: arm + lineWidth, height: lineWidth)
+            if plus { Capsule().fill(color).frame(width: lineWidth, height: arm + lineWidth) }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The small sign of a mode: the ring with a red dot (Normale) or the plus in a circle (Discreta).
+struct ModeGlyph: View {
+    var mode: RecordingModeChoice
+    var size: CGFloat
+    var color: Color
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        switch mode {
+        case .normal:
+            AppMark(size: size, ringColor: color, dotColor: scheme == .dark ? .pillRed : .recRed, dotRatio: 0.425, lineWidth: size * 1.6 / 16)
+        case .discreet:
+            CircleSign(size: size, lineWidth: size * 1.5 / 16, color: color)
+        }
+    }
+}
+
+/// "Normale" / "Discreta" in the recording card.
+struct ModeTag: View {
+    var mode: RecordingModeChoice
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let p = Palette.of(scheme)
+        Text(mode.label)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(p.tagText)
+            .padding(.horizontal, 7)
+            .frame(height: 18)
+            .background(p.tagBg, in: .capsule)
+            .fixedSize()
+    }
+}
+
+/// The two-segment control of "Modalità" in Settings.
+struct ModeSegments: View {
+    @Binding var selection: RecordingModeChoice
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        let p = Palette.of(scheme)
+        HStack(spacing: 2) {
+            ForEach(RecordingModeChoice.allCases, id: \.self) { mode in
+                let selected = mode == selection
+                Button { selection = mode } label: {
+                    HStack(spacing: 5) {
+                        ModeGlyph(mode: mode, size: 11, color: p.fg)
+                        Text(mode.label).font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    }
+                    .foregroundStyle(p.fg)
+                    .padding(.leading, 8).padding(.trailing, 10)
+                    .frame(height: 20)
+                    .background(selected ? (dark ? Color.white.opacity(0.22) : .white) : .clear, in: .rect(cornerRadius: 5))
+                    .overlay {
+                        if selected && !dark { RoundedRectangle(cornerRadius: 5).strokeBorder(.black.opacity(0.06), lineWidth: 0.5) }
+                    }
+                    .compositingGroup()
+                    .shadow(color: selected ? .black.opacity(dark ? 0.3 : 0.14) : .clear, radius: 1, y: 1)
+                    .contentShape(.rect(cornerRadius: 5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(dark ? Color.white.opacity(0.08) : .black.opacity(0.06), in: .rect(cornerRadius: 7))
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Modalità")
     }
 }
 

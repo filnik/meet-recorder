@@ -43,9 +43,10 @@ struct CallFolderTests {
         let json = try jsonObject(folder.meta)
         let keys: Set<String> = [
             "version", "title", "meet_code", "start", "end", "duration_s", "video", "video_state", "delete_after", "not_visible",
-            "interrupted_at_s", "video_declined",
+            "interrupted_at_s", "video_declined", "modes",
         ]
         #expect(Set(json.keys) == keys)
+        #expect(json["modes"] as? [[String: AnyHashable]] == [["mode": "normal", "start_s": 0]])
         #expect(json["version"] as? Int == 1)
         #expect(json["title"] is NSNull)
         #expect(json["meet_code"] as? String == "abc-defg-hij")
@@ -55,6 +56,28 @@ struct CallFolderTests {
         #expect(json["video"] as? String == folder.video.path)
         let meta = try folder.readMeta()
         #expect(abs(meta.deleteAfter.timeIntervalSince(start) - 7 * 86400) < 1)
+    }
+
+    @Test func `a discreet call starts its modes in Discreta and an old meta without modes reads none`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        let (folder, meta) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"), mode: .discreet)
+        #expect(meta.modes == [CallMeta.ModeSpan(mode: .discreet, startS: 0)])
+        var json = try jsonObject(folder.meta)
+        json.removeValue(forKey: "modes")
+        try JSONSerialization.data(withJSONObject: json).write(to: folder.meta)
+        #expect(try folder.readMeta().modes.isEmpty)
+    }
+
+    @Test func `mode spans count from the start and drop repeats and switches undone at once`() {
+        let spans = CallMeta.spans([
+            (.normal, start.addingTimeInterval(-3)), (.discreet, start.addingTimeInterval(62.04)),
+            (.discreet, start.addingTimeInterval(70)), (.normal, start.addingTimeInterval(130)),
+            (.discreet, start.addingTimeInterval(130.02)),
+        ], start: start)
+        #expect(spans == [
+            CallMeta.ModeSpan(mode: .normal, startS: 0), CallMeta.ModeSpan(mode: .discreet, startS: 62),
+        ])
     }
 
     @Test func `markers json holds a version and markers with time and note`() throws {

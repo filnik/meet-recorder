@@ -10,6 +10,7 @@ public struct PillView: View {
     var onEditorEnd: @MainActor () -> Void = {}
     @Environment(\.colorScheme) private var scheme
     @Environment(\.renderOptions) private var render
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var noteFocused: Bool
 
     public init(model: PillModel, onAction: ActionSink) {
@@ -43,8 +44,10 @@ public struct PillView: View {
         .environment(\.colorScheme, .dark)
     }
 
+    /// The question about a call found, with the eye that picks the mode; in Discreta "Registra" has no red.
     private func question(_ prompt: CallPrompt) -> some View {
-        HStack(spacing: 12) {
+        let discreet = prompt.mode == .discreet
+        return HStack(spacing: 12) {
             HStack(spacing: 7) {
                 Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5).frame(width: 10, height: 10)
                 Text("Call rilevata: \(prompt.header.displayName)")
@@ -52,6 +55,7 @@ public struct PillView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: 240, alignment: .leading)
+                    .help("Call rilevata: \(prompt.header.displayName)")
             }
             HStack(spacing: 6) {
                 Button { onAction(.dontRecordCall(prompt.id)) } label: {
@@ -62,14 +66,30 @@ public struct PillView: View {
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                Button { onAction(.setPromptMode(prompt.id, prompt.mode.toggled)) } label: {
+                    Image(systemName: discreet ? "eye.slash" : "eye")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 26, height: 26)
+                        .background(.white.opacity(discreet ? 0.3 : 0.16), in: .circle)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Modalità discreta")
+                .accessibilityAddTraits(discreet ? .isSelected : [])
+                .help(prompt.mode.label)
                 Button { onAction(.recordCall(prompt.id)) } label: {
                     HStack(spacing: 5) {
-                        Circle().fill(.white).frame(width: 7, height: 7)
+                        if discreet {
+                            CircleSign(size: 11, lineWidth: 1.2, color: Color(hex: 0x1C1C1E))
+                        } else {
+                            Circle().fill(.white).frame(width: 7, height: 7)
+                        }
                         Text("Registra").font(.system(size: 12, weight: .semibold))
                     }
+                    .foregroundStyle(discreet ? Color(hex: 0x1C1C1E) : .white)
                     .padding(.leading, 9).padding(.trailing, 11)
                     .frame(height: 26)
-                    .background(Color.pillRed, in: .capsule)
+                    .background(discreet ? Color.white.opacity(0.92) : Color.pillRed, in: .capsule)
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
@@ -90,26 +110,27 @@ public struct PillView: View {
         .accessibilityLabel("Call rilevata: \(prompt.header.displayName)")
     }
 
+    /// "La call sembra finita": the countdown in the text and in a ring that drains; in Discreta, no red.
     private func endQuestion(_ end: EndPrompt) -> some View {
         HStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Circle().fill(Color.pillRed).frame(width: 8, height: 8)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("La call sembra finita").font(.system(size: 13, weight: .semibold))
-                    Group {
-                        if let closesAt = end.closesAt {
-                            if render.isStatic {
-                                Text(Self.closing(closesAt.timeIntervalSinceNow))
-                            } else {
-                                TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                                    Text(Self.closing(closesAt.timeIntervalSince(context.date)))
-                                }
-                            }
-                        } else {
-                            Text("Continuo a registrare finché non rispondi")
+            Group {
+                if let closesAt = end.closesAt {
+                    if render.isStatic {
+                        endCountdown(closesAt: closesAt, now: Date())
+                    } else if reduceMotion {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            endCountdown(closesAt: closesAt, now: context.date)
+                        }
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                            endCountdown(closesAt: closesAt, now: context.date)
                         }
                     }
-                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
+                } else {
+                    HStack(spacing: 12) {
+                        endCentre(size: 22, manual: true)
+                        endText(Self.endSubtitle(remaining: nil))
+                    }
                 }
             }
             HStack(spacing: 6) {
@@ -122,21 +143,23 @@ public struct PillView: View {
                 }
                 .buttonStyle(.plain)
                 Button { onAction(.closeEndedCall(end.id)) } label: {
-                    HStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: 1.5).fill(.white).frame(width: 7, height: 7)
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2).frame(width: 8, height: 8)
                         Text("Chiudi ora").font(.system(size: 12, weight: .semibold))
                     }
-                    .padding(.leading, 9).padding(.trailing, 11)
+                    .foregroundStyle(model.mode == .discreet ? Color(hex: 0x1C1C1E) : .white)
+                    .padding(.leading, 10).padding(.trailing, 11)
                     .frame(height: 26)
-                    .background(Color.pillRed, in: .capsule)
+                    .background(model.mode == .discreet ? Color.white.opacity(0.92) : Color.pillRed, in: .capsule)
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.leading, 4)
         }
         .foregroundStyle(.white)
-        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
-        .frame(minHeight: 36)
+        .padding(.leading, 12).padding(.trailing, 7).padding(.vertical, 7)
+        .frame(minHeight: 48)
         .background(background, in: .rect(cornerRadius: 18))
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(edge, lineWidth: 0.5) }
         .compositingGroup()
@@ -147,9 +170,57 @@ public struct PillView: View {
         .accessibilityLabel("La call sembra finita")
     }
 
-    /// "Chiudo la registrazione tra 7 s", counting down to the closing.
-    static func closing(_ remaining: TimeInterval) -> String {
-        "Chiudo la registrazione tra \(max(0, Int(remaining.rounded(.up)))) s"
+    private func endCountdown(closesAt: Date, now: Date) -> some View {
+        let remaining = closesAt.timeIntervalSince(now)
+        return HStack(spacing: 12) {
+            ZStack {
+                Circle().stroke(.white.opacity(0.22), lineWidth: 2)
+                Circle().trim(from: 0, to: Self.ringFraction(remaining: remaining))
+                    .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                endCentre(size: 7.2, manual: false)
+            }
+            .frame(width: 19, height: 19)
+            .frame(width: 22, height: 22)
+            .accessibilityElement()
+            .accessibilityLabel("Mancano \(Self.seconds(remaining)) secondi")
+            endText(Self.endSubtitle(remaining: remaining))
+        }
+    }
+
+    /// The red dot of Normale or the white plus of Discreta, in the ring or alone when nothing counts down.
+    @ViewBuilder
+    private func endCentre(size: CGFloat, manual: Bool) -> some View {
+        switch (model.mode, manual) {
+        case (.normal, false): Circle().fill(Color.pillRed).frame(width: size, height: size)
+        case (.normal, true): Circle().fill(Color.pillRed).frame(width: 8, height: 8).frame(width: size, height: size)
+        case (.discreet, false):
+            ZStack {
+                Capsule().fill(.white).frame(width: 7.5, height: 1.5)
+                Capsule().fill(.white).frame(width: 1.5, height: 7.5)
+            }
+        case (.discreet, true): CircleSign(size: 15, lineWidth: 1.3, color: .white).frame(width: size, height: size)
+        }
+    }
+
+    private func endText(_ subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("La call sembra finita").font(.system(size: 13, weight: .semibold))
+            Text(subtitle).font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
+        }
+    }
+
+    /// "Chiudo la registrazione tra 7 s" while it counts down; with "Chiudi da sola" off (`remaining` nil), it waits.
+    static func endSubtitle(remaining: TimeInterval?) -> String {
+        guard let remaining else { return "Continuo a registrare finché non scegli" }
+        return "Chiudo la registrazione tra \(seconds(remaining)) s"
+    }
+
+    static func seconds(_ remaining: TimeInterval) -> Int { max(0, Int(remaining.rounded(.up))) }
+
+    /// What is left of the ring: full at 10 s, empty at 0.
+    static func ringFraction(remaining: TimeInterval, total: TimeInterval = 10) -> Double {
+        max(0, min(1, remaining / total))
     }
 
     private func confirmationView(_ confirmation: PillConfirmation) -> some View {
@@ -410,6 +481,8 @@ final class PillPanel: NSPanel {
         hasShadow = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
+        // The full meeting name of the question is a tooltip, and the panel never makes the app active.
+        allowsToolTipsWhenApplicationIsInactive = true
         isReleasedWhenClosed = false
         isMovableByWindowBackground = true
         animationBehavior = .utilityWindow

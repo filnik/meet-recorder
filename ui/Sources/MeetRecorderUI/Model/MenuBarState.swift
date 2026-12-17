@@ -12,46 +12,59 @@ public struct MenuBarState: Equatable, Sendable {
     }
 
     public var activity: Activity
-    /// Calls waiting for a decision.
-    public var pending: Int
+    /// The mode of the call in progress, else the default one.
+    public var mode: RecordingModeChoice
 
-    public init(activity: Activity, pending: Int = 0) {
+    public init(activity: Activity, mode: RecordingModeChoice = .normal) {
         self.activity = activity
-        self.pending = pending
+        self.mode = mode
     }
 
-    /// The drawable label: which mark, the running time, the badge, and the VoiceOver text.
+    /// The drawable label: which mark, the running time, and the VoiceOver text (the same in both modes).
     public var label: MenuBarLabel {
-        let badge = pending > 0 ? pending : nil
-        let pendingText = pending == 0 ? "" : ", \(pending) call da decidere"
+        let normal = mode == .normal
         switch activity {
         case .idle:
-            return MenuBarLabel(mark: .idle, time: nil, badge: badge, accessibilityLabel: "Meet Recorder, in attesa di Meet" + pendingText)
+            return MenuBarLabel(mark: normal ? .ring : .minus, accessibilityLabel: "Meet Recorder, in attesa di Meet")
         case .asking:
-            return MenuBarLabel(mark: .asking, time: nil, badge: badge, accessibilityLabel: "Meet Recorder, call rilevata, registrare?" + pendingText)
+            return MenuBarLabel(
+                mark: normal ? .askRing : .minus, pulses: normal, accessibilityLabel: "Meet Recorder, call rilevata, registrare?")
         case .recording(let elapsed):
             let time = Fmt.elapsed(elapsed)
-            return MenuBarLabel(mark: .recording, time: time, badge: badge, accessibilityLabel: "Meet Recorder, registrazione \(time)" + pendingText)
+            return MenuBarLabel(
+                mark: normal ? .recordDot : .plus, time: normal ? time : nil, accessibilityLabel: "Meet Recorder, registrazione \(time)")
         case .saving:
-            return MenuBarLabel(mark: .saving, time: nil, badge: badge, accessibilityLabel: "Meet Recorder, salvo gli ultimi file" + pendingText)
+            return MenuBarLabel(mark: normal ? .spinner : .plus, accessibilityLabel: "Meet Recorder, salvo gli ultimi file")
         }
     }
 }
 
 public struct MenuBarLabel: Equatable, Sendable {
     public enum Mark: Equatable, Sendable {
-        /// A minus in a circle.
-        case idle
-        /// A plus in a circle outline: a call waits for the answer.
-        case asking
-        /// A plus cut out of a filled disc.
-        case recording
-        /// A spinning arc around a small minus.
-        case saving
+        /// Normale, idle: a ring in the menu bar's colour.
+        case ring
+        /// Normale, a call waits for the answer: a red ring with a halo that pulses.
+        case askRing
+        /// Normale, recording: the ring with a red dot.
+        case recordDot
+        /// Normale, saving: an arc on a faint ring.
+        case spinner
+        /// Discreta, idle or asking: a minus in a circle.
+        case minus
+        /// Discreta, recording or saving: a plus in a circle.
+        case plus
     }
 
     public var mark: Mark
     public var time: String?
-    public var badge: Int?
+    /// The halo of `askRing` pulses (the status item animates it).
+    public var pulses: Bool
     public var accessibilityLabel: String
+
+    public init(mark: Mark, time: String? = nil, pulses: Bool = false, accessibilityLabel: String) {
+        self.mark = mark
+        self.time = time
+        self.pulses = pulses
+        self.accessibilityLabel = accessibilityLabel
+    }
 }

@@ -126,6 +126,7 @@ struct WindowScene<Content: View>: View {
 
 /// The pill on the wallpaper, under a strip of menu bar.
 struct PillScene<Content: View>: View {
+    var width: CGFloat = 520
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
 
@@ -135,7 +136,7 @@ struct PillScene<Content: View>: View {
             content.padding(.leading, 40).padding(.top, 14)
             Spacer(minLength: 0)
         }
-        .frame(width: 520, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .frame(minHeight: 120, alignment: .top)
         .padding(.bottom, 20)
         .background(Wallpaper())
@@ -157,9 +158,9 @@ render("menubar-states") {
         ("Registrazione", MenuBarState(activity: .recording(elapsed: 768))),
         ("Call rilevata, registrare?", MenuBarState(activity: .asking)),
         ("Salvo gli ultimi file…", MenuBarState(activity: .saving)),
-        ("1 call da decidere", MenuBarState(activity: .idle, pending: 1)),
-        ("Registra, 1 da decidere", MenuBarState(activity: .recording(elapsed: 42), pending: 1)),
-        ("Registra 2:58:13, 2 da decidere", MenuBarState(activity: .recording(elapsed: 10693), pending: 2)),
+        ("Registrazione 9:59:59", MenuBarState(activity: .recording(elapsed: 35999))),
+        ("Discreta, in attesa", MenuBarState(activity: .idle, mode: .discreet)),
+        ("Discreta, registrazione", MenuBarState(activity: .recording(elapsed: 768), mode: .discreet)),
     ]
     VStack(alignment: .leading, spacing: 10) {
         ForEach(states, id: \.0) { caption, state in
@@ -210,6 +211,36 @@ struct MenuBarMarks: View {
 
 render("menubar-marks") { MenuBarMarks() }
 
+/// Both modes in every state, in the scheme of the render: the board of "Modalità".
+struct MenuBarModes: View {
+    var body: some View {
+        let states: [(String, MenuBarState.Activity)] = [
+            ("In attesa", .idle), ("Call rilevata", .asking), ("Registrazione", .recording(elapsed: 768)), ("Salvataggio", .saving),
+        ]
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+            GridRow {
+                Color.clear.frame(width: 1, height: 1)
+                Text("Normale").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Discreta").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            ForEach(states, id: \.0) { caption, activity in
+                GridRow {
+                    Text(caption).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
+                    ForEach(RecordingModeChoice.allCases, id: \.self) { mode in
+                        MenuBarLabelView(state: MenuBarState(activity: activity, mode: mode))
+                            .frame(width: 90, height: 24)
+                            .background { Wallpaper().clipShape(.rect(cornerRadius: 8)) }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(PaletteBackground())
+    }
+}
+
+render("menubar-modes") { MenuBarModes() }
+
 struct PaletteBackground: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View { scheme == .dark ? hex(0x1E1E20) : hex(0xF5F5F7) }
@@ -220,9 +251,23 @@ struct PaletteBackground: View {
 render("popover-idle") { popover(MockData.menu(session: .idle)) }
 render("popover-first-idle") { popover(MockData.menu(session: .idle, recent: [])) }
 render("popover-recording") { popover(MockData.menu(session: .recording(MockData.recording()))) }
+render("popover-recording-discreet") {
+    popover(MockData.menu(
+        session: .recording(MockData.recording(mode: .discreet, remember: RememberInfo(checked: true, label: "abc-defg-hij", isCode: true))),
+        callMode: .discreet))
+}
+render("popover-remember-name") {
+    popover(MockData.menu(
+        session: .recording(MockData.recording(
+            CallHeader(title: "Design review", code: nil), mode: .discreet,
+            remember: RememberInfo(checked: true, label: "Design review", isCode: false))),
+        callMode: .discreet))
+}
+render("popover-rec-max") {
+    popover(MockData.menu(session: .recording(MockData.recording(elapsed: 35999))))
+}
 render("popover-saving") { popover(MockData.menu(session: .saving(orbit))) }
 render("popover-recap") { popover(MockData.menu(session: .idle, recaps: [MockData.recap()])) }
-render("popover-pending") { popover(MockData.menu(session: .idle, recaps: [MockData.recap(pending: true)])) }
 render("popover-interrupted") { popover(MockData.menu(session: .idle, recaps: [MockData.recap(interrupted: true)])) }
 render("popover-asking-pill-hidden") {
     popover(MockData.menu(session: .asking(CallPrompt(id: "q", header: orbit)), pillHidden: true))
@@ -238,7 +283,7 @@ render("popover-asking-declined") {
 render("popover-back-to-back") {
     popover(MockData.menu(
         session: .recording(MockData.recording(MockData.longTitle, elapsed: 42, frames: 2, bytes: 3_000_000)),
-        recaps: [MockData.recap(pending: true)]
+        recaps: [MockData.recap()]
     ))
 }
 render("popover-rec-long") {
@@ -259,7 +304,6 @@ render("popover-notes-slot") {
 
 let rowStates: [(String, @MainActor () -> RecapModel)] = [
     ("recap-ready", { MockData.recap() }),
-    ("recap-pending", { MockData.recap(pending: true) }),
     ("recap-moving", { MockData.recap(video: .moving(progress: 0.63)) }),
     ("recap-saved", { MockData.recap(video: .saved(MockData.savedVideo), question: "Abbiamo fissato la data del rilascio?") }),
     ("recap-copied", { MockData.recap(video: .saved(MockData.savedVideo), feedback: .commandCopied) }),
@@ -291,14 +335,28 @@ render("pill-default") { PillScene { PillView(model: PillModel(elapsed: 768, mic
 render("pill-collapsed") { PillScene { PillView(model: PillModel(elapsed: 768, isCollapsed: true), onAction: ignore) } }
 render("pill-long") { PillScene { PillView(model: PillModel(elapsed: 10693, micDB: -30, callDB: -12), onAction: ignore) } }
 render("pill-prompt") { PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: orbit)), onAction: ignore) } }
+render("pill-prompt-discreet") {
+    PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: orbit, mode: .discreet)), onAction: ignore) }
+}
+render("pill-prompt-long-discreet") {
+    PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: MockData.longTitle, mode: .discreet)), onAction: ignore) }
+}
 render("pill-prompt-long") {
     PillScene { PillView(model: PillModel(prompt: CallPrompt(id: "q", header: MockData.longTitle)), onAction: ignore) }
 }
 render("pill-end") {
-    PillScene { PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: Date().addingTimeInterval(7.4))), onAction: ignore) }
+    PillScene(width: 640) { PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: Date().addingTimeInterval(7.4))), onAction: ignore) }
 }
 render("pill-end-waiting") {
-    PillScene { PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: nil)), onAction: ignore) }
+    PillScene(width: 640) { PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: nil)), onAction: ignore) }
+}
+render("pill-end-discreet") {
+    PillScene(width: 640) {
+        PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: Date().addingTimeInterval(3.6)), mode: .discreet), onAction: ignore)
+    }
+}
+render("pill-end-waiting-discreet") {
+    PillScene(width: 640) { PillView(model: PillModel(elapsed: 2760, endPrompt: EndPrompt(id: "e", closesAt: nil), mode: .discreet), onAction: ignore) }
 }
 render("pill-marker") {
     PillScene {
@@ -309,6 +367,11 @@ render("pill-marker") {
 // MARK: Windows
 
 render("settings") { WindowScene(title: "Impostazioni") { SettingsView(model: MockData.settings(), onAction: ignore) } }
+render("settings-discreet") {
+    WindowScene(title: "Impostazioni") {
+        SettingsView(model: MockData.settings(recordingMode: .discreet, autoClose: false, rememberedMeetings: []), onAction: ignore)
+    }
+}
 render("permissions-first") { WindowScene(title: "Meet Recorder") { PermissionsView(model: PermissionsModel(), onAction: ignore) } }
 render("permissions-ready") {
     WindowScene(title: "Meet Recorder") {

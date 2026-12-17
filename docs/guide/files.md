@@ -15,7 +15,7 @@ The name is the start time and the title from the Meet window, or the meeting co
 | File | What it holds | When |
 |---|---|---|
 | `call.mp4` | The Meet window in HEVC, plus two mono AAC tracks: `call` (the other people) and `mic` (you) | During the call |
-| `meta.json` | Title, meeting code, start and end, length, where the video is, its state (`quarantine`, `saved`, `deleted`), the deletion date, the stretches when Meet was not visible, where an interruption happened | Start and end |
+| `meta.json` | Title, meeting code, start and end, length, where the video is, its state (`quarantine`, `saved`, `deleted`), the deletion date, the stretches when Meet was not visible, where an interruption happened, the recording modes (Normale, Discreta) and when each began | Start and end |
 | `markers.json` | Your marks, with the second and the optional note | When you mark |
 | `frames/`, `sheets/`, `frames-manifest.json` | Keyframes of the Meet window (and of your display, if you turned it on) and contact sheets of 4 × 4 tiles | During the call; manifest and sheets at the end |
 | `levels.json` | The level of each track every 0.1 seconds, in dBFS | At the end |
@@ -33,7 +33,7 @@ The voice activity uses both tracks. With the Mac's speakers, some of the call l
 
 ## Saved videos
 
-**Salva…** moves `call.mp4` to the place you choose and write the new path in `meta.json` (`video_state` is `saved`). **Non salvare** on a saved video moves it back as `call.mp4` (`video_state` `quarantine`, `video_declined` true). The app never deletes a saved video. The rest of the call folder is still deleted when its quarantine ends.
+When a recording ends the video stays in the call folder, not saved (`video_state` `quarantine`, `video_declined` true). **Salva…** moves `call.mp4` to the place you choose and writes the new path in `meta.json` (`video_state` is `saved`). **Non salvare** on a saved video moves it back as `call.mp4` (`video_state` `quarantine`, `video_declined` true). The app never deletes a saved video. The rest of the call folder is still deleted when its quarantine ends.
 
 ## Logs
 

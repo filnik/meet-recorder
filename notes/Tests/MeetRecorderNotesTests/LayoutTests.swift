@@ -28,4 +28,32 @@ struct LayoutTests {
         // No room for one row: the link goes under the buttons, a whole line lower, instead of wrapping beside them.
         #expect(popover.height >= wide.height + size(ShowLogLink {}, width: 400).height)
     }
+
+    private func doneBody(openNotes: (() -> Void)?) -> NotesRunBody {
+        let actions = NotesRunActions(
+            cancel: {}, retry: {}, retryMinute: {}, showLog: {}, openInITerm: {}, openTranscript: {}, openNotes: openNotes)
+        return NotesRunBody(
+            state: .done(NotesSummary(title: "Orbit Daily", decisions: 3, actions: 5, proposals: 1)),
+            accountName: "claude", actions: actions, fixedNow: nil)
+    }
+
+    @Test func theDoneRowHasApriLeNoteAndTrascrizioneOnOneLineUnderTheStepsInsideThePopover() {
+        let steps = size(doneBody(openNotes: nil), width: 330)
+        let row = size(doneBody(openNotes: {}), width: 330)
+        #expect(row.width <= 330)
+        #expect(abs(row.height - (steps.height + 8 + 24)) < 0.5)
+    }
+
+    @Test func aRowTooNarrowForBothButtonsStacksThemAndCutsNoText() {
+        let steps = size(doneBody(openNotes: nil), width: 170)
+        let row = size(doneBody(openNotes: {}), width: 170)
+        #expect(row.width <= 170)
+        #expect(abs(row.height - (steps.height + 8 + 24 + 6 + 24)) < 0.5)
+    }
+
+    @Test func theWindowShowsNoDoneButtons() {
+        let window = size(doneBody(openNotes: nil), width: 380)
+        let steps = size(PhaseList(current: nil, failed: false), width: 380)
+        #expect(abs(window.height - steps.height) < 0.5)
+    }
 }

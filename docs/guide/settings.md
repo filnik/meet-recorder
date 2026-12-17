@@ -1,10 +1,10 @@
 # Settings
 
-Open the popover and choose **Impostazioni…** (Settings…). Changes are saved as you make them.
+Open the popover and choose **Impostazioni…** (Settings…). The window opens like a menu of the menu bar: right under the menu bar of the screen where the app's icon is, lined up with the icon, every time. Changes are saved as you make them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.png">
-  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Avvio della registrazione menu, the Pannello durante la registrazione and Chiudi da sola dopo 10 secondi switches, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
+  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Avvio della registrazione menu, the Modalità control with Normale and Discreta, the Pannello durante la registrazione and Chiudi da sola dopo 10 secondi switches, the Riunioni ricordate list with two meetings, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
 </picture>
 
 <a id="projects"></a>
@@ -48,9 +48,19 @@ The list is stored in `~/Library/Application Support/MeetRecorder/projects.json`
 
 A change applies from the next call.
 
-**Pannello durante la registrazione** (Panel while recording): off by default. It governs only the pill. Off, nothing floats on screen during a recording, only the menu bar icon and the popover, and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> still marks (without the note field). On, the pill with the time, the levels and **Segna** appears during the call, with a **×** to hide it for the rest of that call; **Mostra pannello** in the popover brings it back. The question **Call rilevata** appears on screen whatever this setting says. See [The pill](recording.md#the-pill).
+**Modalità** (Mode): the default mode of a recording, **Normale** (the default) or **Discreta**. Under it, what the chosen mode does: "Pallino rosso e tempo nella barra dei menu" (red dot and time in the menu bar) for Normale; for Discreta "Solo − e + nella barra, niente tempo, pannelli né notifiche. macOS mostra comunque il suo indicatore di registrazione" (only − and + in the menu bar, no time, panels or notifications; macOS still shows its own recording indicator). A meeting you remembered keeps its own mode, and the eye on the question changes it for one call. See [Normale and Discreta](recording.md#normale-and-discreta).
 
-**Chiudi da sola dopo 10 secondi** (Close on its own after 10 seconds): on by default. When the call seems over, the app asks **La call sembra finita** on a floating panel. On, the recording closes when nobody answers within 10 seconds. Off, the app keeps recording and waits for **Chiudi ora** or **Continua a registrare**, up to 30 minutes with no call. See [The end of a call](recording.md#the-end-of-a-call).
+**Pannello durante la registrazione** (Panel while recording): off by default. It governs only the pill. Off, nothing floats on screen during a recording, only the menu bar icon and the popover, and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> still marks (without the note field). On, the pill with the time, the levels and **Segna** appears during the call, with a **×** to hide it for the rest of that call; **Mostra pannello** in the popover brings it back. The question **Call rilevata** appears on screen whatever this setting says. In Discreta the pill never appears. See [The pill](recording.md#the-pill).
+
+**Chiudi da sola dopo 10 secondi** (Close on its own after 10 seconds): on by default. When the call seems over, the app asks **La call sembra finita** on a floating panel. On, "Quando la call sembra finita, chiude se non rispondi": the recording closes when nobody answers within 10 seconds. Off, "Spenta: aspetta la tua risposta": the app keeps recording and waits for **Chiudi ora** or **Continua a registrare**, up to 30 minutes with no call. See [The end of a call](recording.md#the-end-of-a-call).
+
+<a id="remembered-meetings"></a>
+
+## Riunioni ricordate (Remembered meetings)
+
+"La domanda parte con la modalità ricordata, per codice di Meet o, se manca, per nome." The question starts in the remembered mode, matched by Meet code or, when there is none, by name.
+
+Meetings are added with **Ricorda per questa riunione** in the popover during a call (see [Remembering a meeting](recording.md#remembering-a-meeting)). Each row shows the meeting, its code (or **—** when it is remembered by name) and its mode in a menu you can change. **Dimentica** (Forget) removes it. With no meetings the section says "Nessuna riunione ricordata. Si aggiungono dal popover durante la call."
 
 ## Video
 
@@ -60,7 +70,7 @@ A change applies from the next call.
 
 **Giorni prima di cancellare** (Days before deleting): how long an unsaved video and the call's working folder are kept. Default 7. Type a number or use the arrows.
 
-The value applies to calls recorded after the change, and to an older call when you choose **Non salvare** or close its recap. The app also keeps its own log files for one day longer than this.
+The value applies to calls recorded after the change, and to an older call when you choose **Non salvare**. The app also keeps its own log files for one day longer than this.
 
 <a id="title-pattern"></a>
 
@@ -82,7 +92,7 @@ defaults delete dev.neednerd.meetrecorder titlePattern
 
 | What | Where |
 |---|---|
-| Recording start, save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
+| Recording start, mode, remembered meetings, save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
 | Notes projects | `~/Library/Application Support/MeetRecorder/projects.json` |
 
 Both survive a rebuild of the app.

@@ -205,6 +205,11 @@ public final class NotesWindowModel {
         player?.play()
     }
 
+    /// Stops the video where it is and keeps it there: nothing starts it again but a click.
+    public func pausePlayer() {
+        player?.pause()
+    }
+
     public func closePlayer() {
         player?.pause()
         if let timeObserver { player?.removeTimeObserver(timeObserver) }

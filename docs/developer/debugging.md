@@ -29,7 +29,10 @@ Events worth knowing:
 | `capture_ended` | The capture of the window stopped after the call was over (`error`, `in_call_now`): a normal end, no warning | Why a closed Meet window did not show **Registrazione interrotta** |
 | `start_failed`, `rec_error`, `error` | Something failed | The error and whether a retry follows |
 | `meet_hidden`, `meet_visible` | The recorded window stops or starts showing Meet | |
-| `video_decision` | Every choice about a video | `folder`, `action` (`save`, `decline`, `restore`, `cancelled_save_panel`, `closed_without_choice`) and `outcome` (`ok`, or `error` with `error`): what was pressed and whether `meta.json` took it |
+| `video_decision` | Every choice about a video, and the default at the end of a call | `folder`, `action` (`default_not_saved` when the recording ends, `save`, `decline`, `restore`, `cancelled_save_panel`) and `outcome` (`ok`, or `error` with `error`): what was pressed and whether `meta.json` took it |
+| `mode_chosen` | A recording started | `mode` (`normal`, `discreet`), `source` (`default`, `remembered`, `toggled` with the eye) and `folder` |
+| `mode_switched` | The mode changed during a recording | `from`, `to`, `via` (`switch` in the popover, `hotkey` for ⌃⌥⌘H) and `t_s` from the start of the call |
+| `remember_set`, `remember_forgotten` | A meeting was remembered or forgotten | `key` (`code` or `name`), `mode`, and `via` (`popover`, `settings`, or `follow` when a switch updated a remembered meeting) |
 | `marker`, `discarded`, `call_saved` | User actions and the end of a call | |
 | `frames`, `voice_activity`, `whisper_wav` | After the stop | Keyframe counts, speaker bleed estimate, WAV length |
 | `retention` | A sweep deleted or kept folders | |

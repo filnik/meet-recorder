@@ -19,6 +19,24 @@ public enum PanelPlacement {
         return CGPoint(x: x, y: y)
     }
 
+    /// The origin of a window that opens like a menu of the menu bar: its top right under the menu bar of `visible`,
+    /// its left edge on `icon` (the status item's window), moved to stay inside `visible`; centred with no icon.
+    public static func underMenuBar(icon: CGRect?, visible: CGRect, size: CGSize) -> CGPoint {
+        let preferred = icon?.minX ?? visible.midX - size.width / 2
+        let x = max(visible.minX, min(preferred, visible.maxX - size.width))
+        return CGPoint(x: x, y: visible.maxY - size.height)
+    }
+
+    /// Moves `window` under the status item in `statusItemWindow`, on that window's screen, or at the top of the
+    /// primary screen when there is none.
+    @MainActor
+    public static func placeUnderMenuBar(_ window: NSWindow, statusItemWindow: NSWindow?) {
+        guard let screen = statusItemWindow?.screen ?? NSScreen.screens.first else { return }
+        window.layoutIfNeeded()
+        window.setFrameOrigin(
+            underMenuBar(icon: statusItemWindow?.frame, visible: screen.visibleFrame, size: window.frame.size))
+    }
+
     /// Raises `window` above `reference`, centres it on that window's screen and puts it in front with the keyboard.
     @MainActor
     public static func bringToFront(_ window: NSWindow, above reference: NSWindow?) {

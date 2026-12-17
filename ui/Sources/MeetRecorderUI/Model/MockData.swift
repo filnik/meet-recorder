@@ -35,9 +35,12 @@ public enum MockData {
 
     public static func recording(
         _ header: CallHeader = orbit, elapsed: TimeInterval = 12 * 60 + 48, frames: Int = 23,
-        bytes: Int64 = 148_000_000
+        bytes: Int64 = 148_000_000, mode: RecordingModeChoice = .normal,
+        remember: RememberInfo? = RememberInfo(checked: false, label: "abc-defg-hij", isCode: true)
     ) -> RecordingInfo {
-        RecordingInfo(header: header, elapsed: elapsed, micDB: -42, callDB: -21, frames: frames, bytes: bytes)
+        RecordingInfo(
+            header: header, elapsed: elapsed, micDB: -42, callDB: -21, frames: frames, bytes: bytes, mode: mode,
+            remember: remember)
     }
 
     public static func command(for header: CallHeader, start: Date) -> String {
@@ -45,7 +48,7 @@ public enum MockData {
     }
 
     public static func recap(
-        _ header: CallHeader = orbit, video: VideoState = .undecided, pending: Bool = false,
+        _ header: CallHeader = orbit, video: VideoState = .notSaved,
         interrupted: Bool = false, preview: PreviewFrame = .placeholder, question: String = "",
         feedback: NotesFeedback? = nil, notes: NotesState = .choosing, saveError: MoveFailure? = nil
     ) -> RecapModel {
@@ -64,7 +67,7 @@ public enum MockData {
         return RecapModel(
             id: "~/Movies/Meet/" + Fmt.callName(start: start, header: header, calendar: calendar),
             header: header, start: start, end: end, videoBytes: sizes.0, audioBytes: sizes.1, frames: sizes.2,
-            preview: preview, quarantineUntil: date(14, 9, 45), isPending: pending,
+            preview: preview, quarantineUntil: date(14, 9, 45),
             interruptedAt: interrupted ? end : nil, video: video, saveError: saveError,
             selectedProjectPath: projects[0].path, question: question, command: command(for: header, start: start),
             notes: notes, notesFeedback: feedback
@@ -72,17 +75,28 @@ public enum MockData {
     }
 
     public static func menu(
-        session: SessionState, recaps: [RecapModel] = [], recent: [RecentCall] = recent, pillHidden: Bool = false
+        session: SessionState, recaps: [RecapModel] = [], recent: [RecentCall] = recent, pillHidden: Bool = false,
+        callMode: RecordingModeChoice? = nil
     ) -> MenuModel {
-        MenuModel(session: session, recaps: recaps, recent: recent, projects: projects, now: now, pillHidden: pillHidden)
+        MenuModel(
+            session: session, recaps: recaps, recent: recent, projects: projects, now: now, pillHidden: pillHidden,
+            callMode: callMode)
     }
 
-    public static func settings() -> SettingsModel {
+    public static let remembered = [
+        RememberedMeetingRow(id: "code:abc-defg-hij", name: "Orbit Daily", code: "abc-defg-hij", mode: .discreet),
+        RememberedMeetingRow(id: "name:design review", name: "Design review", code: nil, mode: .discreet),
+    ]
+
+    public static func settings(
+        recordingMode: RecordingModeChoice = .normal, autoClose: Bool = true,
+        rememberedMeetings: [RememberedMeetingRow] = remembered
+    ) -> SettingsModel {
         SettingsModel(
             projects: projects.map { ProjectSetting(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir) },
             accountChoices: [nil, "~/.claude-work"],
             defaultSaveFolder: NSHomeDirectory() + "/Documents/Call",
-            quarantineDays: 7
+            quarantineDays: 7, autoClose: autoClose, recordingMode: recordingMode, rememberedMeetings: rememberedMeetings
         )
     }
 

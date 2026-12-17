@@ -3,7 +3,7 @@
 ## User guide
 
 - [Install, first launch and uninstall](guide/install.md): building the app, signing, the permissions, updates, removing everything.
-- [Recording a call](guide/recording.md): when recording starts and stops, the menu bar icon, the popover, the pill, marks and the presented screen.
+- [Recording a call](guide/recording.md): when recording starts and stops, Normale and Discreta, remembered meetings, the menu bar icon, the popover, the pill, marks and the presented screen.
 - [After the call: the recap](guide/after-the-call.md): saving the video or leaving it in quarantine, the last 7 days.
 - [Meeting notes](guide/notes.md): what the notes need, projects, the five steps, errors, the notes window.
 - [Settings](guide/settings.md): projects, save folder, quarantine days, the hidden title pattern.

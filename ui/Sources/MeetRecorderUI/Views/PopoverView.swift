@@ -112,13 +112,19 @@ struct SessionCard: View {
     private func recording(_ info: RecordingInfo, _ p: Palette) -> some View {
         CallTitle(header: info.header)
         HStack(spacing: 7) {
-            Circle().fill(Color.recRed).frame(width: 8, height: 8)
+            if info.mode == .discreet {
+                CircleSign(size: 13, lineWidth: 1.15, color: p.fg)
+            } else {
+                Circle().fill(Color.recRed).frame(width: 8, height: 8)
+            }
             Text("Registrazione · \(Fmt.elapsed(info.elapsed))")
                 .fontWeight(.semibold)
                 .monospacedDigit()
             Spacer(minLength: 0)
+            ModeTag(mode: info.mode)
             if pillHidden { showPillButton }
         }
+        .frame(minHeight: 22)
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 8) {
             meterRow("Tu", info.micDB, "Livello microfono", p)
             meterRow("Chiamata", info.callDB, "Livello della chiamata", p)
@@ -132,6 +138,25 @@ struct SessionCard: View {
         .foregroundStyle(p.sec)
         VStack(spacing: 0) {
             Hairline(color: p.sep).padding(.bottom, 10)
+            Toggle(isOn: Binding(
+                get: { info.mode == .discreet },
+                set: { on in
+                    var updated = info
+                    updated.mode = on ? .discreet : .normal
+                    session = .recording(updated)
+                    send(.setRecordingMode(updated.mode))
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Discreta").font(.system(size: 12))
+                    Text(HotKey.discreet.display).font(.system(size: 11)).foregroundStyle(p.sec)
+                }
+            }
+            .toggleStyle(SmallSwitchStyle())
+            .padding(.bottom, info.remember == nil ? 10 : 6)
+            if let remember = info.remember {
+                rememberRow(remember, info, p).padding(.bottom, 10)
+            }
             Toggle(isOn: Binding(
                 get: { info.recordsPresentedScreen },
                 set: { on in
@@ -155,6 +180,36 @@ struct SessionCard: View {
             }
         }
         .buttonStyle(WideButtonStyle(kind: .stop, height: 30, radius: 9))
+    }
+
+    /// "Ricorda per questa riunione", with what it is remembered by: the Meet code, else «the meeting name».
+    private func rememberRow(_ remember: RememberInfo, _ info: RecordingInfo, _ p: Palette) -> some View {
+        Toggle(isOn: Binding(
+            get: { remember.checked },
+            set: { on in
+                var updated = info
+                updated.remember?.checked = on
+                session = .recording(updated)
+                send(.rememberMeeting(on))
+            }
+        )) {
+            HStack(spacing: 8) {
+                Text("Ricorda per questa riunione").font(.system(size: 12)).fixedSize()
+                Spacer(minLength: 0)
+                Group {
+                    if remember.isCode {
+                        Text(remember.label).font(.mono(11))
+                    } else {
+                        Text("«\(remember.label)»").font(.system(size: 11))
+                    }
+                }
+                .foregroundStyle(p.sec)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            }
+        }
+        .toggleStyle(SmallCheckboxStyle())
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder

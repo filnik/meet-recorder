@@ -89,7 +89,7 @@ Each error has **Mostra log** (Show log), which opens `notes-run.log` in the cal
 The window opens when the notes are ready, from the **Note pronte** notification, or from **Ultimi 7 giorni**.
 
 - **Header:** the call's title, **Note della call** with the day and length, the **Note** and **Trascrizione** tabs, and **Continua in Claude**.
-- **Timeline:** keyframes along the call, a bar coloured by who was speaking, and a flag for each mark. Click a moment to play the video from there; when the video is gone it says **Video non disponibile**.
+- **Timeline:** keyframes along the call, a bar coloured by who was speaking, and a flag for each mark. Click a moment to play the video from there; when the video is gone it says **Video non disponibile**. The video stays above both tabs, and it pauses when you close the window or send it to the Dock; reopening the window does not start it again.
 - **Le tue domande** (Your questions): each answer with its quote, speaker and time.
 - **In breve** (In short), **Decisioni**, **Azioni** (with the owner, or **Senza responsabile**), **Domande aperte** (Open questions).
 - **Chi ha parlato** (Who spoke), with minutes each. "Tu" is the microphone; the others have a name only if it was said in the call, otherwise **Speaker N**.

@@ -15,12 +15,18 @@ public final class MenuModel {
     public var asksBeforeRecording: Bool
     /// A call is asked about or recorded and its panel is not on screen: the popover offers "Mostra pannello".
     public var pillHidden: Bool
+    /// "Modalità" in Settings: the menu bar's look while no call is asked about or recorded.
+    public var defaultMode: RecordingModeChoice
+    /// The mode of the call asked about, recorded or saving; nil otherwise.
+    public var callMode: RecordingModeChoice?
 
     public init(
         session: SessionState = .idle, recaps: [RecapModel] = [], recent: [RecentCall] = [],
         projects: [ProjectOption] = [], now: Date = Date(), asksBeforeRecording: Bool = true,
-        pillHidden: Bool = false
+        pillHidden: Bool = false, defaultMode: RecordingModeChoice = .normal, callMode: RecordingModeChoice? = nil
     ) {
+        self.defaultMode = defaultMode
+        self.callMode = callMode
         self.session = session
         self.recaps = recaps
         self.recent = recent
@@ -34,19 +40,12 @@ public final class MenuModel {
         let activity: MenuBarState.Activity
         switch session {
         case .idle, .permissionDenied: activity = .idle
-        case .asking: activity = .asking
+        // After "Non registrare" nothing waits for an answer.
+        case .asking(let prompt): activity = prompt.declined ? .idle : .asking
         case .recording(let info): activity = .recording(elapsed: info.elapsed)
         case .saving: activity = .saving
         }
-        // Rows stay until closed: only a video still undecided waits for the user.
-        return MenuBarState(activity: activity, pending: recaps.filter { $0.video == .undecided }.count)
-    }
-
-    /// Closing the popover is not an answer: undecided calls get the "Da decidere" tag.
-    public func popoverDidClose() {
-        for recap in recaps where recap.video == .undecided {
-            recap.isPending = true
-        }
+        return MenuBarState(activity: activity, mode: callMode ?? defaultMode)
     }
 }
 
@@ -63,8 +62,6 @@ public final class RecapModel: Identifiable {
     public var preview: PreviewFrame
     /// When the MP4 is deleted if nobody saves it.
     public var quarantineUntil: Date
-    /// The popover was closed without an answer.
-    public var isPending: Bool
     /// Set when the recording stopped early; the file is readable up to here.
     public var interruptedAt: Date?
     public var video: VideoState
@@ -81,8 +78,8 @@ public final class RecapModel: Identifiable {
 
     public init(
         id: CallID, header: CallHeader, start: Date, end: Date, videoBytes: Int64, audioBytes: Int64, frames: Int,
-        preview: PreviewFrame, quarantineUntil: Date, isPending: Bool = false, interruptedAt: Date? = nil,
-        video: VideoState = .undecided, videoAvailable: Bool = true, saveError: MoveFailure? = nil, selectedProjectPath: String? = nil,
+        preview: PreviewFrame, quarantineUntil: Date, interruptedAt: Date? = nil,
+        video: VideoState = .notSaved, videoAvailable: Bool = true, saveError: MoveFailure? = nil, selectedProjectPath: String? = nil,
         question: String = "", command: String = "", notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil
     ) {
         self.id = id
@@ -94,7 +91,6 @@ public final class RecapModel: Identifiable {
         self.frames = frames
         self.preview = preview
         self.quarantineUntil = quarantineUntil
-        self.isPending = isPending
         self.interruptedAt = interruptedAt
         self.video = video
         self.videoAvailable = videoAvailable
@@ -125,12 +121,15 @@ public final class PillModel {
     public var confirmation: PillConfirmation?
     /// "La call sembra finita" while recording: the panel shows it, even with the pill hidden.
     public var endPrompt: EndPrompt?
+    /// The recording's mode: Discreta draws the end question without red.
+    public var mode: RecordingModeChoice
 
     public init(
         elapsed: TimeInterval = 0, micDB: Double = -120, callDB: Double = -120, isCollapsed: Bool = false,
         marker: MarkerDraft? = nil, prompt: CallPrompt? = nil, confirmation: PillConfirmation? = nil,
-        endPrompt: EndPrompt? = nil
+        endPrompt: EndPrompt? = nil, mode: RecordingModeChoice = .normal
     ) {
+        self.mode = mode
         self.endPrompt = endPrompt
         self.elapsed = elapsed
         self.micDB = micDB
@@ -153,6 +152,46 @@ public enum RecordingStartChoice: String, CaseIterable, Sendable {
         case .automatic: "Automatico"
         }
     }
+}
+
+/// "Modalità" in Settings, and the mode of one call.
+public enum RecordingModeChoice: String, CaseIterable, Sendable {
+    case normal
+    case discreet
+
+    public var label: String {
+        switch self {
+        case .normal: "Normale"
+        case .discreet: "Discreta"
+        }
+    }
+
+    /// The line under "Modalità".
+    public var summary: String {
+        switch self {
+        case .normal: "Pallino rosso e tempo nella barra dei menu"
+        case .discreet: "Solo − e + nella barra, niente tempo, pannelli né notifiche. macOS mostra comunque il suo indicatore di registrazione"
+        }
+    }
+
+    public var toggled: RecordingModeChoice { self == .normal ? .discreet : .normal }
+}
+
+/// A row of "Riunioni ricordate". `id` is the key the app remembers it by.
+public struct RememberedMeetingRow: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var name: String?
+    public var code: String?
+    public var mode: RecordingModeChoice
+
+    public init(id: String, name: String?, code: String?, mode: RecordingModeChoice) {
+        self.id = id
+        self.name = name
+        self.code = code
+        self.mode = mode
+    }
+
+    public var displayName: String { name ?? code ?? "Meet" }
 }
 
 /// A project row in Settings.
@@ -192,12 +231,19 @@ public final class SettingsModel {
     public var floatingPanel: Bool
     /// "Chiudi da sola dopo 10 secondi": the end question closes the recording when nobody answers. On by default.
     public var autoClose: Bool
+    /// "Modalità": Normale by default.
+    public var recordingMode: RecordingModeChoice
+    /// "Riunioni ricordate", newest first. The app fills it; changes go through `forgetMeeting` and `setRememberedMode`.
+    public var rememberedMeetings: [RememberedMeetingRow]
 
     public init(
         projects: [ProjectSetting], accountChoices: [String?], defaultSaveFolder: String, quarantineDays: Int,
         recordingStart: RecordingStartChoice = .ask, floatingPanel: Bool = false, autoClose: Bool = true,
+        recordingMode: RecordingModeChoice = .normal, rememberedMeetings: [RememberedMeetingRow] = [],
         selection: UUID? = nil
     ) {
+        self.recordingMode = recordingMode
+        self.rememberedMeetings = rememberedMeetings
         self.recordingStart = recordingStart
         self.floatingPanel = floatingPanel
         self.autoClose = autoClose

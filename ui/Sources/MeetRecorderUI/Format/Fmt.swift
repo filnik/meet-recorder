@@ -82,14 +82,7 @@ public enum Fmt {
 
     // MARK: Recap and recent texts
 
-    public static func quarantine(until date: Date, pending: Bool, calendar: Calendar = .current) -> String {
-        let until = untilDay(date, calendar: calendar)
-        return pending
-            ? "Se non scegli, resta in quarantena fino \(until), poi si cancella"
-            : "Resta in quarantena fino \(until), poi si cancella"
-    }
-
-    /// `Non salvato: si cancella il 14 dic`, `… l'8 dic`: the row after "Non salvare".
+    /// `Non salvato: si cancella il 14 dic`, `… l'8 dic`: the row of a video not saved.
     public static func notSaved(until date: Date, calendar: Calendar = .current) -> String {
         let dayNumber = calendar.component(.day, from: date)
         let article = [1, 8, 11].contains(dayNumber) ? "l'" : "il "

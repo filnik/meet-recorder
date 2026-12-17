@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Settings: projects (name, folder, account), how a recording starts, the default folder of "Salva…", the
-/// quarantine days.
+/// Settings: projects (name, folder, account), how a recording starts and its mode, the remembered meetings, the
+/// default folder of "Salva…", the quarantine days.
 public struct SettingsView: View {
     @Bindable var model: SettingsModel
     let onAction: ActionSink
@@ -48,6 +48,18 @@ public struct SettingsView: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 Hairline(color: p.sep).padding(.horizontal, 12)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Modalità")
+                        Text(model.recordingMode.summary)
+                            .font(.system(size: 11)).foregroundStyle(p.sec)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    ModeSegments(selection: $model.recordingMode)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                Hairline(color: p.sep).padding(.horizontal, 12)
                 Toggle(isOn: $model.floatingPanel) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Pannello durante la registrazione")
@@ -64,13 +76,16 @@ public struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Chiudi da sola dopo 10 secondi")
                         Text(model.autoClose
-                            ? "Quando la call sembra finita chiede se chiudere; se non rispondi, chiude"
-                            : "Quando la call sembra finita chiede e aspetta, al massimo 30 minuti senza call")
+                            ? "Quando la call sembra finita, chiude se non rispondi"
+                            : "Spenta: aspetta la tua risposta")
                             .font(.system(size: 11)).foregroundStyle(p.sec)
                     }
                 }
                 .toggleStyle(SmallSwitchStyle())
                 .padding(.horizontal, 12).padding(.vertical, 10)
+            }
+            section("Riunioni ricordate", note: "La domanda parte con la modalità ricordata, per codice di Meet o, se manca, per nome.", p) {
+                rememberedMeetings(p)
             }
             section("Video", note: nil, p) {
                 HStack(spacing: 12) {
@@ -125,6 +140,73 @@ public struct SettingsView: View {
         .onChange(of: model.recordingStart) { onAction(.settingsChanged) }
         .onChange(of: model.floatingPanel) { onAction(.settingsChanged) }
         .onChange(of: model.autoClose) { onAction(.settingsChanged) }
+        .onChange(of: model.recordingMode) { onAction(.settingsChanged) }
+    }
+
+    @ViewBuilder
+    private func rememberedMeetings(_ p: Palette) -> some View {
+        if model.rememberedMeetings.isEmpty {
+            Text("Nessuna riunione ricordata. Si aggiungono dal popover durante la call.")
+                .font(.system(size: 12)).foregroundStyle(p.sec)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                rememberedGrid {
+                    GridRow {
+                        Text("Riunione").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Codice").frame(width: 110, alignment: .leading)
+                        Text("Modalità").frame(width: 90, alignment: .leading)
+                        Color.clear.frame(width: 64, height: 1)
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(p.sec)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                Hairline(color: p.sep)
+                ForEach(model.rememberedMeetings) { meeting in
+                    rememberedRow(meeting, p)
+                    if meeting.id != model.rememberedMeetings.last?.id { Hairline(color: p.sep).padding(.horizontal, 12) }
+                }
+            }
+        }
+    }
+
+    private func rememberedGrid<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 12) { rows() }
+    }
+
+    private func rememberedRow(_ meeting: RememberedMeetingRow, _ p: Palette) -> some View {
+        rememberedGrid {
+            GridRow {
+                Text(meeting.displayName)
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(meeting.displayName)
+                Text(meeting.code ?? "—").font(.mono(11)).foregroundStyle(p.ter).frame(width: 110, alignment: .leading)
+                NativeMenuButton(
+                    items: {
+                        RecordingModeChoice.allCases.map { mode in
+                            NativeMenuItem.action(mode.label, checked: mode == meeting.mode) {
+                                onAction(.setRememberedMode(meeting.id, mode))
+                            }
+                        }
+                    },
+                    style: TextButtonStyle(color: p.fg)
+                ) {
+                    HStack(spacing: 5) {
+                        Text(meeting.mode.label).font(.system(size: 12))
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.sec)
+                    }
+                }
+                .accessibilityLabel("Modalità di \(meeting.displayName): \(meeting.mode.label)")
+                .frame(width: 90, alignment: .leading)
+                Button("Dimentica") { onAction(.forgetMeeting(meeting.id)) }
+                    .buttonStyle(TextButtonStyle(color: p.link))
+                    .frame(width: 64, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
     private func section<Content: View>(

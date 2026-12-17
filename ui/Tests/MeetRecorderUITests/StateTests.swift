@@ -4,38 +4,27 @@ import Testing
 @testable import MeetRecorderUI
 
 struct MenuBarLabelTests {
-    @Test func idleShowsTheMinusOnly() {
-        let label = MenuBarState(activity: .idle).label
-        #expect(label == MenuBarLabel(mark: .idle, time: nil, badge: nil, accessibilityLabel: "Meet Recorder, in attesa di Meet"))
+    @Test func normaleIsTheRecorderLookWithTheTimeOnlyWhileRecording() {
+        #expect(MenuBarState(activity: .idle).label == MenuBarLabel(mark: .ring, accessibilityLabel: "Meet Recorder, in attesa di Meet"))
+        let asking = MenuBarState(activity: .asking).label
+        #expect(asking == MenuBarLabel(mark: .askRing, pulses: true, accessibilityLabel: "Meet Recorder, call rilevata, registrare?"))
+        let recording = MenuBarState(activity: .recording(elapsed: 768)).label
+        #expect(recording == MenuBarLabel(mark: .recordDot, time: "12:48", accessibilityLabel: "Meet Recorder, registrazione 12:48"))
+        #expect(MenuBarState(activity: .recording(elapsed: 35999)).label.time == "9:59:59")
+        #expect(MenuBarState(activity: .saving).label == MenuBarLabel(mark: .spinner, accessibilityLabel: "Meet Recorder, salvo gli ultimi file"))
     }
 
-    @Test func recordingShowsTheFilledPlusAndTime() {
-        let label = MenuBarState(activity: .recording(elapsed: 768)).label
-        #expect(label.mark == .recording)
-        #expect(label.time == "12:48")
-        #expect(label.badge == nil)
-        #expect(label.accessibilityLabel == "Meet Recorder, registrazione 12:48")
-    }
-
-    @Test func askingHasItsOwnMarkAndNoTime() {
-        let label = MenuBarState(activity: .asking).label
-        #expect(label.mark == .asking)
-        #expect(label.mark != MenuBarState(activity: .idle).label.mark)
-        #expect(label.time == nil)
-        #expect(label.accessibilityLabel == "Meet Recorder, call rilevata, registrare?")
-    }
-
-    @Test func savingHasNoTime() {
-        let label = MenuBarState(activity: .saving).label
-        #expect(label.mark == .saving)
-        #expect(label.time == nil)
-    }
-
-    @Test func pendingCallsBecomeTheBadge() {
-        let label = MenuBarState(activity: .recording(elapsed: 42), pending: 2).label
-        #expect(label.badge == 2)
-        #expect(label.time == "0:42")
-        #expect(label.accessibilityLabel == "Meet Recorder, registrazione 0:42, 2 call da decidere")
+    @Test func discretaIsAMinusAndAPlusWithNoTimeAndNoPulse() {
+        let states: [(MenuBarState.Activity, MenuBarLabel.Mark)] = [
+            (.idle, .minus), (.asking, .minus), (.recording(elapsed: 768), .plus), (.saving, .plus),
+        ]
+        for (activity, mark) in states {
+            let label = MenuBarState(activity: activity, mode: .discreet).label
+            #expect(label.mark == mark)
+            #expect(label.time == nil)
+            #expect(!label.pulses)
+            #expect(label.accessibilityLabel == MenuBarState(activity: activity).label.accessibilityLabel)
+        }
     }
 }
 
@@ -52,19 +41,49 @@ struct MenuModelTests {
         #expect(model.menuBarState.activity == .asking)
     }
 
-    @Test func onlyUndecidedVideosCountInTheBadge() {
-        let model = MockData.menu(
-            session: .idle, recaps: [MockData.recap(), MockData.recap(), MockData.recap(video: .saved(MockData.savedVideo))])
-        #expect(model.menuBarState.pending == 2)
+    @Test func afterNonRegistrareTheMenuBarIsIdleAgain() {
+        let model = MockData.menu(session: .asking(CallPrompt(id: "q1", header: MockData.orbit, declined: true)))
+        #expect(model.menuBarState.activity == .idle)
+        #expect(!model.menuBarState.label.pulses)
     }
 
-    @Test func closingThePopoverMarksOnlyUndecidedVideosPending() {
-        let undecided = MockData.recap()
-        let saved = MockData.recap(video: .saved(MockData.savedVideo))
-        let model = MockData.menu(session: .idle, recaps: [undecided, saved])
-        model.popoverDidClose()
-        #expect(undecided.isPending)
-        #expect(!saved.isPending)
+    @Test func theCallModeWinsOverTheDefaultAndTheDefaultShowsWithoutACall() {
+        let model = MockData.menu(session: .idle)
+        #expect(model.menuBarState.mode == .normal)
+        model.defaultMode = .discreet
+        #expect(model.menuBarState.label.mark == .minus)
+        model.session = .recording(MockData.recording())
+        model.callMode = .normal
+        #expect(model.menuBarState.label.mark == .recordDot)
+        model.callMode = .discreet
+        #expect(model.menuBarState.label == MenuBarLabel(mark: .plus, accessibilityLabel: "Meet Recorder, registrazione 12:48"))
+        model.session = .idle
+        model.callMode = nil
+        model.defaultMode = .normal
+        #expect(model.menuBarState.label.mark == .ring)
+    }
+
+    @Test func aFinishedCallStartsNotSavedAndTheMenuBarHasNoCount() {
+        let recap = MockData.recap()
+        #expect(recap.video == .notSaved)
+        let model = MockData.menu(session: .idle, recaps: [recap, MockData.recap()])
+        #expect(model.menuBarState == MenuBarState(activity: .idle))
+    }
+
+    @Test func modesHaveTheirLabelsAndSettingsSummaries() {
+        #expect(RecordingModeChoice.normal.label == "Normale")
+        #expect(RecordingModeChoice.discreet.label == "Discreta")
+        #expect(RecordingModeChoice.normal.summary == "Pallino rosso e tempo nella barra dei menu")
+        #expect(RecordingModeChoice.discreet.summary.hasSuffix("macOS mostra comunque il suo indicatore di registrazione"))
+        #expect(RecordingModeChoice.normal.toggled == .discreet && RecordingModeChoice.discreet.toggled == .normal)
+        let settings = SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: "~", quarantineDays: 7)
+        #expect(settings.recordingMode == .normal && settings.rememberedMeetings.isEmpty)
+        #expect(RememberedMeetingRow(id: "name:x", name: nil, code: "abc-defg-hij", mode: .discreet).displayName == "abc-defg-hij")
+    }
+
+    @Test func theDiscreetShortcutDoesNotClashWithTheOtherShortcuts() {
+        #expect(HotKey.discreet.display == "⌃⌥⌘H")
+        #expect(Set([HotKey.discreet, HotKey.mark, HotKey.recordPresentedScreen]).count == 3)
     }
 
     @Test func recapQuestionsComeFromTheField() {
@@ -195,13 +214,64 @@ struct PanelPlacementTests {
         let tight = CGRect(x: 100, y: 300, width: 800, height: 400)
         #expect(PanelPlacement.origin(size: size, visible: screen, avoiding: tight).x == 300)
     }
+
+    private let settings = CGSize(width: 480, height: 600)
+
+    @Test func anIconNearTheRightEdgeKeepsTheWindowUnderTheMenuBarAndFlushWithTheRightEdge() {
+        let visible = CGRect(x: 0, y: 0, width: 1512, height: 944)
+        let icon = CGRect(x: 1400, y: 944, width: 28, height: 38)
+        #expect(PanelPlacement.underMenuBar(icon: icon, visible: visible, size: settings) == CGPoint(x: 1032, y: 344))
+    }
+
+    @Test func anIconNearTheLeftEdgeLinesTheWindowUpWithItAndADockOnTheLeftPushesItRight() {
+        let visible = CGRect(x: 0, y: 0, width: 1512, height: 944)
+        let icon = CGRect(x: 120, y: 944, width: 28, height: 38)
+        #expect(PanelPlacement.underMenuBar(icon: icon, visible: visible, size: settings) == CGPoint(x: 120, y: 344))
+        let besideDock = CGRect(x: 80, y: 0, width: 1432, height: 944)
+        let behindDock = CGRect(x: 40, y: 944, width: 28, height: 38)
+        #expect(PanelPlacement.underMenuBar(icon: behindDock, visible: besideDock, size: settings) == CGPoint(x: 80, y: 344))
+    }
+
+    @Test func aSecondaryScreenWithANegativeOriginKeepsTheWindowOnThatScreen() {
+        let left = CGRect(x: -1920, y: -200, width: 1920, height: 1055)
+        let icon = CGRect(x: -60, y: 855, width: 28, height: 25)
+        #expect(PanelPlacement.underMenuBar(icon: icon, visible: left, size: settings) == CGPoint(x: -480, y: 255))
+        let below = CGRect(x: 0, y: -1080, width: 1920, height: 1055)
+        let iconBelow = CGRect(x: 300, y: -25, width: 28, height: 25)
+        #expect(PanelPlacement.underMenuBar(icon: iconBelow, visible: below, size: settings) == CGPoint(x: 300, y: -625))
+    }
+
+    @Test func aSecondaryScreenAboveThePrimaryOpensTheWindowUnderItsOwnMenuBar() {
+        let above = CGRect(x: -500, y: 982, width: 2560, height: 1415)
+        let icon = CGRect(x: 1900, y: 2397, width: 28, height: 25)
+        #expect(PanelPlacement.underMenuBar(icon: icon, visible: above, size: settings) == CGPoint(x: 1580, y: 1797))
+    }
+
+    @Test func withNoIconTheWindowIsCentredUnderTheMenuBarAndAWindowTooWideStartsAtTheLeftEdge() {
+        let visible = CGRect(x: 0, y: 0, width: 1512, height: 944)
+        #expect(PanelPlacement.underMenuBar(icon: nil, visible: visible, size: settings) == CGPoint(x: 516, y: 344))
+        let narrow = CGRect(x: 100, y: 0, width: 400, height: 944)
+        let icon = CGRect(x: 450, y: 944, width: 28, height: 38)
+        #expect(PanelPlacement.underMenuBar(icon: icon, visible: narrow, size: settings).x == 100)
+    }
 }
 
 struct EndQuestionTests {
     @Test func theCountdownRoundsUpAndNeverGoesBelowZero() {
-        #expect(PillView.closing(10) == "Chiudo la registrazione tra 10 s")
-        #expect(PillView.closing(7.4) == "Chiudo la registrazione tra 8 s")
-        #expect(PillView.closing(-1) == "Chiudo la registrazione tra 0 s")
+        #expect(PillView.endSubtitle(remaining: 10) == "Chiudo la registrazione tra 10 s")
+        #expect(PillView.endSubtitle(remaining: 7.4) == "Chiudo la registrazione tra 8 s")
+        #expect(PillView.endSubtitle(remaining: -1) == "Chiudo la registrazione tra 0 s")
+    }
+
+    @Test func withAutoCloseOffItWaitsForTheChoice() {
+        #expect(PillView.endSubtitle(remaining: nil) == "Continuo a registrare finché non scegli")
+    }
+
+    @Test func theRingDrainsFromFullToEmpty() {
+        #expect(PillView.ringFraction(remaining: 10) == 1)
+        #expect(PillView.ringFraction(remaining: 4) == 0.4)
+        #expect(PillView.ringFraction(remaining: -2) == 0)
+        #expect(PillView.ringFraction(remaining: 12) == 1)
     }
 
     @MainActor @Test func autoCloseIsOnUnlessSettingsSayOtherwise() {

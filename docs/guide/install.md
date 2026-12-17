@@ -35,7 +35,7 @@ The build is never notarized: the script signs with the hardened runtime and no 
 
 ## First launch
 
-On first launch a window titled **Meet Recorder** says **Tre permessi, poi è pronta** (Three permissions, then it is ready). Each row has a **Consenti…** (Allow…) button, and turns into **Consentito** (Allowed) or **Negato** (Denied).
+On first launch a window titled **Meet Recorder**, right under the menu bar by the app's icon, says **Tre permessi, poi è pronta** (Three permissions, then it is ready). Each row has a **Consenti…** (Allow…) button, and turns into **Consentito** (Allowed) or **Negato** (Denied).
 
 | Row in the window | macOS permission | What it enables | If denied |
 |---|---|---|---|

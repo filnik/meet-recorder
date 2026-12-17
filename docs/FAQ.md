@@ -57,7 +57,7 @@ A call is noticed only when all of these hold for 1 second (5 seconds in **Autom
 
 **Solution:** check each one:
 
-1. The minus icon (⊖) is in the menu bar. The app does not start at login on its own; add it in **System Settings → General → Login Items & Extensions** if you want it always running.
+1. The app's icon is in the menu bar: an empty ring in Normale, a minus (⊖) in Discreta. The app does not start at login on its own; add it in **System Settings → General → Login Items & Extensions** if you want it always running.
 2. **System Settings → Privacy & Security → Screen & System Audio Recording** has **Meet Recorder** on.
 3. The call is in Google Chrome, not in another browser or the Meet app on a phone.
 4. The window title starts with `Meet` or `Google Meet`, or contains `meet.google.com`. If yours is different, set your own pattern ([Settings](guide/settings.md#title-pattern)).
@@ -96,20 +96,30 @@ For 8 seconds the app saw no call: Chrome stopped using the microphone, or no wi
 
 **Solution:** click **Continua a registrare**. It does not ask again until you are back in the call and leave it, or after 30 more minutes with no call. To never close without an answer, switch off **Chiudi da sola dopo 10 secondi** in Settings.
 
-### ⌥⌘M or ⌥⌘P does nothing
+### ⌥⌘M, ⌥⌘P or ⌃⌥⌘H does nothing
 The shortcuts exist only while a recording is in progress. If another app already uses the same combination, Meet Recorder cannot take it.
 
-**Solution:** use **Segna** on the pill and the **Registra anche lo schermo che presento** switch in the popover instead, or free the shortcut in the other app.
+**Solution:** use **Segna** on the pill, and the **Registra anche lo schermo che presento** and **Discreta** switches in the popover instead, or free the shortcut in the other app.
 
 ### I can't find the pill
-It is off by default (**Pannello durante la registrazione** in Settings). When it is on, it is shown only while recording, and you may have closed it with **×** for this call or reduced it to a dot (double-click or **Riduci a un punto**). The question **Call rilevata** is not the pill: it always appears.
+It is off by default (**Pannello durante la registrazione** in Settings). When it is on, it is shown only while recording in Normale, and you may have closed it with **×** for this call or reduced it to a dot (double-click or **Riduci a un punto**). In Discreta it never appears. The question **Call rilevata** is not the pill: it always appears.
 
-**Solution:** click **Mostra pannello** in the popover, or turn on **Pannello durante la registrazione** in **Impostazioni…**. Look for a small dot on the screen and click it to expand the pill.
+**Solution:** click **Mostra pannello** in the popover, or turn on **Pannello durante la registrazione** in **Impostazioni…**. In Discreta, switch the recording to Normale first (the **Discreta** switch in the popover, or <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>H</kbd>). Look for a small dot on the screen and click it to expand the pill.
 
 ### I don't get "Registrazione avviata"
-The Notifications permission is off. The notification is also removed as soon as the recording ends.
+The recording is in Discreta, which posts no notification and shows no confirmation, or the Notifications permission is off. The notification is also removed as soon as the recording ends or switches to Discreta.
 
-**Solution:** open **System Settings → Notifications → Meet Recorder** and allow notifications.
+**Solution:** check the mode tag in the popover's recording card, and **Modalità** in **Impostazioni…** or the meeting in **Riunioni ricordate**. Otherwise open **System Settings → Notifications → Meet Recorder** and allow notifications.
+
+### A meeting always starts in Discreta (or Normale)
+The meeting is in **Riunioni ricordate**: its question starts with the eye on the remembered mode, whatever the default. Meetings are matched by Meet code, or by name when the window title has no code, so another meeting with the same name matches too.
+
+**Solution:** clear **Ricorda per questa riunione** in the popover during the call, or click **Dimentica** next to the meeting in **Impostazioni…** → **Riunioni ricordate**. See [Remembering a meeting](guide/recording.md#remembering-a-meeting).
+
+### Discreta still shows a recording indicator
+macOS shows its own screen recording indicator in the menu bar whenever an app captures the screen. Meet Recorder cannot hide it.
+
+**Solution:** nothing to do. Discreta hides only Meet Recorder's own signs: the time, the red, the pill, the confirmation and the start notification.
 
 ### "Tu" shows voice when only the others are talking
 Through the Mac's speakers, part of the call reaches your microphone. The app estimates that leak to decide who speaks, but it cannot remove it from the `mic` track.
@@ -123,15 +133,15 @@ An unsaved video stays in quarantine (7 days by default) and is then deleted wit
 
 **Solution:** choose **Salva…** in the recap before the date shown under the buttons. A saved video is never deleted. To keep unsaved calls longer, raise **Giorni prima di cancellare** in [Settings](guide/settings.md).
 
-### The recap says "Da decidere" after I pressed "Non salvare"
-**Non salvare** is written to the call folder's `meta.json` (`video_declined`) and read back before the row says **Non salvato**; if it cannot be written, the row shows an error with **Riprova** instead. Every choice is also logged.
+### The recap says "Non salvato" but I did not choose anything
+A video is not saved unless you choose **Salva…**: when the recording ends, the app keeps it in quarantine as if you had pressed **Non salvare**, and logs it as `video_decision` with `action` `default_not_saved`. Older calls left without a choice read the same way.
 
-**Solution:** look for the `video_decision` events of that call in `~/Library/Logs/MeetRecorder/<date>.jsonl` ([Logs and debugging](developer/debugging.md)): `decline` with `outcome` `ok` means it was saved, `closed_without_choice` means the recap was left or closed without an answer.
+**Solution:** choose **Salva…** in the recap, or in the call's row of **Ultimi 7 giorni**, before the deletion date shown in the row.
 
 ### I changed the quarantine days but an old call keeps its date
-Each call folder stores its own deletion date when it is created.
+Each call folder stores its own deletion date when the recording ends.
 
-**Solution:** choose **Non salvare** or **Chiudi** in that call's recap: the date is set again from the current number of days.
+**Solution:** the new number applies to calls recorded after the change. To keep an older call, save its video with **Salva…**; a saved video that you take back with **Non salvare** gets a date from the current number of days.
 
 ### "Non sono riuscito a spostare il video"
 **Salva…** could not move the MP4: the disk is full, the destination folder no longer exists, or the system refused.
@@ -139,9 +149,9 @@ Each call folder stores its own deletion date when it is created.
 **Solution:** choose **Scegli un'altra cartella…**, or free space and click **Riprova**. Until then the video stays in quarantine.
 
 ### Old recaps are still in the popover after relaunching
-Open recaps are remembered across launches. A recap leaves on its own only when the video is decided and the notes are done.
+Open recaps are remembered across launches. A recap leaves on its own only when its call folder is deleted.
 
-**Solution:** click **Chiudi** on the recap. Closing without a choice keeps the video in quarantine.
+**Solution:** click **Minimizza** on the recap. Minimizing changes nothing else: a video not saved stays in quarantine until its date, and the call stays in **Ultimi 7 giorni**.
 
 ### Where are my recordings?
 In `~/Movies/Meet/`, one folder per call, with `latest` pointing to the newest. Saved videos are where you saved them (`~/Documents/Call` by default).

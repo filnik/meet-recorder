@@ -14,6 +14,14 @@ public enum UIAction: Equatable, Sendable {
     // Call found in "Chiedi ogni volta" mode (pill, popover); the id is `CallPrompt.id`
     case recordCall(String)
     case dontRecordCall(String)
+    /// The eye next to "Registra": the mode that recording will start in.
+    case setPromptMode(String, RecordingModeChoice)
+
+    // Modes during a recording
+    /// The "Discreta" switch in the popover.
+    case setRecordingMode(RecordingModeChoice)
+    /// "Ricorda per questa riunione".
+    case rememberMeeting(Bool)
 
     // "La call sembra finita" on the panel; the id is `EndPrompt.id`
     /// "Chiudi ora": the recording ends at once, as a call that ended.
@@ -39,8 +47,8 @@ public enum UIAction: Equatable, Sendable {
     case makeNotes(CallID, projectPath: String, questions: [String])
     case openInITerm(CallID)
     case showInFinder(CallID)
-    /// "Chiudi" on the row: the same as "Non salvare" for an undecided video.
-    case closeRecap(CallID)
+    /// "Minimizza" on the row: the row goes to "Ultimi 7 giorni", the video stays where it is.
+    case minimizeRecap(CallID)
 
     // Pill
     /// "Segna" or ⌥⌘M: the app records the marker and calls `PillPanelController.beginMarker(at:)`.
@@ -59,6 +67,10 @@ public enum UIAction: Equatable, Sendable {
 
     // Settings
     case settingsChanged
+    /// "Dimentica" in "Riunioni ricordate"; the id is `RememberedMeetingRow.id`.
+    case forgetMeeting(String)
+    /// The mode menu of a remembered meeting.
+    case setRememberedMode(String, RecordingModeChoice)
 }
 
 /// Where the UI sends `UIAction`s.

@@ -26,7 +26,7 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
 | File | Shape |
 |---|---|
 | `call.mp4` | HEVC video plus two AAC mono tracks: track 1 `call` (Chrome = the other people), track 2 `mic` |
-| `meta.json` | `{"version":1,"title":str\|null,"meet_code":str\|null,"start":ISO8601,"end":ISO8601\|null,"duration_s":num,"video":abs path\|null,"video_state":"quarantine"\|"saved"\|"deleted","delete_after":ISO8601,"not_visible":[{"start_s":num,"end_s":num}],"interrupted_at_s":num\|null,"video_declined":bool}` |
+| `meta.json` | `{"version":1,"title":str\|null,"meet_code":str\|null,"start":ISO8601,"end":ISO8601\|null,"duration_s":num,"video":abs path\|null,"video_state":"quarantine"\|"saved"\|"deleted","delete_after":ISO8601,"not_visible":[{"start_s":num,"end_s":num}],"interrupted_at_s":num\|null,"video_declined":bool,"modes":[{"mode":"normal"\|"discreet","start_s":num}]}`; `modes` lists the recording modes in order, each from the second of the call it began (the first at 0); files written before it read as `[]` |
 | `levels.json` | `{"version":1,"interval_s":0.1,"call_db":[num],"mic_db":[num]}` (dBFS, -120 = silence) |
 | `voice-activity.json` | `{"version":1,"bleed_gain_db":num\|null,"segments":[{"start_s":num,"end_s":num,"who":"me"\|"others"\|"both"}]}` |
 | `markers.json` | `{"version":1,"markers":[{"t_s":num,"note":str\|null}]}` |
