@@ -8,7 +8,7 @@
 # them again after every build.
 set -euo pipefail
 
-PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEAM_ID=V82MZ523W9
 BUNDLE_ID=dev.neednerd.meetrecorder
 VERSION=0.1.0
@@ -16,14 +16,82 @@ BUILD=1
 MIN_MACOS=15.0
 APP="$PROJECT_DIR/dist/Meet Recorder.app"
 ENTITLEMENTS="$PROJECT_DIR/scripts/MeetRecorder.entitlements"
+RELEASE_REPO=filnik/meet-recorder
+UPDATE_FEED="https://github.com/$RELEASE_REPO/releases/latest/download/appcast.xml"
+UPDATE_KEY_ACCOUNT=meet-recorder
+UPDATE_PUBLIC_KEY="O39ivGmxlSwCOVfoZudlVDaIakOx+58AiWgmDPev274="
+SPARKLE_TOOLS="$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/bin"
 
-swift build -c release --package-path "$PROJECT_DIR"
-BIN_DIR="$(swift build -c release --package-path "$PROJECT_DIR" --show-bin-path)"
+fail() { echo "$(basename "$0"): $*" >&2; exit 1; }
 
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_DIR/MeetRecorder" "$APP/Contents/MacOS/MeetRecorder"
-cat > "$APP/Contents/Info.plist" <<PLIST
+require_update_key() {
+  [[ "$UPDATE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] ||
+    fail "set UPDATE_PUBLIC_KEY in scripts/bundle.sh to the Meet Recorder Sparkle public key"
+}
+
+# Only Developer ID Application identities of TEAM_ID count. Sign by hash to disambiguate renewals.
+select_signature() {
+  local mode="$1" found
+  SIGN=(--sign - --timestamp=none)
+  SIGN_KIND="ad hoc"
+  [[ "$mode" != adhoc ]] || return 0
+  found="$(security find-identity -v -p codesigning | grep -F '"Developer ID Application: ' | grep -F "($TEAM_ID)\"" || true)"
+  if [[ -n "${SIGN_IDENTITY:-}" ]]; then found="$(grep -F -- "$SIGN_IDENTITY" <<<"$found" || true)"; fi
+  case "$(grep -c . <<<"$found" || true)" in
+    0)
+      if [[ "$mode" == release ]]; then
+        fail "no matching Developer ID Application identity for team $TEAM_ID"
+      fi
+      SIGN_KIND="ad hoc (no Developer ID of team $TEAM_ID in the keychain)"
+      return 0
+      ;;
+    1) ;;
+    *) echo "$found" >&2; fail "more than one identity for team $TEAM_ID: set SIGN_IDENTITY to a hash above" ;;
+  esac
+  SIGN=(--sign "$(awk '{print $2}' <<<"$found")" --timestamp=none)
+  if [[ "$mode" == release ]]; then SIGN[2]=--timestamp; fi
+  SIGN_KIND="Developer ID, team $TEAM_ID"
+}
+
+verify_signed_team() {
+  [[ "${SIGN[1]}" == - ]] && return 0
+  local team
+  team="$(codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+  [[ "$team" == "$TEAM_ID" ]] || fail "$1 is signed by team '$team', expected $TEAM_ID"
+}
+
+sign_with_runtime() {
+  local path="$1"
+  shift
+  codesign --force --options runtime "${SIGN[@]}" "$@" "$path"
+  verify_signed_team "$path"
+}
+
+build_bundle() {
+  local app="$1" mode="$2" bin_dir framework nested
+  local build=(swift build -c release --package-path "$PROJECT_DIR")
+  if [[ "$mode" == release ]]; then require_update_key; fi
+  if [[ "$mode" != development ]]; then build+=(--arch arm64); fi
+  "${build[@]}"
+  bin_dir="$("${build[@]}" --show-bin-path)"
+
+  rm -rf "$app"
+  mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
+  cp "$bin_dir/MeetRecorder" "$app/Contents/MacOS/MeetRecorder"
+  "$PROJECT_DIR/scripts/icon.sh" icns "$app/Contents/Resources/AppIcon.icns"
+  # Copy the shipped skill files. Local overrides and Python caches stay in the checkout.
+  local skill="$PROJECT_DIR/skill/call-notes" bundled_skill="$app/Contents/Resources/call-notes"
+  mkdir -p "$bundled_skill/references" "$bundled_skill/scripts" "$bundled_skill/tests"
+  cp "$skill"/{README.md,SKILL.md,notes.schema.json,run.json} "$bundled_skill/"
+  cp "$skill/references/rules.md" "$bundled_skill/references/"
+  cp "$skill"/scripts/{prepare,place_notes,verify_quotes}.py "$bundled_skill/scripts/"
+  cp "$skill"/tests/{fixture,test_place_notes,test_prepare,test_verify_quotes}.py "$bundled_skill/tests/"
+  framework="$app/Contents/Frameworks/Sparkle.framework"
+  ditto "$bin_dir/Sparkle.framework" "$framework"
+  # As in Sparkle's non-sandboxed setup, Autoupdate and Updater.app handle the update.
+  rm -rf "$framework/XPCServices" "$framework/Versions/Current/XPCServices"
+
+  cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -33,6 +101,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
 	<key>CFBundleName</key><string>Meet Recorder</string>
 	<key>CFBundleDisplayName</key><string>Meet Recorder</string>
+	<key>CFBundleIconFile</key><string>AppIcon.icns</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>$VERSION</string>
 	<key>CFBundleVersion</key><string>$BUILD</string>
@@ -41,42 +110,41 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSAppleEventsUsageDescription</key><string>Meet Recorder apre una scheda di iTerm per continuare le note in Claude.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Meet Recorder registra la tua voce nelle call di Meet, in una traccia separata da quella degli altri.</string>
+	<key>SUFeedURL</key><string>$UPDATE_FEED</string>
+	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUAllowsAutomaticUpdates</key><false/>
+	<key>SUAllowsPackageUpdates</key><false/>
+	<key>SUEnableSystemProfiling</key><false/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
 </dict>
 </plist>
 PLIST
-plutil -lint -s "$APP/Contents/Info.plist"
+  if [[ "$mode" == release ]]; then
+    plutil -insert SUPublicEDKey -string "$UPDATE_PUBLIC_KEY" "$app/Contents/Info.plist"
+    lipo "$app/Contents/MacOS/MeetRecorder" -verify_arch arm64
+  fi
+  plutil -lint -s "$app/Contents/Info.plist"
 
-# Only Developer ID Application identities of TEAM_ID count: the keychain may hold other teams' certificates.
-FOUND="$(security find-identity -v -p codesigning | grep -F '"Developer ID Application: ' | grep -F "($TEAM_ID)\"" || true)"
-if [[ -n "${SIGN_IDENTITY:-}" ]]; then FOUND="$(grep -F -- "$SIGN_IDENTITY" <<<"$FOUND" || true)"; fi
-case "$(grep -c . <<<"$FOUND" || true)" in
-  0)
-    IDENTITY=-
-    KIND="ad hoc (no Developer ID of team $TEAM_ID in the keychain): macOS will ask for the permissions again after every build"
-    ;;
-  1)
-    # The hash, not the name: two certificates can share a name.
-    IDENTITY="$(awk '{print $2}' <<<"$FOUND")"
-    KIND="Developer ID, team $TEAM_ID"
-    ;;
-  *)
-    echo "$FOUND" >&2
-    echo "bundle.sh: more than one identity of team $TEAM_ID: set SIGN_IDENTITY to one of the hashes above" >&2
-    exit 1
-    ;;
-esac
+  # Sign inside out. The entitlements for capture and Apple Events belong to the host app only.
+  for nested in "$framework/Autoupdate" "$framework/Updater.app" "$framework"; do
+    sign_with_runtime "$nested"
+  done
+  sign_with_runtime "$app" --entitlements "$ENTITLEMENTS"
+  codesign --verify --deep --strict "$framework"
+  codesign --verify --deep --strict "$app"
+}
 
-# Hardened runtime needs the audio-input entitlement for the microphone and apple-events for the iTerm tab. No secure timestamp: a local build, not notarized.
-codesign --force --options runtime --timestamp=none --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$APP"
-codesign --verify --strict "$APP"
-if [[ "$IDENTITY" != "-" ]]; then
-  TEAM="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
-  [[ "$TEAM" == "$TEAM_ID" ]] || { echo "bundle.sh: signed by team '$TEAM', not $TEAM_ID" >&2; exit 1; }
-fi
-echo "Built $APP"
-echo "Signed: $KIND"
-
-if [[ "${1:-}" == "--open" ]]; then
-  pkill -f "^$APP/Contents/MacOS/MeetRecorder( |$)" || true
-  open "$APP"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  case "${1:-}" in
+    ""|--open) [[ $# -le 1 ]] || fail "usage: bundle.sh [--open]" ;;
+    *) fail "usage: bundle.sh [--open]" ;;
+  esac
+  select_signature development
+  build_bundle "$APP" development
+  echo "Built $APP"
+  echo "Signed: $SIGN_KIND"
+  if [[ "${1:-}" == --open ]]; then
+    pkill -f "^$APP/Contents/MacOS/MeetRecorder( |$)" || true
+    open "$APP"
+  fi
 fi

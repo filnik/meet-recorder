@@ -28,16 +28,10 @@ The contract between the app and the skill is `docs/contracts.md` at the root of
 
 ## Setup
 
-1. Install the skill where Claude Code and the app look for it, as a link to this folder:
-
-   ```
-   ln -sfn "$PWD/skill/call-notes" ~/.claude/skills/call-notes
-   ls -l ~/.claude/skills/call-notes
-   ```
-
-   Run it from the root of the repository. The app reads `~/.claude/skills/call-notes/` and nothing else. If that is
-   already a real folder (an older copy), move it away first: `ln` would put the link inside it, as
-   `call-notes/call-notes`. The `ls -l` line must show `call-notes -> …/skill/call-notes`.
+1. In Meet Recorder setup, choose **Copia la skill** to install the bundled copy. Claude Code and the app use
+   `~/.claude/skills/call-notes/` for the default account and `$CLAUDE_CONFIG_DIR/skills/call-notes/` for a project
+   with a custom account. Setup preserves existing copies and links. For a development checkout, you can link
+   this folder into the relevant account’s `skills` directory.
 
 2. Install whisper.cpp: `brew install whisper-cpp`. `prepare.py` runs `/opt/homebrew/bin/whisper-cli`.
 
@@ -121,8 +115,8 @@ destination whose real path is outside the project (`..`, links), and never runs
 and Write tools inside a git work tree therefore does not stop the notes. A rule `Write(path)` never matches in Claude
 Code: `Edit(path)` covers both.
 
-The rules in `run.json` use `~`, like `Bash(python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict *)`.
-A `Bash` rule matches the command as the model types it, so `SKILL.md` asks for the command with the `~` kept.
+The app resolves the skill paths in the `run.json` rules against the installation it uses. `SKILL.md` uses
+`${CLAUDE_SKILL_DIR}` to give Claude the matching script path in the verification command.
 
 A `Read` is also checked against the path with links resolved, so `Read(~/.claude/skills/call-notes/**)` alone does
 not let the run read the skill's own files through the link. When `~/.claude/skills/call-notes` is a link, the app

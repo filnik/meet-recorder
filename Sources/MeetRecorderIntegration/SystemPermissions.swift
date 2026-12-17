@@ -4,7 +4,7 @@ import Foundation
 import MeetRecorderUI
 import UserNotifications
 
-/// The three permissions of the first-launch window, read from and asked to macOS.
+/// The three permissions of the setup wizard, read from and asked to macOS.
 @MainActor
 public enum SystemPermissions {
     /// macOS cannot tell "never asked" from "denied" for Screen Recording: the app remembers that it asked.
@@ -23,7 +23,7 @@ public enum SystemPermissions {
         case .notDetermined: .notDetermined
         default: .denied
         }
-        var notifications = PermissionStatus.notDetermined
+        var notifications = PermissionStatus.denied
         if notificationsAvailable {
             notifications = switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
             case .authorized, .provisional, .ephemeral: .granted

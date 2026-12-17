@@ -32,14 +32,14 @@ the notes from its files and finish with the structured output the app reads.
 
 ## 1. Read
 
-1. `~/.claude/skills/call-notes/references/rules.md`: the writing rules. They bind every file.
+1. `${CLAUDE_SKILL_DIR}/references/rules.md`: the writing rules. They bind every file.
 2. `<call folder>/prepared.json`: `language`, `coverage`, `turns`, `markers`, `questions`, `transcribe`, `talk_s`,
    `outputs` (with `drafts`). If it is missing, or `outputs` is null, write nothing and return `status: "partial"` with the
    reason in `coverage.note`.
 3. `<call folder>/meta.json`: title, start, duration.
 4. `.claude/config/project.json` in the working directory, when it exists: `locale`, `meeting_notes`,
    `knowledge_base`. `meeting_notes.known_speakers` are spelling candidates, not evidence. Also
-   `~/.claude/skills/call-notes/run.local.json`, when it exists: only its `tickets` matter here.
+   `${CLAUDE_SKILL_DIR}/run.local.json`, when it exists: only its `tickets` matter here.
 5. The transcript. When `<call folder>/transcript/by-speaker.txt` exists, read that: the same cues and words as
    the `.srt`, each with its start `[mm:ss]` and who held it (`me` = the microphone, `others` = the call track,
    `both`, `?`). Otherwise read `outputs.transcript_srt`: `prepare.py` has already put that copy in the project.
@@ -129,12 +129,11 @@ it fails or is denied, skip the branch and say so in the provenance.
 
 ## 4. Verify the drafts
 
-Run this as one command, typed as below: keep the `~` at the start of the script path, put the other paths in
-double quotes, and nothing before or after it (no `cd`, pipe or redirection). The drafts are the files to check;
+Run this as one command. Quote paths that contain spaces and add nothing before or after it (no `cd`, pipe or redirection). The drafts are the files to check;
 the transcript is `outputs.transcript_srt`:
 
 ```
-python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict "<drafts.minute>" "<transcript_srt>" "<drafts.provenance>" ["<drafts.proposals>"]
+python3 ${CLAUDE_SKILL_DIR}/scripts/verify_quotes.py --strict "<drafts.minute>" "<transcript_srt>" "<drafts.provenance>" ["<drafts.proposals>"]
 ```
 
 It must end with `failed 0`. On failures, fix the quotes in the drafts from the transcript or remove them, then run
@@ -196,4 +195,4 @@ app adds the only Edit rule, `Edit(//<real call folder>/notes-draft/**)`, for ea
 edited. After the run the app checks the quotes of the drafts itself and runs `scripts/place_notes.py`, which copies
 them into the project's `meetings_dir` and `media_dir`, so no project needs an Edit rule. See README.md for the
 setup. Tests:
-`python3 -B -m unittest discover -s ~/.claude/skills/call-notes/tests`.
+`python3 -B -m unittest discover -s ${CLAUDE_SKILL_DIR}/tests`.

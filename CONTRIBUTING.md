@@ -6,7 +6,7 @@ Bug reports and feature ideas go in [issues](https://github.com/filnik/meet-reco
 
 ## Build and test
 
-You need macOS 15 or newer and Xcode 26 or newer (Swift 6.2: the tests use function names in backticks). No third-party packages are fetched.
+You need macOS 15 or newer and Xcode 26 or newer (Swift 6.2: the tests use function names in backticks). SwiftPM fetches Sparkle for the root package.
 
 ```sh
 swift test                                          # root package: core and integration

@@ -19,6 +19,7 @@ public final class MenuModel {
     public var defaultMode: RecordingModeChoice
     /// The mode of the call asked about, recorded or saving; nil otherwise.
     public var callMode: RecordingModeChoice?
+    public var canCheckForUpdates = false
 
     public init(
         session: SessionState = .idle, recaps: [RecapModel] = [], recent: [RecentCall] = [],
@@ -214,6 +215,9 @@ public struct ProjectSetting: Identifiable, Equatable, Sendable {
 public final class SettingsModel {
     public static let quarantineRange = 1...90
 
+    /// Sparkle owns this preference. Nil when the bundle has no updater.
+    public var automaticallyChecksForUpdates: Bool?
+
     public var projects: [ProjectSetting]
     /// The account dirs offered in the Account menu; nil = the default account.
     public var accountChoices: [String?]
@@ -253,18 +257,4 @@ public final class SettingsModel {
         self.quarantineDays = quarantineDays
         self.selection = selection
     }
-}
-
-@MainActor @Observable
-public final class PermissionsModel {
-    public var statuses: [PermissionKind: PermissionStatus]
-
-    public init(statuses: [PermissionKind: PermissionStatus] = [:]) {
-        self.statuses = statuses
-    }
-
-    public func status(_ kind: PermissionKind) -> PermissionStatus { statuses[kind] ?? .notDetermined }
-    public var allGranted: Bool { PermissionKind.allCases.allSatisfy { status($0) == .granted } }
-    /// The first denied permission, in the order of the list.
-    public var firstDenied: PermissionKind? { PermissionKind.allCases.first { status($0) == .denied } }
 }

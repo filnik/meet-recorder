@@ -93,9 +93,7 @@ a draft: writing it applies nothing.
 
 ## Verify before reporting
 
-```
-python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]
-```
+Use the exact `verify_quotes.py --strict` command and paths from the skill instructions.
 
 Require exit 0 and `failed 0`. How it judges a quote:
 

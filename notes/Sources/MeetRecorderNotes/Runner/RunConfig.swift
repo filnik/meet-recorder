@@ -28,6 +28,22 @@ public struct SkillRunConfig: Codable, Sendable, Equatable {
         guard let data = fileManager.contents(atPath: path),
             var config = try? NotesJSON.decoder.decode(SkillRunConfig.self, from: data)
         else { return nil }
+        let folder = (path as NSString).deletingLastPathComponent
+        if let homeSkill = NotesPaths.standard.localRunConfig.map({ ($0 as NSString).deletingLastPathComponent }),
+            (folder as NSString).lastPathComponent == "call-notes"
+        {
+            let read = "Read(~/.claude/skills/call-notes/**)"
+            let verify = "Bash(python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict *)"
+            let replacements = [
+                read: "Read(/\(escapingGlob(folder))/**)",
+                verify: "Bash(python3 \(ClaudeCommands.word(folder + "/scripts/verify_quotes.py")) --strict *)",
+            ]
+            if folder == homeSkill {
+                config.allowedTools += config.allowedTools.compactMap { replacements[$0] }
+            } else {
+                config.allowedTools = config.allowedTools.map { replacements[$0] ?? $0 }
+            }
+        }
         if let local, fileManager.fileExists(atPath: local) {
             guard let data = fileManager.contents(atPath: local),
                 let rules = try? NotesJSON.decoder.decode(LocalRules.self, from: data)
@@ -35,7 +51,6 @@ public struct SkillRunConfig: Codable, Sendable, Equatable {
             config.allowedTools += rules.allowedTools ?? []
             config.disallowedTools += rules.disallowedTools ?? []
         }
-        let folder = (path as NSString).deletingLastPathComponent
         if let resolved = realpath(folder, nil) {
             defer { free(resolved) }
             let target = String(cString: resolved)
@@ -95,9 +110,12 @@ public struct NotesPaths: Sendable, Equatable {
         self.localRunConfig = localRunConfig
     }
 
-    public static var standard: NotesPaths {
+    public static var standard: NotesPaths { installed(accountConfigDir: nil) }
+
+    public static func installed(accountConfigDir: String?) -> NotesPaths {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let skill = "\(home)/.claude/skills/call-notes"
+        let config = accountConfigDir.map { ($0 as NSString).expandingTildeInPath } ?? "\(home)/.claude"
+        let skill = URL(fileURLWithPath: config).appendingPathComponent("skills/call-notes").path
         return NotesPaths(
             python: "python3", prepareScript: "\(skill)/scripts/prepare.py",
             verifyScript: "\(skill)/scripts/verify_quotes.py", placeScript: "\(skill)/scripts/place_notes.py",

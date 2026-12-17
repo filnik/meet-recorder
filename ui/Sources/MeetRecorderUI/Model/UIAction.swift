@@ -7,6 +7,7 @@ public enum UIAction: Equatable, Sendable {
     case setRecordsPresentedScreen(Bool)
     case openCallsFolder
     case openSettings
+    case checkForUpdates
     case quit
     case openRecent(CallID)
     case openSystemSettings(PermissionKind)
@@ -61,12 +62,12 @@ public enum UIAction: Equatable, Sendable {
     case markerNote(String?)
 
     // First launch
-    case requestPermission(PermissionKind)
-    case permissionsLater
-    case permissionsDone
+    case reopenSetup
+    case setup(SetupAction)
 
     // Settings
     case settingsChanged
+    case setAutomaticUpdateChecks(Bool)
     /// "Dimentica" in "Riunioni ricordate"; the id is `RememberedMeetingRow.id`.
     case forgetMeeting(String)
     /// The mode menu of a remembered meeting.

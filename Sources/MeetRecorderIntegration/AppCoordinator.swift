@@ -17,8 +17,11 @@ public protocol AppShell: AnyObject {
     /// The popover's window, read for the level and the screen the panels in front of it use; nil when it is not shown.
     var popoverWindow: NSWindow? { get }
     func showSettings()
-    func showPermissions()
-    func closePermissions()
+    func checkForUpdates()
+    func setAutomaticUpdateChecks(_ enabled: Bool)
+    func showSetup()
+    func closeSetup()
+    func relaunchForSetup() -> Bool
     func showNotes(_ model: NotesWindowModel)
     func post(_ content: UNMutableNotificationContent, id: String)
     func removeNotification(id: String)
@@ -26,6 +29,7 @@ public protocol AppShell: AnyObject {
 
 extension AppShell {
     public var popoverWindow: NSWindow? { nil }
+    public func relaunchForSetup() -> Bool { false }
 }
 
 /// The holds on the popover: overlapping save dialogs (two rows) keep it open until the last one is gone.
@@ -47,13 +51,14 @@ public struct HoldCounter: Equatable, Sendable {
 public final class AppCoordinator {
     static let openRecapsKey = "openRecaps"
     static let lastProjectKey = "lastProject"
-    static let permissionsShownKey = "permissionsShown"
 
     public let controller: RecordingController
     public let menu: MenuModel
     public let pill = PillModel()
     public let settings: SettingsModel
-    public let permissions = PermissionsModel()
+    private let setupFlow: SetupFlow
+    public var setup: SetupModel { setupFlow.model }
+    private var setupMonitor: Task<Void, Never>?
     public weak var shell: AppShell?
     public private(set) var runners: [CallID: NotesRunner] = [:]
 
@@ -115,6 +120,7 @@ public final class AppCoordinator {
         self.root = root
         self.defaults = defaults
         self.projectsFile = projectsFile
+        setupFlow = SetupFlow(defaults: defaults)
         controller = RecordingController(root: root, log: log, memory: MeetingMemory(defaults: defaults))
         settings = Self.settingsModel(defaults, projectsFile: projectsFile)
         menu = MenuModel()
@@ -161,15 +167,22 @@ public final class AppCoordinator {
                 try? await Task.sleep(for: .milliseconds(recording ? 100 : 1000))
             }
         }
-        Task {
-            await refreshPermissions()
-            if !permissions.allGranted && !defaults.bool(forKey: Self.permissionsShownKey) { shell?.showPermissions() }
+        setupMonitor = Task { [weak self] in
+            var launching = true
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.refreshSetup(openAtLaunch: launching)
+                launching = false
+                try? await Task.sleep(for: .seconds(3))
+            }
         }
     }
 
     /// Quit: closes the recording properly and stops the notes runs.
     public func shutdown() async {
         loop?.cancel()
+        setupMonitor?.cancel()
+        setupFlow.cancelDownload()
         for runner in runners.values where runner.isRunning { runner.cancel() }
         hotKeys.unregisterAll()
         await controller.shutdown()
@@ -189,8 +202,13 @@ public final class AppCoordinator {
         refreshRecent()
     }
 
-    public func refreshPermissions() async {
-        permissions.statuses = await SystemPermissions.statuses(defaults)
+    public func refreshSetup(openAtLaunch: Bool = false) async {
+        guard setup.requesting == nil else { return }
+        let revoked = await setupFlow.refreshPermissions()
+        if revoked || (openAtLaunch && !setup.state.completed) {
+            setupFlow.prepare(settings: settings)
+            shell?.showSetup()
+        }
     }
 
     // MARK: Polling
@@ -487,6 +505,12 @@ public final class AppCoordinator {
         case .openSettings:
             shell?.closePopover()
             shell?.showSettings()
+        case .checkForUpdates:
+            guard menu.canCheckForUpdates else { return }
+            shell?.closePopover()
+            shell?.checkForUpdates()
+        case .setAutomaticUpdateChecks(let enabled):
+            shell?.setAutomaticUpdateChecks(enabled)
         case .quit:
             NSApp.terminate(nil)
         case .openRecent(let id):
@@ -569,16 +593,16 @@ public final class AppCoordinator {
             updatePill()
         case .markerNote(let note):
             if let note { try? controller.noteLastMarker(note) }
-        case .requestPermission(let kind):
-            Task {
-                await SystemPermissions.request(kind, defaults)
-                await refreshPermissions()
-            }
-        case .permissionsLater, .permissionsDone:
-            defaults.set(true, forKey: Self.permissionsShownKey)
-            shell?.closePermissions()
+        case .reopenSetup:
+            settings.accountChoices = Self.accountChoices(settings.projects)
+            setupFlow.reopen(settings: settings)
+            shell?.showSetup()
+        case .setup(let action):
+            if action == .recheck { settings.accountChoices = Self.accountChoices(settings.projects) }
+            setupFlow.handle(action, settings: settings, shell: shell)
         case .settingsChanged:
             saveSettings()
+            setupFlow.projectsChanged(settings)
         }
     }
 

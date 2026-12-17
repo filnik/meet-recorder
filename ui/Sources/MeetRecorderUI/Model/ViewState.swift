@@ -191,7 +191,7 @@ public struct RecentCall: Identifiable, Equatable, Sendable {
     }
 }
 
-public enum PermissionKind: String, CaseIterable, Sendable {
+public enum PermissionKind: String, CaseIterable, Codable, Sendable {
     case screenRecording
     case microphone
     case notifications

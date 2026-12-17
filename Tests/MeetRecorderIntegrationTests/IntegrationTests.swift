@@ -1243,8 +1243,10 @@ private final class RecordingShell: AppShell {
         onHold?(hold)
     }
     func showSettings() {}
-    func showPermissions() {}
-    func closePermissions() {}
+    func checkForUpdates() {}
+    func setAutomaticUpdateChecks(_ enabled: Bool) {}
+    func showSetup() {}
+    func closeSetup() {}
     func showNotes(_ model: NotesWindowModel) { notes.append(model) }
     func post(_ content: UNMutableNotificationContent, id: String) { posted.append(id) }
     func removeNotification(id: String) { removed.append(id) }

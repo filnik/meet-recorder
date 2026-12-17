@@ -372,15 +372,39 @@ render("settings-discreet") {
         SettingsView(model: MockData.settings(recordingMode: .discreet, autoClose: false, rememberedMeetings: []), onAction: ignore)
     }
 }
-render("permissions-first") { WindowScene(title: "Meet Recorder") { PermissionsView(model: PermissionsModel(), onAction: ignore) } }
-render("permissions-ready") {
-    WindowScene(title: "Meet Recorder") {
-        PermissionsView(model: PermissionsModel(statuses: [.screenRecording: .granted, .microphone: .granted, .notifications: .granted]), onAction: ignore)
+let setupIcon = CommandLine.arguments.dropFirst(2).first.flatMap { NSImage(contentsOfFile: $0) }
+for step in SetupStep.allCases {
+    render("setup-\(step.rawValue)") {
+        WindowScene(title: "Meet Recorder") {
+            let model = SetupModel(state: SetupState(step: step))
+            let settings = MockData.settings()
+            let project = ProjectSetting(name: "helios-product", path: "~/Documents/projects/helios-product",
+                                         accountConfigDir: "~/.claude-work")
+            settings.projects = step == .projects ? [] : [project]
+            settings.accountChoices = [nil, "~/.claude-work"]
+            settings.automaticallyChecksForUpdates = false
+            model.tools = [.claude: .ready, .account: .unverified, .whisper: .missing, .python: .ready]
+            model.accountChecks = ["": .unverified, "~/.claude-work": .unverified]
+            model.download = .downloading(name: "Modello di trascrizione", fraction: 0.64)
+            model.skills = [SetupSkillLocation(path: "~/.claude/skills/call-notes", check: .missing),
+                            SetupSkillLocation(path: "~/.claude-work/skills/call-notes", check: .missing)]
+            return SetupView(model: model, settings: settings, appIcon: setupIcon, onAction: ignore)
+        }
     }
 }
-render("permissions-denied") {
+
+render("setup-screen-resumed") {
     WindowScene(title: "Meet Recorder") {
-        PermissionsView(model: PermissionsModel(statuses: [.screenRecording: .denied, .microphone: .granted, .notifications: .granted]), onAction: ignore)
+        let model = SetupModel(state: SetupState(step: .screen))
+        model.permissions[.screenRecording] = .granted
+        return SetupView(model: model, settings: MockData.settings(), onAction: ignore)
+    }
+}
+
+render("setup-finish-recording-only") {
+    WindowScene(title: "Meet Recorder") {
+        SetupView(model: SetupModel(state: SetupState(step: .finish, includesNotes: false)),
+                  settings: MockData.settings(recordingMode: .discreet), appIcon: setupIcon, onAction: ignore)
     }
 }
 

@@ -7,6 +7,14 @@ Open the popover and choose **Impostazioni…** (Settings…). The window opens 
   <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Avvio della registrazione menu, the Modalità control with Normale and Discreta, the Pannello durante la registrazione and Chiudi da sola dopo 10 secondi switches, the Riunioni ricordate list with two meetings, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
 </picture>
 
+## Generali (General)
+
+- **Riapri configurazione** resumes unfinished setup or starts it again with your saved projects and preferences. Use it to prepare notes after choosing **Solo registrazione, le note dopo**.
+- **Apri all'avvio del Mac** opens Meet Recorder when you sign in. It starts off. If macOS requires approval,
+  choose **Apri Impostazioni di Sistema** and allow Meet Recorder under **General → Login Items & Extensions**.
+- **Controlla automaticamente gli aggiornamenti** checks for new versions in public builds. It starts on and
+  you decide when to install an update. To check now, choose **Controlla aggiornamenti…** in the popover.
+
 <a id="projects"></a>
 
 ## Progetti (Projects)

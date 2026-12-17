@@ -43,7 +43,7 @@ public struct PopoverView: View {
             ForEach(model.recaps) { recap in
                 RecapRowView(recap: recap, projects: model.projects, now: model.now)
             }
-            RecentList(recent: model.recent, now: model.now)
+            RecentList(recent: model.recent, now: model.now, canCheckForUpdates: model.canCheckForUpdates)
         }
         .padding(10)
     }
@@ -289,6 +289,7 @@ struct CallTitle: View {
 struct RecentList: View {
     let recent: [RecentCall]
     let now: Date
+    let canCheckForUpdates: Bool
     @Environment(\.actionSink) private var send
     @Environment(\.colorScheme) private var scheme
 
@@ -312,6 +313,8 @@ struct RecentList: View {
             VStack(spacing: 0) {
                 Button("Apri cartella delle call") { send(.openCallsFolder) }
                 Button("Impostazioni…") { send(.openSettings) }
+                Button("Controlla aggiornamenti…") { send(.checkForUpdates) }
+                    .disabled(!canCheckForUpdates)
                 Button("Esci") { send(.quit) }
             }
             .buttonStyle(RowButtonStyle())

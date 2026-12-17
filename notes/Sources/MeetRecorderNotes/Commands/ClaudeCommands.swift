@@ -17,6 +17,16 @@ public enum ClaudeCommands {
         return !text.isEmpty && text.unicodeScalars.allSatisfy(safe.contains) ? text : quote(text)
     }
 
+    public static func configDirectoryShellValue(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let expanded = (path as NSString).expandingTildeInPath
+        if expanded.hasPrefix(home + "/") {
+            let relative = String(expanded.dropFirst(home.count + 1))
+            if word(relative) == relative { return "~/" + relative }
+        }
+        return word(expanded)
+    }
+
     /// `cd '<project>' && CLAUDE_CONFIG_DIR='…' ~/.local/bin/claude --resume <session_id>`
     public static func resume(projectRoot: String, accountConfigDir: String?, sessionId: String) -> String {
         prefix(projectRoot: projectRoot, accountConfigDir: accountConfigDir) + ["--resume", word(sessionId)]

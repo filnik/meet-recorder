@@ -68,7 +68,8 @@ public final class NotesRunner {
     public private(set) var sessionId: String?
 
     public let callFolder: URL
-    @ObservationIgnored public let paths: NotesPaths
+    @ObservationIgnored public private(set) var paths: NotesPaths
+    @ObservationIgnored private let usesInstalledPaths: Bool
     @ObservationIgnored private let baseEnvironment: [String: String]
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var child: ChildProcess?
@@ -77,12 +78,13 @@ public final class NotesRunner {
     @ObservationIgnored private var started = Date()
 
     public init(
-        callFolder: URL, paths: NotesPaths = .standard,
+        callFolder: URL, paths: NotesPaths? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.callFolder = callFolder
-        self.paths = paths
+        self.paths = paths ?? .standard
+        usesInstalledPaths = paths == nil
         self.baseEnvironment = environment
         self.now = now
         request = CallFolderReader.decode(NotesRequest.self, callFolder.appendingPathComponent(CallFile.request))
@@ -94,6 +96,7 @@ public final class NotesRunner {
     public init(previewState: NotesRunState, callFolder: URL, request: NotesRequest?) {
         self.callFolder = callFolder
         paths = .standard
+        usesInstalledPaths = false
         baseEnvironment = [:]
         now = { Date() }
         self.request = request
@@ -102,7 +105,7 @@ public final class NotesRunner {
 
     /// After a relaunch: a runner showing how the last run of this call ended, read back from `notes-run.json` and
     /// `notes.json`. nil when the call never had a run.
-    public static func restored(callFolder: URL, paths: NotesPaths = .standard) -> NotesRunner? {
+    public static func restored(callFolder: URL, paths: NotesPaths? = nil) -> NotesRunner? {
         guard let state = restoredState(callFolder) else { return nil }
         let runner = NotesRunner(callFolder: callFolder, paths: paths)
         runner.state = state
@@ -223,6 +226,31 @@ public final class NotesRunner {
             log.close()
             self.log = nil
         }
+        request = CallFolderReader.decode(NotesRequest.self, callFolder.appendingPathComponent(CallFile.request))
+        guard let request else {
+            log.write("! \(CallFile.request) mancante o non valido")
+            return fail(.transcriptionFailed("Manca \(CallFile.request)"), phase: .transcribe, transcriptReady: false)
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var environment = RunCommand.environment(
+            base: baseEnvironment, home: home,
+            accountConfigDir: request.accountConfigDir, callFolder: callFolder.path)
+        if usesInstalledPaths {
+            state = .running(NotesProgress(phase: mode == .full ? .transcribe : .write, startedAt: started))
+            let installed = NotesPaths.installed(accountConfigDir: request.accountConfigDir)
+            // Older accounts may share the default installation for the helper scripts.
+            paths = FileManager.default.fileExists(atPath: installed.prepareScript) ? installed : .standard
+            let tools = await NotesExecutables.find(home: home, environment: baseEnvironment)
+            paths.claude = tools.claude ?? paths.claude
+            paths.python = tools.python ?? paths.python
+            if let whisper = tools.whisper, environment["CALL_NOTES_WHISPER"] == nil {
+                environment["CALL_NOTES_WHISPER"] = whisper
+            }
+            if let python = tools.python {
+                environment["PATH"] = (python as NSString).deletingLastPathComponent + ":" + (environment["PATH"] ?? "")
+            }
+            if cancelled { return fail(.interrupted, phase: mode == .full ? .transcribe : .write, transcriptReady: mode != .full) }
+        }
         // Read before this run adds to the log: the answer of the last model run, for `resume`.
         let previous = mode == .resume ? Self.lastAnswer(log: logURL, claude: paths.claude) : nil
         let name = switch mode {
@@ -231,14 +259,6 @@ public final class NotesRunner {
         case .resume: "riprendo dalle bozze"
         }
         log.write("=== \(NotesJSON.iso(started)) · \(name) · \(callFolder.path)")
-        request = CallFolderReader.decode(NotesRequest.self, callFolder.appendingPathComponent(CallFile.request))
-        guard let request else {
-            log.write("! \(CallFile.request) mancante o non valido")
-            return fail(.transcriptionFailed("Manca \(CallFile.request)"), phase: .transcribe, transcriptReady: false)
-        }
-        let environment = RunCommand.environment(
-            base: baseEnvironment, home: FileManager.default.homeDirectoryForCurrentUser.path,
-            accountConfigDir: request.accountConfigDir, callFolder: callFolder.path)
         sessionId = previous?.sessionId
         writeRecord(.running, error: nil)
 
@@ -260,7 +280,9 @@ public final class NotesRunner {
     static func lastAnswer(log: URL, claude: String) -> (answer: Data, sessionId: String?)? {
         guard let text = try? String(contentsOf: log, encoding: .utf8) else { return nil }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard let start = lines.lastIndex(where: { $0.hasPrefix("$ \(claude) ") }) else { return nil }
+        guard let start = lines.lastIndex(where: {
+            $0.hasPrefix("$ \(claude) ") || ($0.hasPrefix("$ ") && $0.contains("/claude -p "))
+        }) else { return nil }
         var summary = StreamSummary()
         for line in lines[(start + 1)...] {
             if line.hasPrefix("=== ") || line.hasPrefix("$ ") { break }

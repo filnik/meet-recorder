@@ -105,13 +105,12 @@ struct MenuModelTests {
         #expect(settings.quarantineDays == 90)
     }
 
-    @Test func permissionsReportDeniedAndReady() {
-        let model = PermissionsModel(statuses: [.screenRecording: .denied, .microphone: .granted])
-        #expect(model.firstDenied == .screenRecording)
-        #expect(!model.allGranted)
-        model.statuses = [.screenRecording: .granted, .microphone: .granted, .notifications: .granted]
-        #expect(model.allGranted)
-        #expect(model.firstDenied == nil)
+    @Test func setupReportsEachPermissionStatus() {
+        let model = SetupModel(state: SetupState(step: .screen))
+        model.permissions = [.screenRecording: .denied, .microphone: .granted]
+        #expect(model.permission(.screenRecording) == .denied)
+        #expect(model.permission(.microphone) == .granted)
+        #expect(model.permission(.notifications) == .notDetermined)
     }
 }
 

@@ -3,7 +3,7 @@
 ## Toolchain
 
 - macOS 15 or newer, Xcode 26 or newer (Swift 6.2). The manifests say `swift-tools-version: 6.0`, but the tests name functions in backticks, which needs Swift 6.2.
-- No third-party dependencies: the three packages use only Apple frameworks, and the skill's Python only the standard library.
+- The root package fetches Sparkle 2 through SwiftPM. The UI and notes packages use Apple frameworks, and the skill's Python uses the standard library.
 
 If you work from inside a sandboxed agent (Claude Code's sandbox, for example), run SwiftPM, `security` and `codesign` outside the sandbox: they write outside the working folder or read the keychain.
 
@@ -41,9 +41,9 @@ scripts/bundle.sh --open         # then quit the running copy and open the new o
 The script:
 
 1. builds the root package in release mode;
-2. creates `dist/Meet Recorder.app` with an `Info.plist`: bundle id `dev.neednerd.meetrecorder`, version `0.1.0` build `1`, `LSMinimumSystemVersion` 15.0, `LSUIElement` (no Dock icon), development region `it`, and the usage strings for the microphone and for Apple Events;
-3. signs it with the hardened runtime, the entitlements in `scripts/MeetRecorder.entitlements`, and no secure timestamp;
-4. verifies the signature and, for a Developer ID build, that the team matches `TEAM_ID`.
+2. creates `dist/Meet Recorder.app` with an `Info.plist` containing the bundle id, version and build from the script, the macOS minimum, `LSUIElement`, development region `it`, and usage strings for the microphone and Apple Events;
+3. embeds Sparkle and signs its helpers and framework before signing the app with hardened runtime. The app signature includes the entitlements in `scripts/MeetRecorder.entitlements`. Local signatures omit the secure timestamp;
+4. verifies the app and Sparkle signatures, and checks that Developer ID signatures use `TEAM_ID`.
 
 Version, build number, bundle id, minimum macOS and team are variables at the top of the script.
 
@@ -68,7 +68,7 @@ The app is not sandboxed. Screen recording needs no entitlement; it is a TCC per
 
 ### Notarization and releases
 
-Nothing is notarized and there is no release process yet. A distributable build would need a secure timestamp, notarization and stapling, which `bundle.sh` does not do.
+`scripts/release.sh` builds the Developer ID-signed Apple Silicon DMG and handles notarization, stapling and Sparkle signing. Use `scripts/release.sh --adhoc` to create a local DMG without opening windows. See the [release guide](releasing.md).
 
 ## Screenshots
 

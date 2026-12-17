@@ -23,10 +23,13 @@ enum MeetRecorderMain {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate, AppShell {
     let coordinator = AppCoordinator()
+    private lazy var loginItem = LoginItemModel(service: SystemLoginItem())
+    private lazy var updates = SparkleController(menu: coordinator.menu, settings: coordinator.settings)
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private var settingsWindow: NSWindow?
-    private var permissionsWindow: NSWindow?
+    private var setupWindow: NSWindow?
+    private var restartingForSetup = false
     private var notesWindows: [URL: NSWindow] = [:]
     /// A window keeps only a weak reference to its delegate.
     private var notesDelegates: [URL: NotesWindowDelegate] = [:]
@@ -64,7 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         popover.delegate = self
 
         coordinator.start()
+        updates.start()
         redrawStatusItem()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { await coordinator.refreshSetup() }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -131,22 +139,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     // MARK: Windows
 
     func showSettings() {
+        loginItem.refresh()
         let window = settingsWindow ?? makeWindow(
-            title: "Impostazioni", content: SettingsView(model: coordinator.settings, onAction: coordinator.sink))
+            title: "Impostazioni",
+            content: SettingsView(model: coordinator.settings, loginItem: loginItem, onAction: coordinator.sink))
         settingsWindow = window
         presentUnderMenuBar(window)
     }
 
-    func showPermissions() {
-        let window = permissionsWindow ?? makeWindow(
-            title: "Meet Recorder", content: PermissionsView(model: coordinator.permissions, onAction: coordinator.sink))
-        permissionsWindow = window
-        Task { await coordinator.refreshPermissions() }
+    func checkForUpdates() { updates.check() }
+
+    func setAutomaticUpdateChecks(_ enabled: Bool) { updates.setAutomaticChecks(enabled) }
+
+    func showSetup() {
+        let window = setupWindow ?? makeWindow(title: "Meet Recorder", content:
+            SetupView(model: coordinator.setup, settings: coordinator.settings, loginItem: loginItem,
+                      appIcon: Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+                          .flatMap { NSImage(contentsOf: $0) },
+                      onAction: coordinator.sink))
+        if setupWindow == nil {
+            window.styleMask.insert(.resizable)
+            window.contentMinSize = NSSize(width: 520, height: 360)
+            window.setContentSize(NSSize(width: 860, height: 620))
+        }
+        setupWindow = window
         presentUnderMenuBar(window)
     }
 
-    func closePermissions() {
-        permissionsWindow?.close()
+    func closeSetup() { setupWindow?.close() }
+
+    func relaunchForSetup() -> Bool {
+        guard !restartingForSetup, Bundle.main.bundleURL.pathExtension == "app" else { return false }
+        let launcher = Process()
+        launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
+        launcher.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open "$2""#,
+                              "meet-recorder-relaunch", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        launcher.standardInput = FileHandle.nullDevice
+        launcher.standardOutput = FileHandle.nullDevice
+        launcher.standardError = FileHandle.nullDevice
+        do {
+            try launcher.run()
+            restartingForSetup = true
+            NSApp.terminate(nil)
+            return true
+        } catch { return false }
     }
 
     func showNotes(_ model: NotesWindowModel) {

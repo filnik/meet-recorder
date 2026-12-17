@@ -6,6 +6,11 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 ### Added
 
+- First-launch setup with individual macOS permission steps, optional notes setup, a cancellable model download and per-account installation of the bundled call-notes skill. Resume from Settings or return directly to a revoked permission. The bundle and setup use the new graphite app icon.
+
+- Optional **Apri all'avvio del Mac** in Settings, with a shortcut to System Settings when macOS requires approval.
+- Sparkle updates for public builds, with **Controlla aggiornamenti…** in the popover and automatic checks in Settings.
+- Developer ID, notarization and DMG release tooling, with a local ad-hoc rehearsal and a maintainer release skill.
 - Menu bar app that notices when you join a Google Meet call in Chrome, records it and, a few seconds after you leave, asks whether to stop.
 - Video of the Meet window only, in HEVC, with two audio tracks: the call and your microphone.
 - Floating pill with the time, both levels, marks (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>) and stop; optional keyframes of the screen you present (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>).

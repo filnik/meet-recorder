@@ -16,6 +16,8 @@ A macOS menu bar app that notices your Google Meet calls in Chrome, records them
 
 ## Installation
 
+When a public build is available, download the Apple Silicon DMG from [GitHub Releases](https://github.com/filnik/meet-recorder/releases/latest) and drag **Meet Recorder** to **Applications**. To build from source:
+
 1. Clone the repository and build the app:
 
    ```sh
@@ -29,7 +31,7 @@ A macOS menu bar app that notices your Google Meet calls in Chrome, records them
 
 `bundle.sh` signs with a Developer ID only when the keychain holds one of the team set in `TEAM_ID` at the top of the script, which is the maintainer's. Anyone else gets an ad hoc signature, and macOS then asks for the permissions again after every build. To keep them across builds, put your own team ID in `TEAM_ID`.
 
-**Updates:** there is no updater. Pull the repository and run `scripts/bundle.sh` again.
+**Updates:** choose **Controlla aggiornamenti…** in the menu bar popover of a public build. For a source build, pull the repository and run `scripts/bundle.sh` again.
 
 **Uninstall:** quit the app and delete it, then remove its folders, settings and permissions as listed in the [uninstall guide](docs/guide/install.md#uninstall).
 

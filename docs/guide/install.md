@@ -1,10 +1,12 @@
 # Install, first launch and uninstall
 
-Meet Recorder has no release yet. You build it from source on the Mac that will run it.
+When a public build is available, download the DMG for Apple Silicon and macOS 15 or newer, then drag
+**Meet Recorder** into **Applications**. You can also build from source on the Mac that will run it.
+[Download on GitHub Releases](https://github.com/filnik/meet-recorder/releases/latest)
 
 ## Build the app
 
-You need macOS 15 or newer and Xcode 26 or newer (Swift 6.2). No third-party packages are fetched.
+You need macOS 15 or newer and Xcode 26 or newer (Swift 6.2). SwiftPM downloads the Sparkle framework.
 
 ```sh
 git clone https://github.com/filnik/meet-recorder.git
@@ -35,17 +37,21 @@ The build is never notarized: the script signs with the hardened runtime and no 
 
 ## First launch
 
-On first launch a window titled **Meet Recorder**, right under the menu bar by the app's icon, says **Tre permessi, poi è pronta** (Three permissions, then it is ready). Each row has a **Consenti…** (Allow…) button, and turns into **Consentito** (Allowed) or **Negato** (Denied).
+On first launch, **Configura Meet Recorder** opens under the menu bar near the app’s icon. It explains each permission before **Avanti** asks macOS for it. **Indietro** returns to the previous step. Close the window at any point to keep your place.
 
-| Row in the window | macOS permission | What it enables | If denied |
-|---|---|---|---|
-| **Registrazione schermo e audio di sistema** | Screen & System Audio Recording | Listing Chrome's windows, recording the Meet window and the call audio | No call is ever detected or recorded. The popover says **Meet Recorder non può registrare lo schermo**. |
-| **Microfono** | Microphone | Your voice, on the second audio track ("Tu") | The microphone track stays silent; "who spoke when" cannot tell you apart. |
-| **Notifiche** | Notifications | The **Call rilevata**, **Registrazione avviata** and **Note pronte** notifications | No notifications. Recording and notes still work; the question about a call is still on the floating panel and in the popover. |
+| Step | What it enables | If denied |
+|---|---|---|
+| **Registrazione schermo e audio di sistema** | Finding and recording the Meet window and call audio | Meet Recorder cannot record. |
+| **Microfono** | Your voice on the **Tu** track | The microphone track stays silent. |
+| **Notifiche** | Alerts such as **Call rilevata** and **Registrazione avviata** in **Normale** | You can still answer the recording prompt from the menu or the floating panel. |
 
-When a permission is denied, the window shows **Apri Impostazioni di Sistema** (Open System Settings), which opens the matching page of **System Settings → Privacy & Security**. Click **Fine** (Done) when all three are granted, or **Più tardi** (Later) to close the window. It does not open again on its own after either button.
+**Apri Impostazioni di Sistema** opens the pane for the denied permission. If macOS needs a restart after you enable screen recording, use **Ho attivato il permesso** and **Esci e riapri**. Meet Recorder restarts and checks that permission again. Revoking a permission you previously granted brings its step back.
 
-A fourth permission appears later, and only if you use the notes: the first time the app opens a tab in iTerm2 (**Apri in iTerm** or **Continua in Claude**), macOS asks whether Meet Recorder may control iTerm2. It is listed under **System Settings → Privacy & Security → Automation**.
+**Prepara le note** checks for Claude Code, whisper.cpp and Python 3.9 or later. Copy any missing tool’s command and run it in Terminal, then click **Ricontrolla**. The account check looks for the account’s configuration directory. Open Claude in Terminal and use `/login` to verify access. **Scarica modello** downloads about 550 MB into `~/.cache/whisper.cpp/models/` and can be cancelled. **Copia la skill** installs the bundled copy in the displayed account directories, such as `~/.claude/skills/call-notes` and `~/.claude-work/skills/call-notes`, and preserves existing copies and links. Add a project folder and choose its account to finish setting up notes.
+
+Choose **Solo registrazione, le note dopo** to go straight to preferences. Choose your recording mode, end-of-call behavior, login item and update checks, then click **Fine**. To return to setup, choose **Impostazioni… → Generali → Riapri configurazione**.
+
+macOS asks for iTerm2 automation the first time you choose **Apri in iTerm** or **Continua in Claude**. Find it under **System Settings → Privacy & Security → Automation**.
 
 The global shortcuts (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>) need no Accessibility or Input Monitoring permission.
 
@@ -59,11 +65,16 @@ Then quit and reopen the app.
 
 ## Start at login
 
-The app does not add itself to the login items. If you want it running every day, add it in **System Settings → General → Login Items & Extensions**. A call that happens while the app is not running is not recorded.
+To start Meet Recorder when you sign in, open **Impostazioni… → Generali** and turn on **Apri all'avvio del Mac**.
+It is off by default. If macOS asks for approval, click **Apri Impostazioni di Sistema** and allow Meet Recorder
+in **General → Login Items & Extensions**.
 
 ## Updates
 
-There is no built-in updater and no package manager channel. To update, pull and build again:
+In a public build, choose **Controlla aggiornamenti…** from the popover to check now. Automatic checks are on by
+default and you choose when to install an update. The switch is under **Impostazioni… → Generali**.
+
+For a source build, pull and build again:
 
 ```sh
 git pull
@@ -76,9 +87,9 @@ Your recordings, settings and projects are outside the app bundle and survive a 
 
 ## Uninstall
 
-Meet Recorder installs no helper, daemon or login item. To remove everything it created:
+To remove Meet Recorder and its data:
 
-1. Click the menu bar icon and choose **Esci** (Quit). If a recording is in progress, the app closes the file properly before it quits.
+1. Turn off **Apri all'avvio del Mac** if it is on. Click the menu bar icon and choose **Esci** (Quit). If a recording is in progress, the app closes the file properly before it quits.
 2. Delete the app: `dist/Meet Recorder.app`, or the copy you moved to `/Applications`.
 3. Remove its data and settings:
 

@@ -5,17 +5,37 @@ import SwiftUI
 /// default folder of "Salva…", the quarantine days.
 public struct SettingsView: View {
     @Bindable var model: SettingsModel
+    let loginItem: LoginItemModel?
     let onAction: ActionSink
     @Environment(\.colorScheme) private var scheme
 
-    public init(model: SettingsModel, onAction: ActionSink) {
+    public init(model: SettingsModel, loginItem: LoginItemModel? = nil, onAction: ActionSink) {
         self.model = model
+        self.loginItem = loginItem
         self.onAction = onAction
     }
 
     public var body: some View {
         let p = Palette.of(scheme)
         VStack(alignment: .leading, spacing: 16) {
+            if let loginItem {
+                section("Generali", note: nil, p) {
+                    LoginItemToggle(model: loginItem)
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                    Hairline(color: p.sep).padding(.horizontal, 12)
+                    Toggle("Controlla automaticamente gli aggiornamenti", isOn: Binding(
+                        get: { model.automaticallyChecksForUpdates ?? false },
+                        set: { onAction(.setAutomaticUpdateChecks($0)) }
+                    ))
+                    .toggleStyle(SmallSwitchStyle())
+                    .disabled(model.automaticallyChecksForUpdates == nil)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    Hairline(color: p.sep).padding(.horizontal, 12)
+                    Button("Riapri configurazione") { onAction(.reopenSetup) }
+                        .buttonStyle(CapsuleButtonStyle())
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                }
+            }
             section("Progetti", note: "Il comando delle note parte nella cartella del progetto, con il suo account.", p) {
                 projects(p)
             }
@@ -94,7 +114,7 @@ public struct SettingsView: View {
                         Text("Poi riparte dall'ultima cartella usata").font(.system(size: 11)).foregroundStyle(p.sec)
                     }
                     Spacer(minLength: 0)
-                    Button { chooseFolder(start: model.defaultSaveFolder) { model.defaultSaveFolder = $0 } } label: {
+                    Button { ProjectFolderPicker.choose(start: model.defaultSaveFolder) { model.defaultSaveFolder = $0 } } label: {
                         HStack(spacing: 7) {
                             Text(Fmt.tildePath(model.defaultSaveFolder)).font(.mono(11)).lineLimit(1).truncationMode(.middle)
                             Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(p.ter)
@@ -260,7 +280,7 @@ public struct SettingsView: View {
             GridRow {
                 InlineField(text: project.name, fontSize: 12).frame(width: 150, alignment: .leading)
                     .accessibilityLabel("Nome del progetto")
-                Button { chooseFolder(start: project.wrappedValue.path) { project.wrappedValue.path = $0 } } label: {
+                Button { ProjectFolderPicker.choose(start: project.wrappedValue.path) { project.wrappedValue.path = $0 } } label: {
                     Text(Fmt.tildePath(project.wrappedValue.path))
                         .font(.mono(11)).foregroundStyle(p.ter)
                         .multilineTextAlignment(.leading)
@@ -308,7 +328,7 @@ public struct SettingsView: View {
     }
 
     private func addProject() {
-        chooseFolder(start: NSHomeDirectory() + "/Documents/projects") { path in
+        ProjectFolderPicker.choose(start: NSHomeDirectory() + "/Documents/projects") { path in
             let project = ProjectSetting(name: (path as NSString).lastPathComponent, path: path, accountConfigDir: nil)
             model.projects.append(project)
             model.selection = project.id
@@ -321,7 +341,11 @@ public struct SettingsView: View {
         model.selection = nil
     }
 
-    private func chooseFolder(start: String, then apply: @escaping (String) -> Void) {
+}
+
+@MainActor
+enum ProjectFolderPicker {
+    static func choose(start: String, then apply: @escaping (String) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -337,7 +361,7 @@ public struct SettingsView: View {
 }
 
 /// A borderless text field that looks like plain text until edited; plain text in static renders.
-private struct InlineField: View {
+struct InlineField: View {
     @Binding var text: String
     var fontSize: CGFloat
     @Environment(\.renderOptions) private var render

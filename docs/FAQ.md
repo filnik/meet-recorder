@@ -12,9 +12,8 @@ Answers by symptom. The app's labels are in Italian and quoted as they appear. P
 ## Install and updates
 
 ### I can't find a download or a Homebrew cask
-There is no release yet and nothing is notarized.
-
-**Solution:** build from source: clone the repository and run `scripts/bundle.sh`. The app is in `dist/Meet Recorder.app`. See [Install](guide/install.md).
+Check GitHub Releases for a public DMG. Until the first release, clone the repository and run `scripts/bundle.sh`.
+The app is in `dist/Meet Recorder.app`. [Install guide](guide/install.md)
 
 ### macOS asks for the permissions again after every build
 Without a Developer ID certificate of the team in `TEAM_ID`, `bundle.sh` signs ad hoc, and macOS treats every build as a new app.
@@ -32,9 +31,8 @@ The binary was started from a terminal (`swift run`, or `Contents/MacOS/MeetReco
 **Solution:** quit it and open `dist/Meet Recorder.app` from Finder, or run `scripts/bundle.sh --open`.
 
 ### How do I update?
-There is no updater.
-
-**Solution:** run `git pull`, then `scripts/bundle.sh --open`. Recordings, settings and projects are kept.
+Choose **Controlla aggiornamenti…** in the popover of a public build. For source builds, run `git pull` and then
+`scripts/bundle.sh --open`. Recordings, settings and projects are kept.
 
 ### How do I remove it completely?
 The app leaves call folders, logs, a projects file, its `defaults` and its permissions.
@@ -57,7 +55,7 @@ A call is noticed only when all of these hold for 1 second (5 seconds in **Autom
 
 **Solution:** check each one:
 
-1. The app's icon is in the menu bar: an empty ring in Normale, a minus (⊖) in Discreta. The app does not start at login on its own; add it in **System Settings → General → Login Items & Extensions** if you want it always running.
+1. The app's icon is in the menu bar, an empty ring in Normale or a minus (⊖) in Discreta. Turn on **Apri all'avvio del Mac** in **Impostazioni… → Generali** if you want Meet Recorder to start at login.
 2. **System Settings → Privacy & Security → Screen & System Audio Recording** has **Meet Recorder** on.
 3. The call is in Google Chrome, not in another browser or the Meet app on a phone.
 4. The window title starts with `Meet` or `Google Meet`, or contains `meet.google.com`. If yours is different, set your own pattern ([Settings](guide/settings.md#title-pattern)).
