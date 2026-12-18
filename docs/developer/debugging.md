@@ -48,9 +48,18 @@ Only changes are logged for `windows`, `audio` and `in_call`, so an idle day sta
 
 ## The notes run
 
-Each call folder keeps `notes-run.log`: every line of `prepare.py`, `claude` and `verify_quotes.py`, appended run after run, with a header line per run. **Mostra log** in the app opens it. `notes-run.json` holds the state of the last run, its session id and its error message.
+Each call folder keeps `notes-run.log` with preparation, engine and verification output, appended run after run.
+**Mostra log** opens it. `notes-run.json` holds the last run state, engine, session ID and any failure information.
+Open [notes errors](../guide/notes.md#when-the-notes-fail) for the corresponding controls.
 
-To run the same notes by hand, use **Copia comando** in the recap's **…** menu; it prints the `cd … && CLAUDE_CONFIG_DIR=… ~/.local/bin/claude '/call-notes <folder>'` line for the chosen project.
+**Copia comando** in the recap's **…** menu copies a manual command for the project's engine and account.
+Remove meeting titles, account paths and call content before sharing log excerpts.
+
+## Setup and updates
+
+**Riapri configurazione** starts at the saved checkpoint. **Ricontrolla** refreshes tool and account checks
+after you run an install or sign-in command. A local build displays the automatic update preference with
+an explanation that update checks are unavailable. [Setup and permissions](../guide/install.md#first-launch)
 
 ## The spike
 

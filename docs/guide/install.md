@@ -1,8 +1,16 @@
 # Install, first launch and uninstall
 
-When a public build is available, download the DMG for Apple Silicon and macOS 15 or newer, then drag
-**Meet Recorder** into **Applications**. You can also build from source on the Mac that will run it.
-[Download on GitHub Releases](https://github.com/filnik/meet-recorder/releases/latest)
+There is no public release yet. Build from source using the steps below.
+
+For 0.1.0, the planned download is the notarized `Meet-Recorder-0.1.0.dmg` for Apple Silicon and macOS 15 or newer.
+Once it is published on [GitHub Releases](https://github.com/filnik/meet-recorder/releases), open the DMG and drag
+**Meet Recorder** into **Applications**. Once the tap entry is published, Homebrew will install the same DMG:
+
+```sh
+brew install --cask filnik/tap/meet-recorder
+```
+
+See the [release guide](../developer/releasing.md) for the distribution plan.
 
 ## Build the app
 
@@ -37,21 +45,76 @@ The build is never notarized: the script signs with the hardened runtime and no 
 
 ## First launch
 
-Meet Recorder opens setup under the menu bar the first time it runs. It explains each permission before **Avanti** asks macOS for it. **Indietro** returns to the previous step. Close the window at any point and resume from **Impostazioni… → Generali → Riapri configurazione**. From the second launch onward, including after updating an installation with saved setup progress, open setup from Settings.
+Setup opens automatically on first launch. Reopen it at the saved step through
+**Impostazioni… → Generali → Riapri configurazione**. **Indietro** returns to the previous step.
 
-| Step | What it enables | If denied |
-|---|---|---|
-| **Registrazione schermo e audio di sistema** | Finding and recording the Meet window and call audio | Meet Recorder cannot record. |
-| **Microfono** | Your voice on the **Tu** track | The microphone track stays silent. |
-| **Notifiche** | Alerts such as **Call rilevata** and **Registrazione avviata** in **Normale** | You can still answer the recording prompt from the menu or the floating panel. |
+### 1. Schermo
 
-**Apri Impostazioni di Sistema** opens the pane for the denied permission. If macOS needs a restart after you enable screen recording, use **Ho attivato il permesso** and **Esci e riapri**, then resume setup from Settings. If the screen recording permission is revoked later, the menu bar popover shows a warning with the same link to System Settings.
+Allow Screen & System Audio Recording so Meet Recorder can find the Chrome window and record its video and call audio.
+Recording needs this permission. **Apri Impostazioni di Sistema** opens the settings pane. If macOS needs a restart
+after you grant access, use **Ho attivato il permesso** and **Esci e riapri**, then resume setup from Settings.
 
-**Prepara le note** checks whisper.cpp, Python 3.9 or later and the default account for each engine (Claude Code and Codex CLI). One engine with a verified account is enough. The default transcription model downloads automatically on this page into `~/.cache/whisper.cpp/models/` (about 550 MB). **Annulla** and **Solo registrazione, le note dopo** stop the transfer and delete partial files. Use **Riprova** to restart a cancelled or failed transfer. To install or sign in to a tool, copy its command into Terminal and click **Ricontrolla** afterward.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/setup-screen-dark.png">
+  <img alt="Setup shows why recording needs screen and system audio access" src="../images/setup-screen-light.png" width="720">
+</picture>
 
-In **Progetti**, add a project folder and choose its engine and account. Each row shows the account status. If projects share an account that needs sign-in, its instructions appear once below the table. Use **Copia la skill** if the selected account needs a copy of the bundled skill. The app preserves existing copies and links. Codex uses the shared location under `~/Library/Application Support/MeetRecorder/skills/call-notes`.
+### 2. Microfono
 
-**Solo registrazione, le note dopo** takes you straight to **Preferenze**. Choose your recording mode, end-of-call behavior, login item and update checks, then click **Fine**.
+Allow the microphone to record your voice on the **Tu** track. If you skip it, your track stays silent.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/setup-microphone-dark.png">
+  <img alt="Setup explains the separate microphone track and offers to continue" src="../images/setup-microphone-light.png" width="720">
+</picture>
+
+### 3. Notifiche
+
+Allow recording and notes alerts. With notifications off, the menu bar and the floating prompt still work.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/setup-notifications-dark.png">
+  <img alt="Setup shows the recording alerts and the controls for notifications" src="../images/setup-notifications-light.png" width="720">
+</picture>
+
+### 4. Prepara le note
+
+Setup checks whisper.cpp, Python 3.9 or later and the default accounts for Claude Code and Codex CLI.
+You need one engine for notes. It downloads the default transcription model (about 550 MB) and the
+smaller voice detection model to `~/.cache/whisper.cpp/models/`. **Annulla** stops the transfer and
+removes partial files. Use **Riprova** to restart it. For missing tools or sign-ins, copy the offered
+command, run it in a terminal and select **Ricontrolla**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/setup-notes-dark.png">
+  <img alt="Prepara le note lists the detected tools and shows the transcription model download" src="../images/setup-notes-light.png" width="720">
+</picture>
+
+### 5. Progetti
+
+Add a project folder and choose **Motore** and **Account**. Use **Copia la skill** if the selected
+account needs the bundled skill. Setup preserves existing copies and links. Codex uses the shared
+location under `~/Library/Application Support/MeetRecorder/skills/call-notes`.
+See [Meeting notes](notes.md) for project and engine requirements.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/setup-projects-dark.png">
+  <img alt="Two fictional projects with Claude Code and Codex CLI selected in the Motore column" src="../images/setup-projects-light.png" width="720">
+</picture>
+
+### 6. Preferenze
+
+Choose recording behavior, startup and update checks. **Apri all'avvio del Mac** is selected by default
+during the first setup and **Fine** applies your choice. Automatic checks are on by default for release builds.
+Local builds show the switch without checking for updates.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/setup-preferences-dark.png">
+  <img alt="Preferenze shows the recording controls and the enabled startup and automatic update checks" src="../images/setup-preferences-light.png" width="720">
+</picture>
+
+Choose **Solo registrazione, le note dopo** on a notes screen to go straight to **Preferenze**.
+The short setup has four steps: **Schermo**, **Microfono**, **Notifiche** and **Preferenze**.
 
 macOS asks for iTerm2 automation the first time you choose **Apri in iTerm**, **Continua in Claude**, or **Continua in Codex**. Find it under **System Settings → Privacy & Security → Automation**.
 
@@ -67,7 +130,7 @@ Then quit and reopen the app.
 
 ## Start at login
 
-During first-time setup, **Apri all'avvio del Mac** is on by default. Meet Recorder registers the login item when
+During first-time setup, **Apri all'avvio del Mac** is on by default. Meet Recorder registers itself with macOS as a login item when
 you click **Fine** with the switch on. You can change the system setting at any time under **Impostazioni… → Generali**.
 If macOS asks for approval, click **Apri Impostazioni di Sistema** and allow Meet Recorder in **General → Login Items & Extensions**.
 
@@ -102,7 +165,11 @@ To remove Meet Recorder and its data:
    rm -rf ~/Library/Application\ Support/MeetRecorder        # the notes projects list
    defaults delete dev.neednerd.meetrecorder                 # settings and window positions
    tccutil reset All dev.neednerd.meetrecorder               # permissions
-   rm ~/.claude/skills/call-notes                            # the skill link, if you installed it
    ```
 
 Videos you saved with **Salva…** live where you put them and are not touched, unless you saved them inside `~/Movies/Meet`. Meeting notes written into your projects (the minute in `meetings/`, the transcript in `media/`) stay there too.
+
+If you installed the skill into a Claude account and no longer use it, remove that account's
+`skills/call-notes` copy or link. Removing Meet Recorder's Application Support folder also removes
+its shared Codex skill. You can remove the model files from `~/.cache/whisper.cpp/models/` if you
+no longer use them with whisper.cpp or another app.

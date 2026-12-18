@@ -8,15 +8,15 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 - First-launch setup with individual macOS permission steps, optional notes setup, a cancellable model download and per-account installation of the bundled call-notes skill. Resume from Settings or return directly to a revoked permission. The bundle and setup use the new graphite app icon.
 
-- Optional **Apri all'avvio del Mac** in Settings, with a shortcut to System Settings when macOS requires approval.
-- Sparkle updates for public builds, with **Controlla aggiornamenti…** in the popover and automatic checks in Settings.
+- First-time setup selects **Apri all'avvio del Mac** by default and applies it on **Fine**. Settings shows the login item state and links to macOS approval when needed.
+- Sparkle updates for public builds, with **Controlla aggiornamenti…** in the popover and automatic checks on by default. Local builds show that checking is unavailable.
 - Developer ID, notarization and DMG release tooling, with a local ad-hoc rehearsal and a maintainer release skill.
 - Menu bar app that notices when you join a Google Meet call in Chrome, records it and, a few seconds after you leave, asks whether to stop.
 - Video of the Meet window only, in HEVC, with two audio tracks: the call and your microphone.
 - Floating pill with the time, both levels, marks (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>) and stop; optional keyframes of the screen you present (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>).
 - Per-call working files: keyframes, contact sheets, levels, who spoke when and a 16 kHz WAV for transcription.
 - End-of-call recap: save the video, or leave it in quarantine for 7 days.
-- Meeting notes through Claude Code run headless in the project you pick, and a notes window with timeline, decisions, actions and transcript.
+- Meeting notes through Claude Code or Codex CLI, chosen per project, and a notes window with timeline, decisions, actions and transcript.
 - The `call-notes` Claude Code skill, in `skill/call-notes/`.
 - MIT license, security policy, contributing guide, issue forms and CI.
 - **Pannello durante la registrazione** in Settings, off by default: the pill (time, levels, **Segna**) appears on screen during a recording only when it is on. The question **Call rilevata** always appears on screen, whatever the setting. The pill and the question have a × that hides them for the rest of the call, and the popover has **Mostra pannello** to bring them back. With the pill off, the mark shortcut still works (without the note field).
@@ -35,6 +35,8 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 - When the notes are ready, the recap row has **Apri le note** and **Trascrizione** under the steps: they bring the notes window back, on the notes or on the transcript, also after it was closed or the app relaunched.
 
 ### Changed
+
+- Updated the guides and offscreen illustrations for setup, recording, notes and privacy. The app bundle includes third-party notices.
 
 - The menu bar icon follows the mode: in Normale the ring and dot of screen recorders with the running time, and a spinner arc while saving; in Discreta a minus in a circle while waiting and a plus in a circle while recording and saving.
 - A video is not saved unless you choose **Salva…**: when the recording ends the recap starts as **Non salvato: si cancella il …**, kept in quarantine as after **Non salvare** (logged as `video_decision` `default_not_saved`), and older calls left without a choice read the same way. **Da decidere**, the blue number in the menu bar and the quarantine line under the buttons are gone, and **Minimizza** only takes the recap away.

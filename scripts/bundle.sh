@@ -78,6 +78,7 @@ build_bundle() {
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
   cp "$bin_dir/MeetRecorder" "$app/Contents/MacOS/MeetRecorder"
+  cp "$PROJECT_DIR/LICENSE" "$PROJECT_DIR/THIRD-PARTY-NOTICES.txt" "$app/Contents/Resources/"
   "$PROJECT_DIR/scripts/icon.sh" icns "$app/Contents/Resources/AppIcon.icns"
   # Copy the shipped skill files. Local overrides and Python caches stay in the checkout.
   local skill="$PROJECT_DIR/skill/call-notes" bundled_skill="$app/Contents/Resources/call-notes"

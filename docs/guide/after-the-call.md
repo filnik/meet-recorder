@@ -12,7 +12,7 @@ When a recording ends, the call appears as a recap at the top of the popover. It
 - A thumbnail from the Meet window, the title (or the meeting code), the day and time span with the length, and the sizes: **Video**, **Audio** and the number of keyframes.
 - **Registrazione interrotta alle HH:MM — il file è leggibile fino a lì** (Recording interrupted at HH:MM — the file is readable up to there), when the recording stopped because of an error while the call went on. Closing the Meet window after the call is a normal end, without it.
 - **Video**: keep the video or not. Click the thumbnail to watch it: a Quick Look preview opens in front of the popover, which stays open until you close the preview (<kbd>Esc</kbd> or the close button). The thumbnail is not clickable once the video is gone (deleted after the quarantine, or moved away from where the app saved it).
-- **Note**: start the meeting notes (see [Meeting notes](notes.md)). Once they are ready, **Apri le note** (Open the notes) brings up the notes window and **Trascrizione** (Transcript) brings it up on the transcript, also after you closed it or relaunched the app.
+- **Note**: choose a project and click **Fai le note**. The project selects Claude Code or Codex CLI. See [Meeting notes](notes.md). Once they are ready, **Apri le note** (Open the notes) brings up the notes window and **Trascrizione** (Transcript) brings it up on the transcript, also after you closed it or relaunched the app.
 - **Mostra nel Finder** (Show in Finder) opens the call folder; **Minimizza** (Minimize) moves the recap to **Ultimi 7 giorni** and changes nothing else.
 
 ## Keep the video or not

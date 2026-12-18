@@ -9,10 +9,10 @@ Meet Recorder is three Swift packages and an app target. The parts meet through 
 | `Sources/MeetRecorderCore` | root, `MeetRecorderCore` | Call detection, capture, the call folder, retention, the event log. No UI. |
 | `ui/` | `MeetRecorderUI` | Menu bar label, popover, recap row, pill, Settings, first-launch window, notifications, global shortcuts, save panel. Plus `render`. |
 | `notes/` | `MeetRecorderNotes` | The notes pipeline runner and the notes window. Plus `render`. |
-| `Sources/MeetRecorderIntegration` | root, `MeetRecorderIntegration` | `AppCoordinator`: core state into UI models, UI actions into the core, notes runs. `CallLibrary`: reads call folders into UI models. `SystemPermissions`. |
-| `Sources/MeetRecorder` | root, executable | `NSApplication` with the accessory policy, the status item and its popover, the windows, the notification delegate. |
-| `skill/call-notes/` | Claude Code skill, Python | The `call-notes` skill that the notes run: `SKILL.md`, `run.json`, `notes.schema.json`, `prepare.py` (transcription and speakers), `verify_quotes.py`, and its tests. Installed by linking it into `~/.claude/skills/`. |
-| `scripts/` | | `bundle.sh` and the entitlements. |
+| `Sources/MeetRecorderIntegration` | root, `MeetRecorderIntegration` | `AppCoordinator`: core state into UI models, UI actions into the core, notes runs. `CallLibrary` reads call folders, `SetupFlow` coordinates setup, and `SetupResources` manages the model cache and skill copies. |
+| `Sources/MeetRecorder` | root, executable | `NSApplication` with the accessory policy, the status item and its popover, the windows and notification delegate, plus Sparkle and the macOS login item. |
+| `skill/call-notes/` | Claude Code skill, Python | The `call-notes` skill that the notes run: `SKILL.md`, `run.json`, `notes.schema.json`, `prepare.py` (transcription and speakers), `verify_quotes.py`, and its tests. Copy it from the bundle in setup or link a development copy. Claude uses per-account skills and Codex uses a shared directory. |
+| `scripts/` | | Bundling, notarized release packaging, offscreen renders and entitlements. |
 | `spike/` | not built by SwiftPM | The throwaway command-line spike that measured detection and capture before the app. |
 
 `ui` and `notes` do not import the root package or each other; the integration target is the only place that sees all three.
@@ -22,7 +22,7 @@ Meet Recorder is three Swift packages and an app target. The parts meet through 
 | Type | File | Role |
 |---|---|---|
 | `SystemProbe` | `SystemProbe.swift` | One snapshot: Chrome windows from ScreenCaptureKit (`SCShareableContent`), and per-process audio input and output from Core Audio's process objects, so the app's own microphone use is not counted as Chrome's. |
-| `CallDetector` | `CallDetector.swift` | Pure state machine (no clock, no I/O): `idle` → `pending` → `recording`, or `idle` → `pending` → `asking` → `recording` in `.ask` mode (`accept` / `decline`, withdrawn with `askWithdrawn` 20 s after the call ends), with start after 5 s, stop after 20 s out, keep-alive while the recorded window exists and Chrome holds the input, suppression after a manual stop or 3 failures. Unit-tested. |
+| `CallDetector` | `CallDetector.swift` | Pure state machine (no clock, no I/O): `idle` → `pending` → `recording`, or `idle` → `pending` → `asking` → `recording` in `.ask` mode (`accept` / `decline`, withdrawn with `askWithdrawn` 20 s after the call ends), with automatic start after 5 s and an end prompt after 8 s out, keep-alive while the recorded window exists and Chrome holds the input, suppression after a manual stop or 3 failures. Unit-tested. |
 | `RecordingController` | `RecordingController.swift` | `@MainActor @Observable`. Polls every 2 s, feeds the detector, starts and stops the `Recorder`, writes `meta.json`, runs retention, publishes `status`, `levels`, `currentFolder`, `lastFolder` and the open `question`. |
 | `Recorder` | `Recorder.swift` | One `SCStream` on the Meet window (`desktopIndependentWindow`) with system audio and microphone; `AVAssetWriter` to fragmented MP4: HEVC (hardware first, default encoder as fallback) and two AAC mono tracks. A second stream on the main display, only for keyframes, when "present" is on. Stops on low disk. |
 | `KeyframeDetector`, `Keyframes`, `FramesManifest` | | Pick stills when the picture changes and settles, write JPEGs, contact sheets and the manifest. |
@@ -40,7 +40,7 @@ Meet Recorder is three Swift packages and an app target. The parts meet through 
    The question carries a mode preset by `ModeChoice.resolve` (the remembered meeting, else `defaultMode`); the eye on the panel calls `setQuestionMode`, and **Registra** takes the question's choice.
 3. On `.start`, the controller sets `mode` (the accepted question's, the call's own on a retry, else `resolve`), `CallFolder.create` makes the folder and `meta.json` with the first mode span, and `Recorder.start()` opens the stream and the writer. `mode_chosen` is logged.
 4. `AppCoordinator` sees `status == .recording`: in Normale posts **Registrazione avviata**, shows the 3-second confirmation or the pill if it is wanted; in Discreta none of them. It registers <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>H</kbd> (Carbon `RegisterEventHotKey`, no Accessibility permission). A switch (popover or shortcut) calls `setMode`, which appends to the mode timeline and, when the meeting is remembered with the mode it leaves, updates it; `applyMode()` then takes down the notification and the confirmation and hides or shows the pill. The menu bar label is `MenuBarState(activity:mode:)`, the mode being the call's (`MenuModel.callMode`) or the default; the pulse of the Normale question is eight cached frames swapped by a timer in the app, off with Reduce Motion.
-5. On `.stop`, the controller sets `.saving`, closes the writer, completes `meta.json`, then off the main actor writes levels, keyframes and sheets, voice activity and the WAV.
+5. When the call looks over, the controller publishes the end prompt. The panel accepts **Continua a registrare** or **Chiudi ora** and can close after its countdown. On `.stop`, the controller sets `.saving`, closes the writer, completes `meta.json`, then off the main actor writes levels, keyframes and sheets, voice activity and the WAV.
 6. `lastFolder` changes; the coordinator calls `callFinished`: `keepInQuarantine(declined: true)`, logged as `video_decision` `default_not_saved`, then a recap row (`CallLibrary.recap`) that starts as `VideoState.notSaved`. An older folder in quarantine without `video_declined` reads as not saved too, without being rewritten.
 7. **Salva…** opens `SaveVideoPanel` (injected as `AppCoordinator.pickDestination`; the popover is held open only while it is in front, with `AppShell.holdPopover`, which the shell counts) and then moves `call.mp4` with `CallFolder.saveVideo`, off the main actor and also from a place it was saved to before. The move goes through a temporary name beside the destination, treats the same file spelled differently as a no-op, and replaces an existing file only once the copy is complete; the coordinator remembers the folder after a success. **Non salvare** calls `keepInQuarantine`, or `restoreVideo` (also off the main actor, failure state `VideoState.restoreFailed`) when the video was saved, with a delete date at least a day from now. **Minimizza** only removes the row, and the call is then listed in **Ultimi 7 giorni**. Rows are removed only by **Minimizza** or when their folder is gone.
 8. **Fai le note** writes `notes-request.json` and starts a `NotesRunner`.
@@ -49,20 +49,26 @@ Meet Recorder is three Swift packages and an app target. The parts meet through 
 
 | Type | Role |
 |---|---|
-| `NotesRunner` | Runs the three phases of the contract for one call folder and publishes `idle` / `running` / `done` / `failed`. Restores the last state from `notes-run.json` and `notes.json` after a relaunch. |
-| `RunCommand`, `NotesPaths` | The argv and environment of each process: `python3 prepare.py`, `claude -p "/call-notes <folder>"` with `--output-format stream-json --json-schema …` and the flags from the skill's `run.json`, and `verify_quotes.py --strict`. `PATH` gets `/opt/homebrew/bin` and `~/.local/bin` first, `CLAUDE_CONFIG_DIR` the project's account; `CLAUDECODE` is dropped. |
-| `ChildProcess` | A child in its own process group with stdin on `/dev/null`; `terminateTree` stops it and its children. |
-| `ClaudeStream`, `PhaseMapper`, `PhaseTracker` | Parse the stream-json events; map tool calls to the four UI steps, forward only. |
-| `ErrorClassifier`, `NotesFailure` | Usage limit, not found or logged out, minute failed, transcription failed, interrupted, project folder missing. |
-| `ClaudeCommands` | The manual and resume commands, and `osascript` to open an iTerm2 tab. |
-| `NotesWindowModel`, `NotesWindowView` | The notes window: timeline, sections, transcript, player. |
-| `NotesWindowDelegate` | Pauses the player when the window, which is kept after closing, closes or goes to the Dock. |
+| `NotesRunner` | Runs local preparation, the selected notes engine, verification and placement for one call. Restores state from `notes-run.json` and `notes.json`. |
+| `NotesExecutables`, `RunCommand`, `NotesPaths` | Discover the tools and assemble process arguments, the account environment and the per-engine skill paths. |
+| `ChildProcess` | Runs a child in its own process group with stdin on `/dev/null`. `terminateTree` stops it and its children. |
+| `ClaudeStream`, `CodexStream`, `PhaseTracker` | Parse CLI events and advance the five UI steps. |
+| `NotesFailure` | Classifies failures such as usage limits, sign-in, Codex isolation, transcription, verification and placement. |
+| `ClaudeCommands`, `CodexCommands` | Assemble manual and resume commands. The app can open them in iTerm2. |
+| `NotesWindowModel`, `NotesWindowView`, `NotesWindowDelegate` | Present the result, player and searchable transcript, and pause playback when the window closes or minimizes. |
 
-The runner never applies the skill's proposals; that happens only in the resumed session of **Continua in Claude**.
+The runner writes notes and proposals. Applying the proposals is an explicit action in the resumed Claude or
+Codex session. See the [notes contract](../contracts.md#the-notes-pipeline).
 
-## The skill and the external pieces
+## Setup and distribution
 
-The app reads the skill from `~/.claude/skills/call-notes/`, which is a link to `skill/call-notes/` in your clone (see the [skill's README](../../skill/call-notes/README.md)). Outside the repository the notes need whisper.cpp's `whisper-cli` and its models, and the Claude Code CLI. The interface between the app and the skill is fixed in [contracts.md](../contracts.md#the-notes-pipeline).
+`SetupState` stores the step, optional notes branch and pending first-run login choice. `SetupFlow` persists
+the checkpoint as soon as setup is shown, so subsequent launches leave reopening to Settings. It applies the
+login choice on **Fine** through the service backed by `SMAppService.mainApp`. Setup uses the same executable
+discovery as the notes runner and downloads optional models to the local cache.
+
+`SparkleController` starts the updater only when the bundle contains the release-only `SUPublicEDKey`.
+The bundle sets GitHub Releases as the feed URL. See [Releasing](releasing.md) and [Privacy](../guide/privacy.md).
 
 ## Tests
 

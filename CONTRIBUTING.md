@@ -2,7 +2,7 @@
 
 Thanks for wanting to help. Meet Recorder has one maintainer, so reviews happen in spare time: expect an answer within a week or two.
 
-Bug reports and feature ideas go in [issues](https://github.com/filnik/meet-recorder/issues/new/choose). Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
+Start with the [support guide](SUPPORT.md). Bug reports and feature ideas go in [issues](https://github.com/filnik/meet-recorder/issues/new/choose). Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
 ## Build and test
 
@@ -21,7 +21,7 @@ CI runs the same four commands on every push and pull request.
 
 ## Code style
 
-- Swift 6 with strict concurrency, Apple frameworks only. A new dependency needs a very good reason.
+- Swift 6 with strict concurrency. UI and notes use Apple frameworks. Sparkle is the root package’s updater.
 - Four spaces, no tabs. Match the file around your change.
 - Tests use Swift Testing, with the name as a sentence in backticks: ``@Test func `starts after five seconds in call and not before`()``. Join clauses with "and", not commas.
 - Comments are short `///` lines that say why, not what.
@@ -34,14 +34,9 @@ The app's labels are in Italian on purpose, and there is no localisation. Keep n
 
 ## Screenshots
 
-The render tools draw every screen with made-up data in light and dark, without running the app:
-
-```sh
-(cd ui && swift run render)       # ui/renders/*.png
-(cd notes && swift run render)    # notes/renders/*.png
-```
-
-Attach the before and after renders to a pull request that changes the UI. To refresh `docs/images/`, follow [Screenshots](docs/developer/building.md#screenshots).
+Run `scripts/docs-images.sh` to refresh the offscreen light and dark renders with made-up data.
+Attach before and after renders to a pull request that changes the UI.
+[Render documentation](docs/developer/building.md#screenshots)
 
 ## Pull requests
 
@@ -51,4 +46,4 @@ Attach the before and after renders to a pull request that changes the UI. To re
 4. Update the docs and `CHANGELOG.md` (under **Unreleased**) when the behaviour changes.
 5. Never put real recordings, transcripts or notes in the repository, in tests or in screenshots.
 
-Pull requests that add telemetry or network calls to the app, or that send call content anywhere without the user pressing **Fai le note**, will not be merged.
+Keep recording and transcription local. The [privacy guide](docs/guide/privacy.md) describes the network behavior users opt into and the update checks.

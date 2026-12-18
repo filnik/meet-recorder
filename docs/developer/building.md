@@ -42,7 +42,7 @@ The script:
 
 1. builds the root package in release mode;
 2. creates `dist/Meet Recorder.app` with an `Info.plist` containing the bundle id, version and build from the script, the macOS minimum, `LSUIElement`, development region `it`, and usage strings for the microphone and Apple Events;
-3. embeds Sparkle and signs its helpers and framework before signing the app with hardened runtime. The app signature includes the entitlements in `scripts/MeetRecorder.entitlements`. Local signatures omit the secure timestamp;
+3. copies the app icon, skill, MIT license and [third-party notices](../../THIRD-PARTY-NOTICES.txt) into Resources, embeds Sparkle and signs its helpers and framework before signing the app with hardened runtime. The app signature includes the entitlements in `scripts/MeetRecorder.entitlements`. Local signatures omit the secure timestamp;
 4. verifies the app and Sparkle signatures, and checks that Developer ID signatures use `TEAM_ID`.
 
 Version, build number, bundle id, minimum macOS and team are variables at the top of the script.
@@ -52,7 +52,7 @@ Version, build number, bundle id, minimum macOS and team are variables at the to
 | Entitlement | Why |
 |---|---|
 | `com.apple.security.device.audio-input` | The hardened runtime blocks the microphone without it. |
-| `com.apple.security.automation.apple-events` | Opening iTerm2 tabs for **Apri in iTerm** and **Continua in Claude**. |
+| `com.apple.security.automation.apple-events` | Opening iTerm2 tabs for **Apri in iTerm** and **Continua in Claude** or **Continua in Codex**. |
 
 The app is not sandboxed. Screen recording needs no entitlement; it is a TCC permission granted by the user.
 
@@ -72,27 +72,14 @@ The app is not sandboxed. Screen recording needs no entitlement; it is a TCC per
 
 ## Screenshots
 
-The images in `docs/images/` come from the render tools, which draw every screen with made-up data in light and dark:
+Regenerate every documentation image and the README icon from the repository root:
 
 ```sh
-(cd ui && swift run render)      # writes ui/renders/*.png
-(cd notes && swift run render)   # writes notes/renders/*.png
+scripts/docs-images.sh
 ```
 
-Both folders are ignored by git. To refresh the docs, copy the chosen renders into `docs/images/` and scale them down, for example:
-
-```sh
-sips --resampleWidth 800 ui/renders/popover-recording-light.png --out docs/images/recording-light.png
-```
-
-| Image in docs/images | Source render | Width |
-|---|---|---|
-| `recording-light.png`, `recording-dark.png` | `ui/renders/popover-recording-*.png` | 800 |
-| `recap-light.png`, `recap-dark.png` | `ui/renders/popover-recap-*.png` | 760 |
-| `pill-light.png`, `pill-dark.png` | `ui/renders/pill-default-*.png` | 700 |
-| `ask-light.png`, `ask-dark.png` | `ui/renders/pill-prompt-*.png` | 700 |
-| `settings-light.png`, `settings-dark.png` | `ui/renders/settings-light.png`, `settings-dark.png` | 900 |
-| `modes-light.png`, `modes-dark.png` | `ui/renders/menubar-modes-*.png` | as rendered |
-| `notes-light.png`, `notes-dark.png` | `notes/renders/window-result.png`, `window-result-dark.png` | 900 |
-
-Keep each image under about 500 KB.
+The script draws the UI and notes views offscreen from mock data, in light and dark. It uses the two Swift
+`render` executables and the same icon source as the bundle. It stages the selected images before copying
+them into `docs/images/`. Review both appearances and use those files as `<picture>` pairs with descriptive
+alt text. For other states, run `swift run --package-path ui render` or `swift run --package-path notes render`
+from the root and pass an output directory if needed.

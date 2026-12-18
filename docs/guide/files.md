@@ -1,6 +1,6 @@
 # Files and folders
 
-Everything Meet Recorder writes stays on your Mac. The exact JSON shapes are in [docs/contracts.md](../contracts.md).
+Meet Recorder writes its call files, logs and settings on your Mac. The exact JSON shapes are in [docs/contracts.md](../contracts.md).
 
 ## The call folder
 
@@ -23,7 +23,7 @@ The name is the start time and the title from the Meet window, or the meeting co
 | `audio-16k.wav` | Mono 16 kHz WAV for transcription: the call, plus your microphone only where you speak (all of it when the app cannot tell) | At the end |
 | `notes-request.json` | The project, account and questions of **Fai le note** | When you start the notes |
 | `transcript/`, `prepared.json` | Written by the `call-notes` skill's `prepare.py` | During the notes |
-| `notes-draft/` | The minute, the provenance and the proposals as the Claude run wrote them, before the app checks them and `place_notes.py` copies them into the project; emptied before every Claude run | During the notes |
+| `notes-draft/` | The minute, the provenance and the proposals as the notes engine wrote them, before the app checks them and `place_notes.py` copies them into the project; cleared before a fresh writing run | During the notes |
 | `notes-placed.json` | The fingerprints of the files `place_notes.py` put in the project, so a later run may replace them but never a file you edited | During the notes |
 | `notes.json`, `notes-run.json`, `notes-run.log` | The notes, the state of the last run, and the raw log of every run | During and after the notes |
 
@@ -53,6 +53,6 @@ The event log records window titles, Chrome's audio state, start and stop reason
 | Settings | `defaults` domain `dev.neednerd.meetrecorder` |
 | Meeting notes | In the project you chose: see [Meeting notes](notes.md#where-the-notes-are-written) |
 
-## Network
+## Privacy
 
-The app itself makes no network requests and has no telemetry. The notes run the Claude Code CLI with your account, which sends what the skill reads, such as the transcript and the project files it opens, to Anthropic under that account's terms. whisper.cpp transcribes on your Mac.
+The [privacy guide](privacy.md) describes the notes context, model downloads, update checks and consent.

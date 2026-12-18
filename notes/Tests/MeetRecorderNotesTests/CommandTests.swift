@@ -4,8 +4,8 @@ import Testing
 @testable import MeetRecorderNotes
 
 struct CommandTests {
-    let project = "/Users/test/Documents/projects/helios/helios-product"
-    let account = "/Users/test/.claude-work"
+    let project = "/demo-home/test/Documents/projects/helios/helios-product"
+    let account = "/demo-home/test/.claude-work"
     let session = "5b1d7c2e-4f3a-4e8b-9c21-7a6d0e3f8b14"
 
     @Test func resumeCommandCarriesProjectAccountAndSession() {
@@ -21,11 +21,11 @@ struct CommandTests {
     }
 
     @Test func singleQuotesInPathsAreEscaped() {
-        let path = "/Users/test/Movies/Meet/2026-12-07 0945 Marta's sync"
-        #expect(ClaudeCommands.quote(path) == #"'/Users/test/Movies/Meet/2026-12-07 0945 Marta'\''s sync'"#)
+        let path = "/demo-home/test/Movies/Meet/2026-12-07 0945 Marta's sync"
+        #expect(ClaudeCommands.quote(path) == #"'/demo-home/test/Movies/Meet/2026-12-07 0945 Marta'\''s sync'"#)
         #expect(
             ClaudeCommands.manualRun(projectRoot: project, accountConfigDir: nil, callFolder: path)
-                == #"cd '/Users/test/Documents/projects/helios/helios-product' && ~/.local/bin/claude '/call-notes /Users/test/Movies/Meet/2026-12-07 0945 Marta'\''s sync'"#
+                == #"cd '/demo-home/test/Documents/projects/helios/helios-product' && ~/.local/bin/claude '/call-notes /demo-home/test/Movies/Meet/2026-12-07 0945 Marta'\''s sync'"#
         )
     }
 
@@ -98,18 +98,18 @@ struct CommandTests {
 
     @Test func environmentPutsHomebrewAndLocalBinFirstAndSetsTheAccount() {
         let base = ["PATH": "/usr/bin:/opt/homebrew/bin:/bin", "CLAUDECODE": "1", "CLAUDE_CONFIG_DIR": "/old", "LANG": "it_IT"]
-        let env = RunCommand.environment(base: base, home: "/Users/test", accountConfigDir: account)
-        #expect(env["PATH"] == "/opt/homebrew/bin:/Users/test/.local/bin:/usr/bin:/bin")
+        let env = RunCommand.environment(base: base, home: "/demo-home/test", accountConfigDir: account)
+        #expect(env["PATH"] == "/opt/homebrew/bin:/demo-home/test/.local/bin:/usr/bin:/bin")
         #expect(env["CLAUDE_CONFIG_DIR"] == account)
         #expect(env["CLAUDECODE"] == nil)
         #expect(env["LANG"] == "it_IT")
-        #expect(env["HOME"] == "/Users/test")
-        #expect(RunCommand.environment(base: base, home: "/Users/test", accountConfigDir: nil)["CLAUDE_CONFIG_DIR"] == nil)
+        #expect(env["HOME"] == "/demo-home/test")
+        #expect(RunCommand.environment(base: base, home: "/demo-home/test", accountConfigDir: nil)["CLAUDE_CONFIG_DIR"] == nil)
         #expect(env["MEET_RECORDER_CALL_FOLDER"] == nil)
         var withOld = base
         withOld["MEET_RECORDER_CALL_FOLDER"] = "/elsewhere"
         let inherited = RunCommand.environment(
-            base: withOld, home: "/Users/test", accountConfigDir: nil,
+            base: withOld, home: "/demo-home/test", accountConfigDir: nil,
             callFolder: "/nonexistent/call")
         #expect(inherited["MEET_RECORDER_CALL_FOLDER"] == "/nonexistent/call")
     }

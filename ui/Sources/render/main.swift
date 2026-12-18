@@ -310,7 +310,7 @@ let rowStates: [(String, @MainActor () -> RecapModel)] = [
     ("recap-not-saved", { MockData.recap(video: .notSaved) }),
     ("recap-err-disk", { MockData.recap(video: .moveFailed(.diskFull)) }),
     ("recap-err-gone", {
-        MockData.recap(video: .moveFailed(.folderGone(URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Call"))))
+        MockData.recap(video: .moveFailed(.folderGone(URL(fileURLWithPath: "/demo-home/recorder/Documents/Call"))))
     }),
     ("recap-err-restore", { MockData.recap(video: .restoreFailed(.diskFull)) }),
     ("recap-err-resave", { MockData.recap(video: .saved(MockData.savedVideo), saveError: .diskFull) }),
@@ -503,7 +503,12 @@ for (name, check) in [("missing", SetupCheck.missing), ("copying", .missing), ("
 }
 
 setupFrame("projects-empty", .projects) { _, settings in settings.projects = [] }
-setupFrame("projects-ready", .projects)
+setupFrame("projects-ready", .projects) { model, settings in
+    settings.projects.append(ProjectSetting(name: "orbit-app", path: "~/Documents/projects/orbit-app",
+                                            accountConfigDir: nil, engine: .codex))
+    model.skills.append(SetupSkillLocation(
+        path: "~/Library/Application Support/MeetRecorder/skills/call-notes", check: .ready))
+}
 setupFrame("projects-notfound", .projects) { model, settings in
     model.unavailableProjects = Set(settings.projects.map(\.id))
 }

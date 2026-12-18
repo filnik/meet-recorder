@@ -38,7 +38,12 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
 | `notes-run.json` | written by the app: `{"session_id":str,"project_root":str,"account_config_dir":str\|null,"started":ISO8601,"ended":ISO8601\|null,"state":"running"\|"done"\|"partial"\|"failed","error":str\|null,"log":abs path}` |
 
 ## The notes pipeline
-1. **Trascrivo.** The app runs `python3 ~/.claude/skills/call-notes/scripts/prepare.py <call folder>`.
+
+The runner uses the project's engine and account. The selected engine and account are captured with the
+request and reused for that run's retry and resume. The steps below describe the shared pipeline and the
+Claude writing step. The [Codex pipeline](#codex-pipeline) uses the same local preparation and placement.
+
+1. **Trascrivo.** The app runs `python3 <skill>/scripts/prepare.py <call folder>`.
    - What it does:
      - transcribes with whisper.cpp `large-v3-turbo-q5_0` on Metal, with `--vad`;
      - checks coverage against `levels.json`; on a loop it re-runs with `-mc 0`; the minutes before the first
@@ -62,15 +67,15 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
      - env `CLAUDE_CONFIG_DIR` = `account_config_dir` when set;
      - env `MEET_RECORDER_CALL_FOLDER` = the real path of the call folder;
      - PATH including `/opt/homebrew/bin` and `~/.local/bin`;
-     - binary `~/.local/bin/claude`;
+     - binary found by `NotesExecutables`;
      - stdin closed.
    - Flags: `--output-format stream-json --verbose --json-schema "<contents of notes.schema.json>"`, plus model,
-     permission mode and tools from `~/.claude/skills/call-notes/run.json`:
+     permission mode and tools from the selected account skill’s `run.json`:
      `{"model":str,"permission_mode":"dontAsk","allowed_tools":[str],"disallowed_tools":[str]}`.
    - `run.local.json` next to it, optional and gitignored: its `allowed_tools` and `disallowed_tools` are added to
      those of `run.json`; its `tickets` (`board_command`, `apply_command`, `section`) are read by the skill. When it
      exists and is not valid JSON, the run fails instead of dropping its rules.
-   - When `~/.claude/skills/call-notes` is a link, the app adds `Read(//<resolved folder>/**)`: Claude Code checks a
+   - When the selected skill directory is a link, the app adds `Read(//<resolved folder>/**)`: Claude Code checks a
      Read against the resolved path, which `Read(~/.claude/skills/call-notes/**)` does not cover.
    - The app adds one Edit rule per run, next to the `Read` one: `Edit(//<real call folder>/notes-draft/**)` (real path,
      links resolved). So the run edits only the drafts: not `transcript/`, `meta.json`, `notes-request.json` or anything
@@ -81,11 +86,11 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
    - The run is done when the process exits, not at the first `result` event. The last `result` event carries
      `structured_output` and `session_id`.
 3. **Controllo e posa.** The app, not the model:
-   - runs `python3 ~/.claude/skills/call-notes/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
+   - runs `python3 <skill>/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
      on the drafts in `notes-draft/` against `<call folder>/transcript/transcript.srt`. Any failed quote ends the run as
      `partial` with **Minuta scritta, ma le citazioni non tornano.** at the step **Verifico le citazioni**, and nothing
      is placed;
-   - then runs `python3 ~/.claude/skills/call-notes/scripts/place_notes.py <call folder>` as its own child process, with
+   - then runs `python3 <skill>/scripts/place_notes.py <call folder>` as its own child process, with
      cwd = `project_root` and `MEET_RECORDER_CALL_FOLDER` set. A failure ends the run as `partial` with
      **Minuta scritta, non ancora nel progetto.** and the script's reason, at the step **Metto la minuta nel progetto**;
      **Riprova** then runs only this step again on the same drafts, when the last run's answer is in `notes-run.log`
@@ -108,7 +113,7 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
      placed minute is the one planned in `prepared.json` (`outputs.minute`) with the fingerprint recorded in
      `notes-placed.json`; otherwise it ends as `partial`. The model's own `status` is only logged.
 
-The skill never applies anything. Applying the proposals happens only when the user resumes in Claude or Codex and explicitly agrees:
+The skill never applies anything. Applying the proposals happens only when the user resumes in Claude or Codex and explicitly agrees. Claude resumes with the following context.
 - cwd = `project_root`;
 - `CLAUDE_CONFIG_DIR` as above;
 - `claude --resume <session_id>` in a new iTerm tab (a new window when none is open), opened with AppleScript
@@ -152,7 +157,7 @@ The meetings dir and media dir come from the project's `.claude/config/project.j
 ## Copy
 Italian UI. Project names in screenshots and fixtures are the fake ones (helios-product, fieldnote-crm, Orbit Daily).
 
-### Codex pipeline
+## Codex pipeline
 
 `notes-request.json` can add `notes_engine`, `codex_credential_store`, `codex_model` and `codex_effort`.
 `notes-run.json` may include the engine, backend, a stable failure code and reset date. Missing engine means Claude.
@@ -161,3 +166,8 @@ progress events and turn usage. A successful turn and locally validated result a
 draft quotes. For Codex this verification must succeed independently of the model’s count. A private checkpoint
 binds the answer and drafts to the same thread for placement retries. `codex resume <id>` uses the recorded
 `CODEX_HOME` and credential backend. The session persists for this handoff.
+
+Setup supplies the shared skill in `~/Library/Application Support/MeetRecorder/skills/call-notes`.
+The Codex runner uses a temporary working directory and named macOS permission profiles. The CLI
+requests a response from its provider, while tool networking is disabled in this profile.
+See [Codex isolation](guide/notes.md#codex-isolation).

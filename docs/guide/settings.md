@@ -4,7 +4,7 @@ Open the popover and choose **Impostazioni…** (Settings…). The window opens 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.png">
-  <img alt="The Impostazioni window: a Progetti table with name, folder and account columns and plus and minus buttons, the Avvio della registrazione menu, the Modalità control with Normale and Discreta, the Pannello durante la registrazione and Chiudi da sola dopo 10 secondi switches, the Riunioni ricordate list with two meetings, the Video folder for Salva…, and the Quarantena days" src="../images/settings-light.png" width="450">
+  <img alt="Settings shows the Generali controls for reopening setup, start at login and update checks, then project, recording, remembered meeting, video and quarantine settings" src="../images/settings-light.png" width="450">
 </picture>
 
 ## Generali (General)
@@ -26,7 +26,7 @@ Open the popover and choose **Impostazioni…** (Settings…). The window opens 
 | Column | What it holds | Default |
 |---|---|---|
 | **Nome** (Name) | The name shown in the recap's project picker. Click to edit. | The folder's name |
-| **Cartella** (Folder) | The project root where `claude` runs. Click to choose another folder. | The folder you picked |
+| **Cartella** (Folder) | The project root the notes engine uses. Click to choose another folder. | The folder you picked |
 | **Motore** | Claude Code or Codex CLI. Existing projects keep Claude until you switch them. | Claude Code |
 | **Account** | Claude uses `CLAUDE_CONFIG_DIR`; Codex uses `CODEX_HOME`. | `~/.claude` or `~/.codex` |
 | **Modello / Ragionamento** | Codex model ID and reasoning effort for this project. A blank model lets Codex select its own default for the signed-in account. | CLI default / `medium` |
@@ -41,12 +41,12 @@ The list is stored in `~/Library/Application Support/MeetRecorder/projects.json`
 
 ```json
 [
-  {"name": "my-project", "path": "/Users/me/Projects/my-project", "account_config_dir": "/Users/me/.claude-work"},
-  {"name": "side-notes", "path": "/Users/me/Projects/side-notes", "account_config_dir": null}
+  {"name": "seed-library", "path": "/demo-home/recorder/Projects/seed-library", "account_config_dir": "/demo-home/recorder/.claude-demo"},
+  {"name": "side-notes", "path": "/demo-home/recorder/Projects/side-notes", "engine": "codex", "account_config_dir": null}
 ]
 ```
 
-`account_config_dir: null` means the default `~/.claude`. Without the file the list is empty and **Fai le note** is disabled.
+With `account_config_dir: null`, the engine uses its default directory (`~/.claude` or `~/.codex`). An omitted engine means Claude. Without the file the list is empty and **Fai le note** is disabled.
 
 <a id="recording-start"></a>
 

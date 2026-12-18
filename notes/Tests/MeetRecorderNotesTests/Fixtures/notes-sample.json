@@ -5,7 +5,7 @@
   "answers": [
     {
       "question": "Abbiamo fissato la data del rilascio?",
-      "answer": "Sì: il rilascio di Atlas è fissato a giovedì 17 dicembre, se i test di martedì passano.",
+      "answer": "Sì: il rilascio di Fern Lantern è fissato a giovedì 17 dicembre, se i test di martedì passano.",
       "kind": "decision",
       "quotes": [{"text": "Diciamo giovedì 17, ma solo se martedì i test sono verdi.", "at_s": 761, "speaker": "Speaker 2"}]
     },
@@ -17,11 +17,11 @@
     }
   ],
   "summary": [
-    "Rivisto lo stato di Atlas: il rilascio è fissato a giovedì 17 dicembre, se i test di martedì passano.",
+    "Rivisto lo stato di Fern Lantern: il rilascio è fissato a giovedì 17 dicembre, se i test di martedì passano.",
     "La migrazione dei pagamenti slitta alla settimana del 21."
   ],
   "decisions": [
-    {"text": "Rilascio di Atlas giovedì 17 dicembre, se i test di martedì passano", "at_s": 761, "speaker": "Speaker 2"},
+    {"text": "Rilascio di Fern Lantern giovedì 17 dicembre, se i test di martedì passano", "at_s": 761, "speaker": "Speaker 2"},
     {"text": "Un solo canale per il rilascio al posto dei thread sparsi", "at_s": null, "speaker": null}
   ],
   "actions": [
@@ -51,7 +51,7 @@
     "update": 0,
     "comment": 1,
     "items": [
-      {"op": "create", "title": "Piano di rollback per Atlas", "task_id": null},
+      {"op": "create", "title": "Piano di rollback per Fern Lantern", "task_id": null},
       {"op": "comment", "title": "Migrazione pagamenti", "task_id": "86c1x2y3z"}
     ]
   },

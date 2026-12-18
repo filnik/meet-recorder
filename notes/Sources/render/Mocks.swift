@@ -3,7 +3,7 @@ import MeetRecorderNotes
 
 /// Fake calls of the canvas: Orbit Daily in helios-product, and a 3 h workshop with 9 unnamed speakers.
 enum Mocks {
-    static let home = FileManager.default.homeDirectoryForCurrentUser.path
+    static let home = "/demo-home/recorder"
     static let folder = URL(fileURLWithPath: "\(home)/Movies/Meet/2026-12-07 0945 Orbit Daily")
     static let request = NotesRequest(
         questions: ["Abbiamo fissato la data del rilascio?"], projectRoot: "\(home)/Documents/projects/helios/helios-product",
@@ -34,17 +34,17 @@ enum Mocks {
         answers: [
             .init(
                 question: "Abbiamo fissato la data del rilascio?",
-                answer: "Sì: il rilascio di Atlas è fissato a giovedì 17 dicembre, se i test di martedì passano.",
+                answer: "Sì: il rilascio di Fern Lantern è fissato a giovedì 17 dicembre, se i test di martedì passano.",
                 kind: .decision,
                 quotes: [.init(text: "Diciamo giovedì 17, ma solo se martedì i test sono verdi.", atS: 761, speaker: "Speaker 2")])
         ],
         summary: [
-            "Rivisto lo stato di Atlas: il rilascio è fissato a giovedì 17 dicembre, se i test di martedì passano.",
+            "Rivisto lo stato di Fern Lantern: il rilascio è fissato a giovedì 17 dicembre, se i test di martedì passano.",
             "La migrazione dei pagamenti slitta alla settimana del 21.",
             "Restano da chiarire il piano di rollback e chi segue il supporto il giorno del rilascio.",
         ],
         decisions: [
-            .init(text: "Rilascio di Atlas giovedì 17 dicembre, se i test di martedì passano", atS: 761, speaker: "Speaker 2"),
+            .init(text: "Rilascio di Fern Lantern giovedì 17 dicembre, se i test di martedì passano", atS: 761, speaker: "Speaker 2"),
             .init(text: "La migrazione dei pagamenti passa alla settimana del 21", atS: 1085, speaker: "Speaker 1"),
             .init(text: "Un solo canale per il rilascio al posto dei thread sparsi", atS: 1650, speaker: "Speaker 1"),
         ],
@@ -71,7 +71,7 @@ enum Mocks {
                 impact: .contradicts, target: "processo-di-rilascio.md",
                 change: "dice «rilascio il lunedì», oggi si è deciso giovedì.", quoteAtS: 761)
         ],
-        tickets: .init(create: 1, update: 0, comment: 0, items: [.init(op: .create, title: "Piano di rollback per Atlas", taskId: nil)]),
+        tickets: .init(create: 1, update: 0, comment: 0, items: [.init(op: .create, title: "Piano di rollback per Fern Lantern", taskId: nil)]),
         files: .init(
             minute: "meetings/meeting-2026-12-07-0945-orbit-daily.md",
             transcriptSrt: "media/2026-12-07-0945-orbit-daily/transcript.srt",
@@ -91,7 +91,7 @@ enum Mocks {
 
     static let cues: [TranscriptCue] = [
         .init(startS: 740, endS: 750, text: "Per i pagamenti non ce la facciamo questa settimana, mi servono almeno altri cinque giorni."),
-        .init(startS: 751, endS: 760, text: "Ok, allora separiamo: il rilascio di Atlas resta, la migrazione la spostiamo."),
+        .init(startS: 751, endS: 760, text: "Ok, allora separiamo: il rilascio di Fern Lantern resta, la migrazione la spostiamo."),
         .init(startS: 761, endS: 768, text: "Diciamo giovedì 17, ma solo se martedì i test sono verdi."),
         .init(startS: 769, endS: 774, text: "Martedì mattina l'ambiente nuovo è pronto, i permessi li controllo io."),
         .init(startS: 775, endS: 783, text: "Allora i test end-to-end li lancio martedì dopo pranzo."),

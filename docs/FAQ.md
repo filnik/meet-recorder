@@ -12,8 +12,8 @@ Answers by symptom. The app's labels are in Italian and quoted as they appear. P
 ## Install and updates
 
 ### I can't find a download or a Homebrew cask
-Check GitHub Releases for a public DMG. Until the first release, clone the repository and run `scripts/bundle.sh`.
-The app is in `dist/Meet Recorder.app`. [Install guide](guide/install.md)
+There is no release yet. The first release is planned as a notarized Apple Silicon DMG and a Homebrew cask.
+Today, clone the repository and run `scripts/bundle.sh`. The app is in `dist/Meet Recorder.app`. [Install guide](guide/install.md)
 
 ### macOS asks for the permissions again after every build
 Without a Developer ID certificate of the team in `TEAM_ID`, `bundle.sh` signs ad hoc, and macOS treats every build as a new app.
@@ -31,25 +31,23 @@ The binary was started from a terminal (`swift run`, or `Contents/MacOS/MeetReco
 **Solution:** quit it and open `dist/Meet Recorder.app` from Finder, or run `scripts/bundle.sh --open`.
 
 ### How do I update?
-Choose **Controlla aggiornamenti…** in the popover of a public build. For source builds, run `git pull` and then
-`scripts/bundle.sh --open`. Recordings, settings and projects are kept.
+Public builds check automatically by default and offer **Controlla aggiornamenti…** in the popover. Use
+**Impostazioni… → Generali** to change the automatic check preference. Local builds show that updates are
+unavailable. Update the source and rerun `scripts/bundle.sh` to replace a local build. Your data stays outside the bundle.
 
 ### How do I resume setup after closing it?
 Choose **Impostazioni… → Generali → Riapri configurazione** to resume from the saved step. This also applies after restarting the app to enable screen recording.
 
+### Why does Meet Recorder open when I sign in?
+
+**Apri all'avvio del Mac** is selected during first setup. **Fine** registers the app with macOS if the
+switch is on. To change it, open **Impostazioni… → Generali**. If macOS needs approval, use the button
+to open **System Settings → General → Login Items & Extensions**.
+
 ### How do I remove it completely?
-The app leaves call folders, logs, a projects file, its `defaults` and its permissions.
 
-**Solution:** quit with **Esci**, delete the app, then run:
-
-```sh
-rm -rf ~/Movies/Meet ~/Library/Logs/MeetRecorder ~/Library/Application\ Support/MeetRecorder
-defaults delete dev.neednerd.meetrecorder
-tccutil reset All dev.neednerd.meetrecorder
-rm ~/.claude/skills/call-notes
-```
-
-Saved videos and notes written into your projects are not touched, unless you saved a video inside `~/Movies/Meet`. See [Uninstall](guide/install.md#uninstall).
+Turn off the login item, quit with **Esci** and delete the app. Follow the [uninstall guide](guide/install.md#uninstall)
+to remove call folders, settings, permissions, the skill and any models you no longer need.
 
 ## Recording
 
@@ -169,20 +167,37 @@ No notes project is set up.
 ### Setup says a project needs sign-in
 **Prepara le note** checks the default accounts. In **Progetti**, choose the account you want for each project. If an account needs sign-in, follow its instructions below the table and click **Ricontrolla**. Projects that share an account use the same sign-in.
 
-### Where do I get the call-notes skill?
-It is in this repository, in `skill/call-notes/`. The app reads it from `~/.claude/skills/call-notes/`.
+### Can I make notes with only Codex CLI?
 
-**Solution:** from the repository folder, run `ln -s "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes`, and install whisper.cpp (`brew install whisper-cpp`); the models are downloaded on the first run. Details in the [skill's README](../skill/call-notes/README.md). See [Install the skill](guide/notes.md#install-the-skill). Recording works without any of it.
+Yes. Install Codex CLI, sign in with `codex login`, and choose **Codex CLI** and its account under **Progetti**.
+With **Accesso a Codex richiesto**, use **Accedi in iTerm** to run login for the same account and credential storage.
+Claude projects stay on Claude until you change their engine. The Codex run sends selected call and project context
+to OpenAI using that account. If configured, the online ticket plan is prepared in **Continua in Codex** after the headless run.
+
+### Where do I get the call-notes skill?
+Open **Impostazioni… → Generali → Riapri configurazione** and go to **Progetti**. Click
+**Copia la skill** to copy it from the app bundle into the location for the selected engine.
+[Install the skill](guide/notes.md#install-the-skill)
 
 ### Fai le note fails with "Claude Code non trovato"
-The app runs `~/.local/bin/claude`. It is missing there, or the account chosen for the project is not logged in.
 
-**Solution:** click **Apri in iTerm**. It opens the same notes command in a new iTerm2 tab, in the project and with its account. Install Claude Code or log in there (`/login`), and the notes run in that tab. The recap offers no retry button for this error.
+The app could not find Claude Code or use the chosen account. Use **Apri in iTerm** to install
+or sign in with that account, then run the notes again.
 
-### "Limite di Claude raggiunto"
-The account used for the project reached its usage limit. When the reset time is known, the message says when to try again.
+### Fai le note fails with "Codex CLI non trovato" or "Accesso a Codex richiesto"
 
-**Solution:** click **Riprova** after the reset; if the transcript was ready, only the minute runs again. Or pick a project with another account.
+Install Codex CLI from **Prepara le note** if it is missing. For sign-in, choose **Accedi in iTerm** to
+run login for the selected account and credential storage. Then try again.
+
+### "Isolamento di Codex non disponibile"
+
+The app could not verify the required local restrictions for Codex. Check **Mostra log** and the
+[Codex requirements](guide/notes.md#codex-isolation) for the minimum version and managed configuration.
+
+### "Limite di Claude raggiunto" or "Limite di Codex raggiunto"
+
+The selected account reached its usage limit. Click **Riprova** after the reset time if one is shown.
+If transcription finished, the app can reuse it.
 
 ### "La trascrizione non è riuscita."
 `prepare.py` failed or is missing, or whisper.cpp or its models are not where the skill expects them.
@@ -190,9 +205,9 @@ The account used for the project reached its usage limit. When the reset time is
 **Solution:** click **Mostra log** to read the error in `notes-run.log`, fix the skill or whisper.cpp, then click **Riprova**.
 
 ### "Trascrizione pronta, la minuta non è riuscita."
-The transcript is done, but the Claude run did not return notes in the expected shape or did not write the minute.
+The transcript is done, but the notes engine did not return notes in the expected shape or did not write the minute.
 
-**Solution:** click **Riprova la minuta**. When the last run left an answer and drafts that pass the quote check, the app only checks them and puts them in the project, without a new Claude run; otherwise the minute is written again. **Apri trascrizione** opens the transcript meanwhile.
+**Solution:** click **Riprova la minuta**. When the last run left an answer and drafts that pass the quote check, the app only checks them and puts them in the project, without a new engine run; otherwise the minute is written again. **Apri trascrizione** opens the transcript meanwhile.
 
 ### "Minuta scritta, ma le citazioni non tornano."
 The app checked the drafts against the transcript and some quotes are not in it. Nothing was put in the project.
@@ -202,7 +217,7 @@ The app checked the drafts against the transcript and some quotes are not in it.
 ### "Minuta scritta, non ancora nel progetto."
 The drafts passed the quote check, but `place_notes.py` could not copy them into the project, and nothing in the project changed. The detail says why, for example **Nel progetto c'è già PROVENANCE.md, diverso dalla bozza e modificato dopo l'ultima copia: non lo sovrascrivo.** when you edited a notes file after the last run.
 
-**Solution:** fix the cause (move or rename your file), then click **Riprova**: it copies the same drafts, without a new Claude run. They stay in `notes-draft/` in the call folder.
+**Solution:** fix the cause (move or rename your file), then click **Riprova**: it copies the same drafts, without a new engine run. They stay in `notes-draft/` in the call folder.
 
 ### "Cartella del progetto non trovata"
 The project folder was moved or deleted after you started the notes.
@@ -220,19 +235,19 @@ The video was deleted at the end of the quarantine, or the app cannot find it wh
 **Solution:** the notes and transcript still work. To play the call, keep the video with **Salva** before the quarantine ends.
 
 ### The notes take a long time
-Transcription and the minute run on your Mac and in your Claude account; the app says "di solito 10–20 min per un'ora di call".
+Transcription runs on your Mac. The selected engine writes the minute. The app says "di solito 10–20 min per un'ora di call".
 
 **Solution:** close the popover and wait for the **Note pronte** notification; the notes window opens on its own.
 
 ## Privacy and data
 
 ### Does Meet Recorder send my recordings anywhere?
-Video and audio files stay on your Mac. The optional **Prepara le note** screen downloads the transcription model without sending call data. When you run notes, the selected engine sends what the skill reads, such as the transcript and your questions, to Anthropic or OpenAI under your account.
+Recording and transcription are local. When you ask for notes, Claude Code sends transcript and project context to Anthropic, or Codex CLI sends it to OpenAI. Release builds check GitHub for updates, and notes setup can download models from Hugging Face. See the [privacy guide](guide/privacy.md).
 
 ### Do the other people know I'm recording?
-No. The app records your screen and audio locally and tells nobody in the call.
+Meet Recorder shows its controls on your Mac. It does not notify other participants.
 
-**Solution:** tell the other participants that you record and ask them first. Depending on where you and they live, the law can require everyone's consent.
+**Solution:** tell the other participants that you record and ask them first. Depending on where the participants are, you may need their consent.
 
 ### What does the event log contain?
 Window titles of Chrome's Meet windows, Chrome's audio state, start and stop reasons, errors, sizes and CPU use, one JSON object per line. No audio or images.
@@ -260,10 +275,3 @@ No. The minimum is macOS 15.
 No. The interface is in Italian only.
 
 **Solution:** none yet; this documentation translates each label where it first appears.
-
-### Can I make notes with only Codex CLI?
-
-Yes. Install Codex CLI, sign in with `codex login`, and choose **Codex CLI** and its account under **Progetti**.
-With **Accesso a Codex richiesto**, use **Accedi in iTerm** to run login for the same account and credential storage.
-Claude projects stay on Claude until you change their engine. The Codex run sends selected call and project context
-to OpenAI using that account. The online ticket plan is prepared in **Continua in Codex** after the headless run.

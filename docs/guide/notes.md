@@ -4,34 +4,25 @@ Meet Recorder can turn a recorded call into meeting notes by running Claude Code
 
 ## What you need first
 
-Without these, **Fai le note** starts and then fails.
-
-| Tool | Where the app looks for it | Used for |
-|---|---|---|
-| Claude Code or Codex CLI, logged in | The executable for the selected engine | Writing the minute |
-| The `call-notes` skill, from this repository | `~/.claude/skills/call-notes/`: `scripts/prepare.py`, `scripts/verify_quotes.py`, `notes.schema.json`, `run.json` | Transcription, speakers, the shape of the notes, the model and tools of the run, checking every quote against the transcript |
-| whisper.cpp's `whisper-cli`, with the `large-v3-turbo-q5_0` model and the Silero VAD model | `/opt/homebrew/bin/whisper-cli`, with models in `~/.cache/whisper.cpp/models` | Transcription on your Mac |
-| `python3` | `PATH`, with `/opt/homebrew/bin` and `~/.local/bin` put first | Running `prepare.py` and `verify_quotes.py` |
-| iTerm2 (optional) | Controlled through AppleScript | **Continua in Claude** and **Apri in iTerm** |
+| Tool | Purpose |
+|---|---|
+| Claude Code or Codex CLI 0.178.0 or later, signed in | Writes the minute using the engine chosen for the project |
+| Bundled `call-notes` skill | Defines the notes workflow and output schema and provides the local preparation, verification and placement scripts |
+| whisper.cpp's `whisper-cli` | Transcribes on your Mac using the `large-v3-turbo-q5_0` model. A smaller Silero model helps detect speech when available |
+| Python 3.9 or later | Runs the local scripts |
+| iTerm2 (optional) | Opens a notes command or resumes a session in a new tab |
 
 ### Install the skill
 
-The skill lives in `skill/call-notes/` in this repository. Link it into your Claude Code skills, from the repository folder, and install whisper.cpp:
+Open [setup](install.md#first-launch) and select **Prepara le note**. Run the offered commands to install
+missing tools or sign in. The default models are downloaded to `~/.cache/whisper.cpp/models/`.
+Local preparation can also fetch a missing model on demand.
 
-```sh
-mkdir -p ~/.claude/skills
-ln -sfn "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes
-ls -l ~/.claude/skills/call-notes
-brew install whisper-cpp
-```
-
-If `~/.claude/skills/call-notes` is already a real folder (an older copy of the skill), move it away first: `ln` would put the link inside it, as `call-notes/call-notes`. The `ls -l` line must show `call-notes -> …/skill/call-notes`.
-
-With a link, `git pull` updates the skill together with the app. **Prepara le note** checks the default Claude Code and Codex accounts and downloads the default transcription model and the smaller voice detection model. Select the account for each project in **Progetti**. Any sign-in instructions appear once per account below the project list. If the models are still missing, the first notes run fetches them from `huggingface.co` and takes longer. Other paths, options and the skill's tests are in the [skill's README](../../skill/call-notes/README.md).
-
-Your own rules and commands for the notes go in `skill/call-notes/run.local.json`. Git ignores it, so it stays out of commits and survives a pull; its format is in the skill's README.
-
-The skill is always read from `~/.claude/skills/`, whatever account a project uses. If `verify_quotes.py` gives no result, the app keeps the count the skill reported.
+In **Progetti**, select each engine and account and click **Copia la skill** for missing copies.
+For Claude, setup copies into the selected account's `skills/call-notes` directory. For Codex, it uses
+`~/Library/Application Support/MeetRecorder/skills/call-notes`. Existing copies and links are preserved.
+See the [skill's README](../../skill/call-notes/README.md) for a development symlink, model overrides
+and `run.local.json` options.
 
 ## Add a project
 
@@ -41,11 +32,11 @@ Notes use the engine and account configured for the project. Open **Impostazioni
 
 In the recap of a call:
 
-1. In **Note**, pick the project. The picker shows the project name and the account, for example `my-project  claude-work`.
+1. In **Note**, pick the project. The picker shows the project name and the account, for example `progetto-esempio  claude-demo`.
 2. Optionally type what you want to know in **Cosa vuoi sapere da questa call?** (What do you want to know from this call?), one question per line.
 3. Click **Fai le note** (Make the notes).
 
-The button is disabled while no project is set up. The **…** button next to it offers:
+The button is disabled while no project is set up. The recap also offers **Apri le note** and **Trascrizione** when those results are available. The **…** button next to it offers:
 
 - **Copia comando** (Copy command): copies the command that runs the same notes by hand in a terminal;
 - **Apri in iTerm** (Open in iTerm): runs that command in a new iTerm2 tab. Without iTerm2 the row says **iTerm non è disponibile. Copia il comando e incollalo in un terminale.**
@@ -70,11 +61,14 @@ Each error has **Mostra log** (Show log), which opens `notes-run.log` in the cal
 
 | Message | Cause | What to click |
 |---|---|---|
-| **Claude Code non trovato** | `~/.local/bin/claude` is missing, or the account is not logged in. | **Apri in iTerm**, then install or log in in that tab, where the notes run. |
-| **Limite di Claude raggiunto, riprova …** | The account hit its usage limit; the reset time when known. | **Riprova**, after the reset, or **Apri in iTerm**. |
-| **Trascrizione pronta, la minuta non è riuscita.** | The transcript is done; the Claude run failed, its answer did not match the schema, or it left no minute or provenance draft. | **Riprova la minuta** or **Apri trascrizione**. When the last run left an answer and drafts that pass the check, only steps 4 and 5 run again; otherwise steps 3 to 5. |
+| **Claude Code non trovato** | Claude Code is missing or the account is not signed in. | **Apri in iTerm** to fix the installation or sign-in, then run notes again. |
+| **Codex CLI non trovato** | Codex is missing. | Install it in **Prepara le note**, then try again. |
+| **Accesso a Codex richiesto** | The selected account needs sign-in. | **Accedi in iTerm**, then try again. |
+| **Isolamento di Codex non disponibile** | The app could not confirm the restrictions needed for the headless run. | Check the log and the [Codex requirements](#codex-isolation). |
+| **Limite di Claude raggiunto** or **Limite di Codex raggiunto** | The account hit its usage limit; the reset time when known. | **Riprova**, after the reset, or **Apri in iTerm**. |
+| **Trascrizione pronta, la minuta non è riuscita.** | The transcript is done; the notes engine failed, its answer did not match the schema, or it left no minute or provenance draft. | **Riprova la minuta** or **Apri trascrizione**. When the last run left an answer and drafts that pass the check, only steps 4 and 5 run again; otherwise steps 3 to 5. |
 | **Minuta scritta, ma le citazioni non tornano.** | The app's check found quotes in the drafts that are not in the transcript; the detail says how many. Nothing was put in the project. | **Riprova la minuta** (steps 3 to 5) or **Apri trascrizione**. |
-| **Minuta scritta, non ancora nel progetto.** | The drafts passed the check, but `place_notes.py` could not copy them; the detail says why, for example a file in the project that differs from the draft and was changed after the last copy. Nothing in the project changed. | Fix the cause, then **Riprova**: only step 5 runs again, on the same drafts, without a new Claude run. |
+| **Minuta scritta, non ancora nel progetto.** | The drafts passed the check, but `place_notes.py` could not copy them; the detail says why, for example a file in the project that differs from the draft and was changed after the last copy. Nothing in the project changed. | Fix the cause, then **Riprova**: only step 5 runs again, on the same drafts, without a new engine run. |
 | **La trascrizione non è riuscita.** | `prepare.py` failed; the detail is its error. | **Riprova**. |
 | **Cartella del progetto non trovata** | The project folder was moved or deleted. | Fix the project in **Impostazioni…**, then **Rifai le note**. |
 | **Note interrotte durante «…».** | The run was stopped (**Interrompi**, or the app quit). | **Rifai le note**. |
@@ -88,7 +82,7 @@ Each error has **Mostra log** (Show log), which opens `notes-run.log` in the cal
 
 The window opens when the notes are ready, from the **Note pronte** notification, or from **Ultimi 7 giorni**.
 
-- **Header:** the call's title, **Note della call** with the day and length, the **Note** and **Trascrizione** tabs, and **Continua in Claude**.
+- **Header:** the call's title, **Note della call** with the day and length, the **Note** and **Trascrizione** tabs, and **Continua in Claude** or **Continua in Codex** when a session can be resumed.
 - **Timeline:** keyframes along the call, a bar coloured by who was speaking, and a flag for each mark. Click a moment to play the video from there; when the video is gone it says **Video non disponibile**. The video stays above both tabs, and it pauses when you close the window or send it to the Dock; reopening the window does not start it again.
 - **Le tue domande** (Your questions): each answer with its quote, speaker and time.
 - **In breve** (In short), **Decisioni**, **Azioni** (with the owner, or **Senza responsabile**), **Domande aperte** (Open questions).
@@ -105,7 +99,7 @@ The **Trascrizione** tab shows the transcript with **Cerca nella trascrizione** 
 
 ## Where the notes are written
 
-The Claude run can only edit its drafts in the call folder (`notes-draft/`, by a rule the app adds for each run; the folder is emptied at the start of every run): it writes the minute and the other files as drafts in `notes-draft/` and checks the quotes. When it is over, the app checks the quotes on the drafts again and then runs `scripts/place_notes.py` itself, which copies them into the project. The script accepts only the call folder of the run, and writes all the files or none: when a copy fails halfway, the files already replaced get their old content back and `notes-placed.json` stays as it was. Nobody commits. A hook that blocks the Edit and Write tools in a git work tree therefore does not stop the notes. `place_notes.py` never overwrites a file that differs from the draft and that it did not write itself (the step fails with **Minuta scritta, non ancora nel progetto.** and names the file), and it refuses any path outside the project. A run whose minute `place_notes.py` did not record ends as partial with the same message.
+The headless writing step puts its drafts in the call folder (`notes-draft/`, by a rule the app adds for each run; a fresh writing run clears the draft folder): it writes the minute and the other files as drafts in `notes-draft/` and checks the quotes. When it is over, the app checks the quotes on the drafts again and then runs `scripts/place_notes.py` itself, which copies them into the project. The script accepts only the call folder of the run, and writes all the files or none: when a copy fails halfway, the files already replaced get their old content back and `notes-placed.json` stays as it was. Nobody commits. A hook that blocks the Edit and Write tools in a git work tree therefore does not stop the notes. `place_notes.py` never overwrites a file that differs from the draft and that it did not write itself (the step fails with **Minuta scritta, non ancora nel progetto.** and names the file), and it refuses any path outside the project. A run whose minute `place_notes.py` did not record ends as partial with the same message.
 
 In the project:
 
@@ -116,9 +110,11 @@ A project can use other folders through its `.claude/config/project.json`. In th
 
 ### Codex isolation
 
-The Codex path uses the named macOS permission profiles in Codex CLI 0.178.0. The CLI starts in a temporary workspace,
+The Codex path uses the named macOS permission profiles in Codex CLI 0.178.0 or later. The CLI starts in a temporary workspace,
 reads the project and call, and can write only the minute, provenance and KB proposal draft files. Tool networking,
 web search, MCP, connectors and approvals are disabled. The CLI still uses the network to reach OpenAI. The app requires
 a successful local quote check before placement. When system-managed Codex configuration is present, the app cannot
 confirm these boundaries and stops the Codex run. A blank model follows the CLI’s account catalog default, so the app
 can use the account’s supported default as Codex updates its catalog.
+
+See [Privacy](privacy.md) for the call context that goes to each provider.

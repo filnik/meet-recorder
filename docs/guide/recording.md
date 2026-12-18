@@ -16,7 +16,7 @@ Every 2 seconds the app reads the list of Chrome windows and which processes are
 | In a call for 1 second | **Chiedi ogni volta** (Ask every time, the default): the app asks whether to record, see [below](#the-question-before-recording). The question costs nothing, so it comes quickly: the window list is still read every 2 seconds, and a call just found is decided again from that reading after a second, without waiting for the next one. |
 | In a call for 5 seconds | **Automatico** (Automatic): recording starts in a new call folder. |
 | You press **Registra** | Recording starts in a new call folder. |
-| Out of the call for 8 seconds while recording | The app asks whether to stop, and goes on recording while it asks: see [The end of a call](#the-end-of-a-call). Without an answer, recording stops 10 seconds later and the last files are written. |
+| Out of the call for 8 seconds while recording | The app asks whether to stop, and goes on recording while it asks: see [The end of a call](#the-end-of-a-call). With automatic closing on, recording stops 10 seconds later and the last files are written. |
 | Out of the call for 20 seconds while a question waits | The question goes away. |
 | You switch the Meet tab to another tab, Chrome still holds the microphone | Recording goes on. Keyframes pause while the window does not show Meet, and the gap is noted in `meta.json`. |
 | You click **Ferma registrazione** (Stop recording) | Recording stops. No new recording starts until the call has been over for 20 seconds. |
@@ -56,6 +56,11 @@ The eye button next to **Registra** picks the mode of this recording: an open ey
 Before **Registra** the app captures neither the screen nor the microphone: it only reads the list of windows and which apps use audio, as it does to notice the call.
 
 ## The end of a call
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/pill-end-dark.png">
+  <img alt="The floating end-of-call prompt with a countdown, Continua a registrare and Chiudi ora" src="../images/pill-end-light.png" width="500">
+</picture>
 
 When you have been out of the call for 8 seconds while recording, the app does not stop on its own. A floating panel, the same kind as **Call rilevata**, asks **La call sembra finita** (The call seems over), with **Chiudo la registrazione tra 10 s** (Closing the recording in 10 s) counting down, a ring that drains with it, and two buttons, **Continua a registrare** (Keep recording) and **Chiudi ora** (Close now). It always appears, in both modes and whatever **Pannello durante la registrazione** says; in Discreta it has no red. Recording goes on while it asks.
 

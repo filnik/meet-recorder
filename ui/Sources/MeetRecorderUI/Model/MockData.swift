@@ -12,7 +12,7 @@ public enum MockData {
     public static let now = date(7, 10, 31)
     public static let orbit = CallHeader(title: "Orbit Daily", code: "abc-defg-hij")
     public static let longTitle = CallHeader(
-        title: "Weekly Sync – Mobile Platform & Backend Integration (Atlas / KMP rewrite) – Q1 planning",
+        title: "Weekly Sync – Winter garden exhibit (Fern Lantern / Seed library) – Q1 planning",
         code: "abc-defg-hij"
     )
     public static let codeOnly = CallHeader(title: nil, code: "abc-defg-hij")
@@ -95,10 +95,10 @@ public enum MockData {
         SettingsModel(
             projects: projects.map { ProjectSetting(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir) },
             accountChoices: [nil, "~/.claude-work"],
-            defaultSaveFolder: NSHomeDirectory() + "/Documents/Call",
+            defaultSaveFolder: "~/Documents/Call",
             quarantineDays: 7, autoClose: autoClose, recordingMode: recordingMode, rememberedMeetings: rememberedMeetings
         )
     }
 
-    public static let savedVideo = URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Call/2026-12-07 0945 Orbit Daily.mp4")
+    public static let savedVideo = URL(fileURLWithPath: "/demo-home/recorder/Documents/Call/2026-12-07 0945 Orbit Daily.mp4")
 }

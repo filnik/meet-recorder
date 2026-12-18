@@ -28,4 +28,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        Meet Recorder keeps everything on your Mac and sends nothing unless you press **Fai le note**. Requests for telemetry, cloud upload or recording without a local file will be declined.
+        Recording and transcription run locally. See the [privacy guide](https://github.com/filnik/meet-recorder/blob/main/docs/guide/privacy.md) for notes, model downloads and update checks.

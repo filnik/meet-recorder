@@ -96,8 +96,8 @@ struct QuarantineTextTests {
     }
 
     @Test func moveFailureNamesTheMissingFolder() {
-        let gone = MoveFailure.folderGone(URL(fileURLWithPath: "/Users/x/Documents/Call"))
-        #expect(Fmt.moveFailure(gone, home: "/Users/x") == "Non sono riuscito a spostare il video: la cartella ~/Documents/Call non esiste più.")
+        let gone = MoveFailure.folderGone(URL(fileURLWithPath: "/demo-home/x/Documents/Call"))
+        #expect(Fmt.moveFailure(gone, home: "/demo-home/x") == "Non sono riuscito a spostare il video: la cartella ~/Documents/Call non esiste più.")
         #expect(Fmt.moveFailure(.diskFull) == "Non sono riuscito a spostare il video: il disco è pieno.")
         #expect(
             Fmt.restoreFailure(.other("permesso negato"))
@@ -112,8 +112,8 @@ struct NameTests {
     }
 
     @Test func slashAndColonBecomeDashes() {
-        let header = CallHeader(title: "Weekly Sync (Atlas / KMP rewrite) 10:00", code: nil)
-        #expect(Fmt.callName(start: date(12, 7, 7, 2), header: header, calendar: rome) == "2026-12-07 0702 Weekly Sync (Atlas - KMP rewrite) 10-00")
+        let header = CallHeader(title: "Weekly Sync (Fern Lantern / Seed library) 10:00", code: nil)
+        #expect(Fmt.callName(start: date(12, 7, 7, 2), header: header, calendar: rome) == "2026-12-07 0702 Weekly Sync (Fern Lantern - Seed library) 10-00")
     }
 
     @Test func missingTitleFallsBackToTheCode() {
@@ -123,16 +123,16 @@ struct NameTests {
 
     @Test(arguments: [
         (String?.none, "claude"), ("", "claude"), ("~/.claude", "claude"), ("~/.claude-work", "claude-work"),
-        ("/Users/x/.claude-work/", "claude-work"),
+        ("/demo-home/x/.claude-work/", "claude-work"),
     ] as [(String?, String)])
     func accountLabelComesFromTheConfigDir(dir: String?, expected: String) {
         #expect(Fmt.accountLabel(configDir: dir) == expected)
     }
 
     @Test func tildeOnlyForPathsInsideHome() {
-        #expect(Fmt.tildePath("/Users/x/Documents/Call", home: "/Users/x") == "~/Documents/Call")
-        #expect(Fmt.tildePath("/Users/xy/Call", home: "/Users/x") == "/Users/xy/Call")
-        #expect(Fmt.tildePath("/Volumes/Archive", home: "/Users/x") == "/Volumes/Archive")
+        #expect(Fmt.tildePath("/demo-home/x/Documents/Call", home: "/demo-home/x") == "~/Documents/Call")
+        #expect(Fmt.tildePath("/demo-home/xy/Call", home: "/demo-home/x") == "/demo-home/xy/Call")
+        #expect(Fmt.tildePath("/Volumes/Archive", home: "/demo-home/x") == "/Volumes/Archive")
     }
 
     @Test func questionsAreTheNonEmptyLines() {

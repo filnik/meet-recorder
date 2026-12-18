@@ -95,7 +95,7 @@ struct NotesDocumentTests {
             title: "Orbit Daily", date: "Oggi 09:45–10:31",
             speakers: ["Speaker 1": SpeakerStyle(name: "Tu", color: .blue, talkS: 540)])
         #expect(text.hasPrefix("Orbit Daily · Oggi 09:45–10:31\n\nIn breve\n"))
-        #expect(text.contains("1. Rilascio di Atlas giovedì 17 dicembre, se i test di martedì passano [12:41]"))
+        #expect(text.contains("1. Rilascio di Fern Lantern giovedì 17 dicembre, se i test di martedì passano [12:41]"))
         #expect(text.contains("2. Un solo canale per il rilascio al posto dei thread sparsi\n"))
         #expect(text.contains("- Tu: Preparare la checklist di rilascio [13:04]"))
         #expect(text.contains("- Senza responsabile: Scrivere il piano di rollback [31:10]"))
