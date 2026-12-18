@@ -114,13 +114,13 @@ public final class AppCoordinator {
 
     public init(
         log: EventLog = .shared, root: URL = MeetRecorderCore.Settings.meetRoot, defaults: UserDefaults = .standard,
-        projectsFile: URL = MeetRecorderCore.Settings.projectsFile
+        projectsFile: URL = MeetRecorderCore.Settings.projectsFile, loginItem: LoginItemModel? = nil
     ) {
         self.log = log
         self.root = root
         self.defaults = defaults
         self.projectsFile = projectsFile
-        setupFlow = SetupFlow(defaults: defaults)
+        setupFlow = SetupFlow(defaults: defaults, loginItem: loginItem)
         controller = RecordingController(root: root, log: log, memory: MeetingMemory(defaults: defaults))
         settings = Self.settingsModel(defaults, projectsFile: projectsFile)
         menu = MenuModel()
@@ -508,6 +508,10 @@ public final class AppCoordinator {
             shell?.checkForUpdates()
         case .setAutomaticUpdateChecks(let enabled):
             shell?.setAutomaticUpdateChecks(enabled)
+            defaults.set(enabled, forKey: MeetRecorderCore.Settings.automaticUpdateChecksKey)
+            settings.automaticallyChecksForUpdates = enabled
+        case .setLoginItem(let enabled):
+            setupFlow.setLoginItemFromSettings(enabled)
         case .quit:
             NSApp.terminate(nil)
         case .openRecent(let id):
@@ -954,6 +958,7 @@ public final class AppCoordinator {
             autoClose: MeetRecorderCore.Settings.autoClose(defaults),
             recordingMode: choice(MeetRecorderCore.Settings.recordingMode(defaults)),
             rememberedMeetings: rememberedRows(MeetingMemory(defaults: defaults)))
+        model.automaticallyChecksForUpdates = MeetRecorderCore.Settings.automaticUpdateChecks(defaults)
         model.codexStores = defaults.dictionary(forKey: "codexCredentialStores") as? [String: String] ?? [:]
         model.codexDirectories = defaults.stringArray(forKey: "codexAccountDirectories") ?? []
         refreshAccounts(model)

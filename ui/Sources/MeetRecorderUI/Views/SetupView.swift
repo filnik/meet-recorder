@@ -562,18 +562,18 @@ public struct SetupView: View {
 
                 if let loginItem {
                     separator
-                    LoginItemToggle(model: loginItem, onFocus: { proxy?.scrollTo(PreferenceRow.login) })
-                        .padding(rowInsets)
-                        .id(PreferenceRow.login)
+                    LoginItemToggle(model: loginItem, selection: model.state.loginItemChoice,
+                                    onFocus: { proxy?.scrollTo(PreferenceRow.login) }) { enabled in
+                        if model.state.loginItemChoice != nil { send(.setLoginItemChoice(enabled)) }
+                        else { onAction(.setLoginItem(enabled)) }
+                    }
+                    .padding(rowInsets)
+                    .id(PreferenceRow.login)
                 }
 
                 separator
-                Toggle("Controlla automaticamente gli aggiornamenti", isOn: Binding(
-                    get: { settings.automaticallyChecksForUpdates ?? false },
-                    set: { onAction(.setAutomaticUpdateChecks($0)) }
-                ))
-                .toggleStyle(SmallSwitchStyle(onFocus: { proxy?.scrollTo(PreferenceRow.updates) }))
-                .disabled(settings.automaticallyChecksForUpdates == nil)
+                AutomaticUpdateChecksToggle(settings: settings, onFocus: { proxy?.scrollTo(PreferenceRow.updates) },
+                                            onAction: onAction)
                 .padding(rowInsets)
                 .id(PreferenceRow.updates)
             }

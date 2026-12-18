@@ -1,10 +1,19 @@
 import Observation
+import ServiceManagement
 
 public enum LoginItemStatus: Equatable {
     case disabled
     case enabled
     case requiresApproval
-    case unavailable
+
+    public init(systemStatus: SMAppService.Status) {
+        switch systemStatus {
+        case .notRegistered, .notFound: self = .disabled
+        case .enabled: self = .enabled
+        case .requiresApproval: self = .requiresApproval
+        @unknown default: self = .disabled
+        }
+    }
 }
 
 @MainActor
@@ -36,7 +45,7 @@ public final class LoginItemModel {
 
     public func setEnabled(_ enabled: Bool) {
         refresh()
-        guard status != .unavailable, enabled != isOn else { return }
+        guard enabled != isOn else { return }
         errorMessage = nil
         do {
             if enabled { try service.register() } else { try service.unregister() }

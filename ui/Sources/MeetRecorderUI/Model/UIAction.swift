@@ -67,6 +67,7 @@ public enum UIAction: Equatable, Sendable {
 
     // Settings
     case settingsChanged
+    case setLoginItem(Bool)
     case setAutomaticUpdateChecks(Bool)
     /// "Dimentica" in "Riunioni ricordate"; the id is `RememberedMeetingRow.id`.
     case forgetMeeting(String)

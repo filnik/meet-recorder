@@ -7,6 +7,7 @@ final class SetupFlow {
     private static let key = "setupCheckpoint"
     let model: SetupModel
     private let defaults: UserDefaults
+    private let loginItem: LoginItemModel?
     private let findTools: () async -> NotesExecutables
     private let readPermissions: @MainActor (UserDefaults) async -> [PermissionKind: PermissionStatus]
     private let cache: SetupModelCache
@@ -19,15 +20,16 @@ final class SetupFlow {
     private var refreshGeneration = 0
     private var isPresented = false
 
-    init(defaults: UserDefaults, cache: SetupModelCache = SetupModelCache(),
+    init(defaults: UserDefaults, loginItem: LoginItemModel? = nil, cache: SetupModelCache = SetupModelCache(),
          readPermissions: @escaping @MainActor (UserDefaults) async -> [PermissionKind: PermissionStatus] = SystemPermissions.statuses,
          findTools: @escaping () async -> NotesExecutables = { await NotesExecutables.find() }) {
         self.defaults = defaults
+        self.loginItem = loginItem
         self.cache = cache
         self.readPermissions = readPermissions
         self.findTools = findTools
         var state = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(SetupState.self, from: $0) }
-            ?? SetupState()
+            ?? SetupState(loginItemChoice: defaults.object(forKey: Self.key) == nil ? true : nil)
         // The new process can now preflight its own grant.
         state.requireRestart(false)
         model = SetupModel(state: state)
@@ -74,6 +76,16 @@ final class SetupFlow {
         cancelDownload()
     }
 
+    func setLoginItemFromSettings(_ enabled: Bool) {
+        guard let loginItem else { return }
+        // An explicit choice in Settings replaces the setup's pending suggestion.
+        if model.state.loginItemChoice != nil {
+            model.state.loginItemChoice = nil
+            if defaults.object(forKey: Self.key) != nil { persist() }
+        }
+        loginItem.setEnabled(enabled)
+    }
+
     private func prepareStep(_ settings: SettingsModel) {
         guard model.state.step.isNotesStep else { return }
         checkTools(settings: settings)
@@ -115,6 +127,10 @@ final class SetupFlow {
         case .copySkill:
             guard model.state.step == .projects, toolsTask == nil else { return }
             copySkills(settings)
+        case .setLoginItemChoice(let enabled):
+            guard model.state.step == .preferences, model.state.loginItemChoice != nil else { return }
+            model.state.loginItemChoice = enabled
+            persist()
         case .copyCommand(let tool, let account):
             if let command = tool.installationCommand ?? model.loginCommand(account, engine: tool == .codexAccount ? .codex : .claude) {
                 ClaudeCommands.copy(command)
@@ -170,9 +186,15 @@ final class SetupFlow {
             guard model.skillsReady, settings.projects.contains(where: model.projectReady) else { return }
         default: break
         }
+        let loginItemChoice = step == .preferences ? model.state.loginItemChoice : nil
         model.state.advance()
         moved(settings)
-        if model.state.completed { shell?.closeSetup() }
+        guard model.state.completed else { return }
+        if let loginItemChoice, let loginItem {
+            loginItem.setEnabled(loginItemChoice)
+            if loginItem.errorMessage != nil || loginItem.status == .requiresApproval { return }
+        }
+        shell?.closeSetup()
     }
 
     private func checkTools(settings: SettingsModel) {

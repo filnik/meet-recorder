@@ -69,6 +69,8 @@ public enum Settings {
     public static let recordingStartKey = "recordingStart"
     public static let floatingPanelKey = "floatingPanel"
     public static let autoCloseKey = "autoCloseEndedCall"
+    /// Also used by Sparkle when the bundle has an updater.
+    public static let automaticUpdateChecksKey = "SUEnableAutomaticChecks"
     public static let recordingModeKey = "recordingMode"
     /// "Ricorda per questa riunione": JSON of `[RememberedMeeting]`.
     public static let rememberedMeetingsKey = "rememberedMeetings"
@@ -81,6 +83,10 @@ public enum Settings {
     /// "Chiudi da sola dopo 10 secondi": the end question closes the recording when nobody answers. On by default.
     public static func autoClose(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: autoCloseKey) as? Bool ?? true
+    }
+
+    public static func automaticUpdateChecks(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: automaticUpdateChecksKey) as? Bool ?? true
     }
 
     /// "Pannello durante la registrazione": the pill on screen while recording. Off by default; the question always shows.

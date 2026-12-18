@@ -10,10 +10,12 @@ Open the popover and choose **Impostazioni…** (Settings…). The window opens 
 ## Generali (General)
 
 - **Riapri configurazione** opens setup at the saved step, including after a restart to grant screen recording. If you finished setup with **Solo registrazione, le note dopo**, choose **Prepara le note** in the reopened window. Setup checks the engines’ default accounts first. Choose each project’s account in **Progetti**.
-- **Apri all'avvio del Mac** opens Meet Recorder when you sign in. It starts off. If macOS requires approval,
+- **Apri all'avvio del Mac** opens Meet Recorder when you sign in. First-time setup selects it by default and
+  applies that choice when you click **Fine**. Settings shows the current system state. If macOS requires approval,
   choose **Apri Impostazioni di Sistema** and allow Meet Recorder under **General → Login Items & Extensions**.
 - **Controlla automaticamente gli aggiornamenti** checks for new versions in public builds. It starts on and
-  you decide when to install an update. To check now, choose **Controlla aggiornamenti…** in the popover.
+  you decide when to install an update. Local builds save the preference for a later public build. To check now in
+  a public build, choose **Controlla aggiornamenti…** in the popover.
 
 <a id="projects"></a>
 

@@ -15,8 +15,8 @@ final class SparkleController {
     }
 
     func start() {
-        // Only distribution bundles include the public key.
-        guard controller == nil, Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil else { return }
+        settings.hasUpdater = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
+        guard controller == nil, settings.hasUpdater else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
         self.controller = controller
         let updater = controller.updater

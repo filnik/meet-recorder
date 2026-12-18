@@ -412,18 +412,19 @@ render("settings-remembered-many") {
 @MainActor private func setupFrame(
     _ name: String, _ step: SetupStep, notes: Bool = true, large: Bool = false,
     login: LoginItemStatus = .enabled, loginError: Bool = false,
+    loginItemChoice: Bool? = nil, hasUpdater: Bool = true,
     configure: (SetupModel, SettingsModel) -> Void = { _, _ in }
 ) {
     render("setup-\(name)") {
         WindowScene(title: "Meet Recorder") {
-            let model = SetupModel(state: SetupState(step: step, includesNotes: notes))
+            let model = SetupModel(state: SetupState(step: step, includesNotes: notes, loginItemChoice: loginItemChoice))
             let settings = MockData.settings()
             let loginItem = LoginItemModel(service: RenderLoginItem(login, fails: loginError))
             if loginError { loginItem.setEnabled(true) }
             settings.projects = [ProjectSetting(name: "progetto-esempio", path: "~/Documents/projects/progetto-esempio",
                                                 accountConfigDir: "~/.claude-demo")]
             settings.accountChoices = [nil, "~/.claude-demo"]
-            settings.automaticallyChecksForUpdates = true
+            settings.hasUpdater = hasUpdater
             model.permissions = Dictionary(uniqueKeysWithValues: PermissionKind.allCases.map { ($0, .granted) })
             if let kind = step.permission { model.permissions[kind] = .notDetermined }
             model.tools = [.claude: .ready, .account: .ready, .codex: .ready, .codexAccount: .ready,
@@ -523,6 +524,16 @@ setupFrame("projects-long", .projects) { _, settings in
 }
 
 setupFrame("preferences", .preferences)
+for (label, hasUpdater) in [("local", false), ("release", true)] {
+    setupFrame("prefs-first-\(label)", .preferences, login: .disabled, loginItemChoice: true, hasUpdater: hasUpdater)
+    render("settings-\(label)") {
+        WindowScene(title: "Impostazioni") {
+            let settings = MockData.settings()
+            settings.hasUpdater = hasUpdater
+            return SettingsView(model: settings, loginItem: LoginItemModel(service: RenderLoginItem(.enabled)), onAction: ignore)
+        }
+    }
+}
 setupFrame("prefs-new", .preferences, login: .disabled) { _, settings in settings.automaticallyChecksForUpdates = false }
 setupFrame("prefs-discreta", .preferences) { _, settings in settings.recordingMode = .discreet }
 setupFrame("prefs-autoclose-off", .preferences) { _, settings in settings.autoClose = false }

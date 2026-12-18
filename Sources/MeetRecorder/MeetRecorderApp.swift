@@ -22,8 +22,8 @@ enum MeetRecorderMain {
 /// the notifications. Everything else is in `AppCoordinator`.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate, AppShell {
-    let coordinator = AppCoordinator()
     private lazy var loginItem = LoginItemModel(service: SystemLoginItem())
+    private lazy var coordinator = AppCoordinator(loginItem: loginItem)
     private lazy var updates = SparkleController(menu: coordinator.menu, settings: coordinator.settings)
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()

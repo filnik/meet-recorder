@@ -3,6 +3,17 @@ import Testing
 
 @MainActor
 struct LoginItemTests {
+    @Test func notFoundIsOffAndAllowsRegistration() {
+        let service = LoginItemStub()
+        service.status = LoginItemStatus(systemStatus: .notFound)
+        #expect(service.status == LoginItemStatus(systemStatus: .notRegistered))
+        let model = LoginItemModel(service: service)
+        #expect(!model.isOn)
+
+        model.setEnabled(true)
+        #expect(model.isOn)
+    }
+
     @Test func registrationAndUnregistrationFollowTheService() {
         let service = LoginItemStub()
         let model = LoginItemModel(service: service)

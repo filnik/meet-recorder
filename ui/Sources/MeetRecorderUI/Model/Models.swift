@@ -232,8 +232,8 @@ public struct ProjectSetting: Identifiable, Equatable, Sendable {
 public final class SettingsModel {
     public static let quarantineRange = 1...90
 
-    /// Sparkle owns this preference. Nil when the bundle has no updater.
-    public var automaticallyChecksForUpdates: Bool?
+    public var automaticallyChecksForUpdates = true
+    public var hasUpdater = false
 
     public var projects: [ProjectSetting]
 

@@ -38,9 +38,12 @@ public struct SetupState: Equatable, Codable, Sendable {
     public private(set) var includesNotes: Bool
     public private(set) var completed = false
     public private(set) var restartRequired = false
+    /// The first setup's selection until confirmed. Existing checkpoints without a selection use the system state.
+    public var loginItemChoice: Bool?
 
-    public init(step: SetupStep = .screen, includesNotes: Bool = true) {
+    public init(step: SetupStep = .screen, includesNotes: Bool = true, loginItemChoice: Bool? = nil) {
         self.includesNotes = includesNotes
+        self.loginItemChoice = loginItemChoice
         self.step = !includesNotes && step.isNotesStep ? .preferences : step
     }
 
@@ -48,8 +51,12 @@ public struct SetupState: Equatable, Codable, Sendable {
     public var position: Int { (steps.firstIndex(of: step) ?? 0) + 1 }
 
     public mutating func advance() {
-        if step == .preferences { completed = true }
-        else { step = steps[position] }
+        if step == .preferences {
+            completed = true
+            loginItemChoice = nil
+        } else {
+            step = steps[position]
+        }
     }
 
     public mutating func back() {
@@ -154,6 +161,7 @@ public struct SetupSkillLocation: Identifiable, Equatable, Sendable {
 public enum SetupAction: Equatable, Sendable {
     case back, next, skipNotes, enableNotes, recheck, download, cancelDownload, copySkill
     case copyCommand(SetupTool, account: String?)
+    case setLoginItemChoice(Bool)
     case screenEnabled, relaunch
 }
 

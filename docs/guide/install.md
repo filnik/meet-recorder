@@ -67,14 +67,15 @@ Then quit and reopen the app.
 
 ## Start at login
 
-To start Meet Recorder when you sign in, open **Impostazioni… → Generali** and turn on **Apri all'avvio del Mac**.
-It is off by default. If macOS asks for approval, click **Apri Impostazioni di Sistema** and allow Meet Recorder
-in **General → Login Items & Extensions**.
+During first-time setup, **Apri all'avvio del Mac** is on by default. Meet Recorder registers the login item when
+you click **Fine** with the switch on. You can change the system setting at any time under **Impostazioni… → Generali**.
+If macOS asks for approval, click **Apri Impostazioni di Sistema** and allow Meet Recorder in **General → Login Items & Extensions**.
 
 ## Updates
 
 In a public build, choose **Controlla aggiornamenti…** from the popover to check now. Automatic checks are on by
-default and you choose when to install an update. The switch is under **Impostazioni… → Generali**.
+default and you choose when to install an update. The switch is under **Impostazioni… → Generali**. Local builds
+save your choice for a later public build and do not check for updates themselves.
 
 For a source build, pull and build again:
 

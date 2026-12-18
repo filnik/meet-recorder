@@ -3,15 +3,7 @@ import ServiceManagement
 
 @MainActor
 struct SystemLoginItem: LoginItemService {
-    var status: LoginItemStatus {
-        switch SMAppService.mainApp.status {
-        case .notRegistered: .disabled
-        case .enabled: .enabled
-        case .requiresApproval: .requiresApproval
-        case .notFound: .unavailable
-        @unknown default: .unavailable
-        }
-    }
+    var status: LoginItemStatus { LoginItemStatus(systemStatus: SMAppService.mainApp.status) }
 
     func register() throws { try SMAppService.mainApp.register() }
     func unregister() throws { try SMAppService.mainApp.unregister() }

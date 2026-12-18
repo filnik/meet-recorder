@@ -1,4 +1,5 @@
 import Foundation
+import MeetRecorderCore
 import MeetRecorderNotes
 import MeetRecorderUI
 import Testing
@@ -119,6 +120,7 @@ struct SetupResourcesTests {
         #expect(shell.setups == 0)
         #expect(flow.model.state.step == .preferences)
         #expect(flow.model.state.completed == completed)
+        #expect(flow.model.state.loginItemChoice == nil)
 
         flow.reopen(settings: settings, shell: shell)
         #expect(flow.model.state.step == .preferences)
@@ -131,6 +133,96 @@ struct SetupResourcesTests {
             #expect(shell.setups == 1)
             #expect(restarted.model.state.completed)
         }
+    }
+
+    @MainActor
+    @Test(arguments: [true, false])
+    func firstSetupRegistersOnlyOnFinishAndDoesNotOverrideLaterSettings(enabled: Bool) async throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = SetupLoginItemStub()
+        let loginItem = LoginItemModel(service: service)
+        let settings = MockData.settings()
+        let shell = RecordingShell()
+        let flow = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] })
+
+        await flow.refresh(settings: settings, shell: shell, openAtLaunch: true)
+        #expect(flow.model.state.loginItemChoice == true)
+        #expect(!loginItem.isOn)
+        #expect(service.registrations == 0)
+        flow.model.state = SetupState(step: .tools, loginItemChoice: flow.model.state.loginItemChoice)
+        flow.handle(.skipNotes, settings: settings, shell: shell)
+        flow.handle(.setLoginItemChoice(enabled), settings: settings, shell: shell)
+        flow.windowClosed()
+        #expect(service.registrations == 0)
+
+        let resumed = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] })
+        resumed.reopen(settings: settings, shell: shell)
+        #expect(resumed.model.state.loginItemChoice == enabled)
+        #expect(service.registrations == 0)
+        resumed.handle(.next, settings: settings, shell: shell)
+        let expected = enabled ? 1 : 0
+        #expect(service.registrations == expected)
+        #expect(loginItem.isOn == enabled)
+        #expect(shell.closedSetups == 1)
+
+        resumed.setLoginItemFromSettings(false)
+        let restarted = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] })
+        await restarted.refresh(settings: settings, shell: shell, openAtLaunch: true)
+        #expect(service.registrations == expected)
+        restarted.reopen(settings: settings, shell: shell)
+        #expect(restarted.model.state.loginItemChoice == nil)
+        #expect(!loginItem.isOn)
+        restarted.handle(.next, settings: settings, shell: shell)
+        #expect(service.registrations == expected)
+        #expect(!loginItem.isOn)
+    }
+
+    @MainActor
+    @Test func anUnsuccessfulInitialRegistrationKeepsTheErrorVisibleAndDoesNotRetryOnFinish() throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try JSONEncoder().encode(SetupState(step: .preferences, loginItemChoice: true)),
+                     forKey: "setupCheckpoint")
+        let service = SetupLoginItemStub()
+        service.registrationFails = true
+        let loginItem = LoginItemModel(service: service)
+        let flow = SetupFlow(defaults: defaults, loginItem: loginItem)
+        let settings = MockData.settings()
+        let shell = RecordingShell()
+        flow.reopen(settings: settings, shell: shell)
+        flow.handle(.next, settings: settings, shell: shell)
+        #expect(service.registrations == 1)
+        #expect(!loginItem.isOn)
+        #expect(loginItem.errorMessage != nil)
+        #expect(shell.closedSetups == 0)
+
+        flow.handle(.next, settings: settings, shell: shell)
+        #expect(service.registrations == 1)
+        #expect(shell.closedSetups == 1)
+    }
+
+    @MainActor
+    @Test func automaticUpdateChecksDefaultOnAndPersistInTheSparkleKeyWithoutAnUpdater() throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let projects = root.appendingPathComponent("projects.json")
+        let coordinator = AppCoordinator(log: EventLog(directory: root), root: root, defaults: defaults, projectsFile: projects)
+        #expect(!coordinator.settings.hasUpdater)
+        #expect(coordinator.settings.automaticallyChecksForUpdates)
+
+        coordinator.sink(.setAutomaticUpdateChecks(false))
+        #expect(!coordinator.settings.automaticallyChecksForUpdates)
+        #expect(defaults.object(forKey: "SUEnableAutomaticChecks") as? Bool == false)
+        #expect(!AppCoordinator.settingsModel(defaults, projectsFile: projects).automaticallyChecksForUpdates)
+
+        coordinator.sink(.setAutomaticUpdateChecks(true))
+        #expect(coordinator.settings.automaticallyChecksForUpdates)
+        #expect(defaults.object(forKey: "SUEnableAutomaticChecks") as? Bool == true)
     }
 
     @MainActor
@@ -383,4 +475,20 @@ struct SetupResourcesTests {
         }
         return source
     }
+}
+
+@MainActor
+private final class SetupLoginItemStub: LoginItemService {
+    var status: LoginItemStatus = .disabled
+    var registrations = 0
+    var registrationFails = false
+
+    func register() throws {
+        registrations += 1
+        if registrationFails { throw CocoaError(.featureUnsupported) }
+        status = .enabled
+    }
+
+    func unregister() { status = .disabled }
+    func openApprovalSettings() {}
 }

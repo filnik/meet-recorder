@@ -33,15 +33,10 @@ public struct SettingsView: View {
         return VStack(alignment: .leading, spacing: 16) {
             if let loginItem {
                 section("Generali", note: nil, p) {
-                    LoginItemToggle(model: loginItem)
+                    LoginItemToggle(model: loginItem) { onAction(.setLoginItem($0)) }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                     Hairline(color: p.sep).padding(.horizontal, 12)
-                    Toggle("Controlla automaticamente gli aggiornamenti", isOn: Binding(
-                        get: { model.automaticallyChecksForUpdates ?? false },
-                        set: { onAction(.setAutomaticUpdateChecks($0)) }
-                    ))
-                    .toggleStyle(SmallSwitchStyle())
-                    .disabled(model.automaticallyChecksForUpdates == nil)
+                    AutomaticUpdateChecksToggle(settings: model, onAction: onAction)
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     Hairline(color: p.sep).padding(.horizontal, 12)
                     HStack(spacing: 12) {
