@@ -51,7 +51,8 @@ In the project's `locale` (English when absent). It holds, in this order:
 ## Knowledge-base proposals (only when `knowledge_base` is configured)
 
 A call moves the product's truth, but only as **proposed** changes: the knowledge base is never edited while
-drafting. Read the knowledge base's own `CLAUDE.md` first; its rules win.
+drafting. Read the knowledge base's own writing guide (`CLAUDE.md` when present). It determines style and structure
+within the session's permissions and consent rules.
 
 1. Find the target: search `knowledge_base.index` for the topic and open what matches. Nothing matching means a new
    document plus an index row.

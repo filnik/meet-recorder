@@ -108,7 +108,7 @@ build_bundle() {
 	<key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSAppleEventsUsageDescription</key><string>Meet Recorder apre una scheda di iTerm per continuare le note in Claude.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Meet Recorder apre una scheda di iTerm per continuare le note con Claude o Codex.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Meet Recorder registra la tua voce nelle call di Meet, in una traccia separata da quella degli altri.</string>
 	<key>SUFeedURL</key><string>$UPDATE_FEED</string>
 	<key>SUEnableAutomaticChecks</key><true/>

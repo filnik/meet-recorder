@@ -1,217 +1,270 @@
 import SwiftUI
 
-/// Diagram of the Mac surface affected by this step. No native consent UI is embedded in the setup window.
+/// Diagrams of the Mac surfaces involved in setup.
 struct SetupIllustration: View {
-    var step: SetupStep
-    var mode: RecordingModeChoice
-    var download: SetupDownloadState
+    let model: SetupModel
+    let mode: RecordingModeChoice
+    let project: ProjectSetting?
     @Environment(\.colorScheme) private var scheme
 
     private var p: Palette { Palette.of(scheme) }
-
-    var body: some View {
-        VStack {
-            switch step {
-            case .welcome, .screen, .microphone: meet
-            case .notifications: notification
-            case .tools: terminal
-            case .model: model
-            case .skill, .projects: finder
-            case .preferences: modes
-            case .finish: menuBar
-            }
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(colors: scheme == .light
-                    ? [Color(hex: 0xE6EBF3), Color(hex: 0xDCE2EC)]
-                    : [Color(hex: 0x323A49), Color(hex: 0x262C38)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(p.groupEdge, lineWidth: 0.5) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(alternative)
+    private var step: SetupStep { model.state.step }
+    private var backdrop: LinearGradient {
+        LinearGradient(colors: scheme == .light
+                       ? [Color(hex: 0xE6EBF3), Color(hex: 0xDCE2EC)]
+                       : [Color(hex: 0x33363D), Color(hex: 0x292D36)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    private var engineCaption: String {
+        if model.engineReady(.claude) && model.engineReady(.codex) { return "Claude Code o Codex" }
+        if model.engineReady(.codex) { return "Codex CLI" }
+        if model.engineReady(.claude) { return "Claude Code" }
+        return "Claude Code o Codex"
     }
 
-    private var alternative: String {
+    var body: some View {
+        GeometryReader { area in
+            VStack {
+                switch step {
+                case .screen: meet
+                case .microphone: tracks
+                case .notifications: notifications
+                case .tools: tools
+                case .projects: projects
+                case .preferences: modes(spacing: area.size.height > 420 ? 55 : 12)
+                }
+            }
+            .padding(.horizontal, 24)
+            .frame(width: area.size.width, height: area.size.height)
+            .offset(y: -min(sceneOffset, area.size.height * 0.09))
+        }
+        .background(backdrop, in: .rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(p.groupEdge, lineWidth: 0.5) }
+        .clipShape(.rect(cornerRadius: 12))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var sceneOffset: CGFloat {
         switch step {
-        case .welcome: "Finestra di Google Meet in Chrome"
-        case .screen: "Il contorno rosso delimita la finestra di Meet. Meet Recorder cattura anche l’audio della call."
-        case .microphone: "Il microfono registra la tua voce su una traccia separata."
-        case .notifications: "Esempio di notifica Registrazione avviata."
-        case .tools: "Il Terminale sul Mac."
-        case .model: "Il modello viene salvato nella cache di whisper.cpp."
-        case .skill: "La cartella call-notes contiene la skill e i suoi script."
-        case .projects: "Il Finder mostra la cartella del progetto."
-        case .preferences: "Normale mostra un anello, poi un pallino rosso e il tempo. Discreta mostra un meno, poi un più."
-        case .finish: "L’icona di Meet Recorder è evidenziata nella barra dei menu."
+        case .notifications: 54
+        case .tools, .microphone, .screen: 24
+        case .projects, .preferences: 8
         }
     }
 
     private var meet: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            desktopWindow(title: "meet.google.com") {
-                VStack(spacing: 5) {
-                    let colors = [Color(hex: 0x6251C4), Color(hex: 0x277A65), Color(hex: 0xA45B25), Color(hex: 0x5F6368)]
-                    ForEach(0..<2, id: \.self) { row in
-                        HStack(spacing: 5) {
-                            ForEach(0..<2, id: \.self) { column in
-                                let tile = row * 2 + column
-                                Circle().fill(colors[tile])
-                                    .overlay {
-                                        Image(systemName: tile == 3 && step == .microphone ? "mic.fill" : "person.fill")
-                                            .foregroundStyle(.white).font(.system(size: 12))
-                                    }
-                                    .frame(width: 26, height: 26)
-                                    .frame(maxWidth: .infinity, minHeight: 34)
-                                    .background(Color(hex: 0x3C4043), in: .rect(cornerRadius: 4))
-                            }
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        Image(systemName: "mic.fill")
-                        Image(systemName: "video.fill")
-                        Image(systemName: "phone.down.fill")
-                            .padding(4).background(Color.recRed, in: .capsule)
-                    }
-                    .font(.system(size: 10)).foregroundStyle(.white)
-                }
-                .padding(7)
-                .background(Color(hex: 0x202124))
-            }
-            .padding(step == .screen ? 5 : 0)
-            .overlay {
-                if step == .screen {
-                    RoundedRectangle(cornerRadius: 11)
-                        .strokeBorder(Color.recRed, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                }
-            }
-            if step == .screen || step == .microphone {
-                Label(step == .screen ? "Audio della call" : "Traccia «Tu»", systemImage: "waveform")
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(p.btnBg, in: .capsule)
-            }
-        }
-    }
-
-    private var notification: some View {
-        HStack(alignment: .top, spacing: 10) {
-            AppMark(size: 23, ringColor: p.fg, dotColor: .recRed)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Meet Recorder").font(.caption)
-                Text("Registrazione avviata").fontWeight(.semibold)
-                Text("Google Meet").foregroundStyle(p.sec)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(12)
-        .background(p.btnBg, in: .rect(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.13), radius: 11, y: 5)
-    }
-
-    private var terminal: some View {
-        desktopWindow(title: "Terminale") {
-            VStack(alignment: .leading, spacing: 9) {
-                Text("$ claude")
-                Text("$ whisper-cli")
-                Text("$ python3 --version")
-            }
-            .font(.system(.caption, design: .monospaced))
-            .foregroundStyle(Color(hex: 0xE8E8EA))
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(hex: 0x252731))
-        }
-    }
-
-    private var model: some View {
-        desktopWindow(title: "models") {
+        ZStack(alignment: .topTrailing) {
             VStack(alignment: .leading, spacing: 10) {
-                Label("ggml-large-v3-turbo-q5_0.bin", systemImage: "doc.fill")
-                    .font(.system(.caption, design: .monospaced))
-                if case .downloading(_, let fraction) = download {
-                    Capsule().fill(p.track).frame(height: 5).overlay(alignment: .leading) {
-                        GeometryReader { area in
-                            Capsule().fill(Color.accentBlue).frame(width: area.size.width * (fraction ?? 0))
-                        }
-                    }
+                Hairline(color: .black.opacity(0.1))
+                ForEach([110.0, 80, 120, 60], id: \.self) { width in
+                    Capsule().fill(.black.opacity(0.10)).frame(width: width, height: 6).padding(.leading, 14)
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var finder: some View {
-        desktopWindow(title: step == .skill ? "skills" : "Progetti") {
-            HStack(spacing: 10) {
-                Image(systemName: "folder.fill").font(.title2).foregroundStyle(p.link)
-                Text(step == .skill ? "call-notes" : "helios-product").font(.system(.caption, design: .monospaced))
-                Spacer(minLength: 0)
-            }
-            .padding(14)
-        }
-    }
-
-    private var modes: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(RecordingModeChoice.allCases, id: \.self) { choice in
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(choice.label).font(.caption.weight(.semibold))
-                    HStack(spacing: 7) {
-                        MenuBarLabelView(state: MenuBarState(activity: .idle, mode: choice))
-                        Image(systemName: "arrow.right").font(.caption).foregroundStyle(p.sec)
-                        MenuBarLabelView(state: MenuBarState(activity: .recording(elapsed: 768), mode: choice))
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(p.btnBg, in: .rect(cornerRadius: 8))
+            .padding(.vertical, 16)
+            .frame(width: 170, height: 120, alignment: .topLeading)
+            .background((scheme == .dark ? Color(hex: 0x4A4D55) : Color(hex: 0xF5F7FA)), in: .rect(cornerRadius: 9))
+            .shadow(color: .black.opacity(0.12), radius: 5, y: 3)
+            meetWindow
+                .frame(width: 260)
+                .padding(6)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(choice == mode ? Color.accentBlue : p.groupEdge, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(Color.recRed, style: StrokeStyle(lineWidth: 1.7, dash: [5, 4]))
                 }
-            }
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: 5) {
+                        Circle().fill(Color.recRed).frame(width: 8, height: 8)
+                        Text("Solo la finestra di Meet")
+                    }
+                    .modifier(SceneTag())
+                    .offset(x: 10, y: -14)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    Label("Audio della call", systemImage: "waveform")
+                        .modifier(SceneTag())
+                        .offset(x: 10, y: 12)
+                }
+                .padding(.top, 70)
+                .padding(.trailing, 16)
         }
     }
 
-    private var menuBar: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 9) {
-                Image(systemName: "apple.logo")
-                Spacer(minLength: 2)
-                MenuBarLabelView(state: MenuBarState(activity: .idle, mode: mode))
-                    .padding(2)
-                    .background(p.tagBg, in: .rect(cornerRadius: 5))
-                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentBlue, lineWidth: 1) }
-                Image(systemName: "wifi")
-                Image(systemName: "battery.100")
-            }
-            .font(.caption).padding(7)
-            .background(p.btnBg, in: .rect(cornerRadius: 8))
-            Label("Meet Recorder", systemImage: "arrow.up")
-                .font(.caption.weight(.semibold))
-        }
-    }
-
-    private func desktopWindow<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    private var meetWindow: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 ForEach([UInt32(0xFF5F57), 0xFEBC2E, 0x28C840], id: \.self) { color in
-                    Circle().fill(Color(hex: color)).frame(width: 6, height: 6)
+                    Circle().fill(Color(hex: color)).frame(width: 7, height: 7)
                 }
-                Text(title).font(.caption)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                Text("meet.google.com/abc-defg-hij")
+                    .font(.system(size: 9)).foregroundStyle(Color(hex: 0x1D1D1F))
+                    .padding(.leading, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white, in: .capsule)
             }
-            .padding(7)
-            Hairline(color: p.sep)
-            content()
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(Color(hex: 0xDADCE0))
+            VStack(spacing: 6) {
+                let initials = ["LB", "MR", "AS", "Tu"]
+                let colors: [UInt32] = [0x7758FF, 0x1F9B6C, 0xDC7609, 0x5F6368]
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: 6) {
+                        ForEach(0..<2, id: \.self) { column in
+                            let tile = row * 2 + column
+                            Text(initials[tile]).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background(Color(hex: colors[tile]), in: .circle)
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                                .background(Color(hex: 0x3C4043), in: .rect(cornerRadius: 6))
+                        }
+                    }
+                }
+                HStack(spacing: 6) {
+                    Circle().fill(Color(hex: 0x3C4043)).frame(width: 18, height: 18)
+                    Circle().fill(Color(hex: 0x3C4043)).frame(width: 18, height: 18)
+                    Capsule().fill(Color(hex: 0xE22E23)).frame(width: 30, height: 18)
+                }.padding(.top, 6)
+            }
+            .padding(8)
+            .background(Color(hex: 0x202124))
         }
-        .background(p.btnBg)
         .clipShape(.rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(p.groupEdge, lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.16), radius: 11, y: 7)
+        .shadow(color: .black.opacity(0.24), radius: 8, y: 4)
+    }
+
+    private var tracks: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            node("Audio della call", "Gli altri, dalla finestra di Meet", "waveform")
+            node("Tu", "Il tuo microfono, in una traccia a parte", "waveform")
+            Text("Le due tracce restano separate nel video.")
+                .font(.system(size: 11)).foregroundStyle(p.sec).padding(.top, 18)
+        }
+        .frame(width: 268)
+    }
+
+    private var notifications: some View {
+        VStack(spacing: 9) {
+            node("Registrazione avviata", "Orbit Daily · solo la finestra di Meet", "app")
+            node("Call rilevata", "In Normale, con «Registra»", "app")
+        }
+        .frame(width: 268)
+    }
+
+    private var tools: some View {
+        VStack(spacing: 8) {
+            node("Audio della call", "Registrato sul Mac", "waveform")
+            arrow
+            node("whisper.cpp", "Lo trascrive sul Mac", "slider.horizontal.3",
+                 status: model.tools[.whisper] == .missing ? "Da installare" : nil)
+            arrow
+            node(engineCaption, "Scrive la minuta", "terminal")
+            arrow
+            node("Progetto scelto", "La minuta nella sua cartella", "folder")
+        }
+        .frame(width: 268)
+    }
+
+    private var projects: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let project {
+                node(project.name, Fmt.tildePath(project.path), "folder")
+                arrow
+                node(project.engine.accountLabel(project.accountConfigDir), project.engine.title, "person",
+                     ready: model.account(project.accountConfigDir, engine: project.engine) == .ready)
+                arrow
+                node("Minuta", "Nella cartella del progetto", "doc.text")
+            } else {
+                node("Cartella del progetto", "Sceglila nel Finder", "folder", dashed: true)
+                Text("Ogni progetto ha la sua cartella, un motore e un account.")
+                    .font(.system(size: 11)).foregroundStyle(p.sec)
+            }
+        }
+        .frame(width: 268)
+    }
+
+    private func modes(spacing: CGFloat) -> some View {
+        VStack(spacing: spacing) {
+            ForEach(RecordingModeChoice.allCases, id: \.self) { choice in
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        Text(choice.label).font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        if choice == mode { Text("Scelta").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.link) }
+                    }
+                    HStack(spacing: 16) {
+                        modePreview(choice, activity: .idle, caption: "In attesa")
+                        modePreview(choice, activity: .recording(elapsed: 768), caption: "In registrazione")
+                    }
+                }
+                .padding(13)
+                .background(sceneSurface, in: .rect(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(choice == mode ? Color.accentBlue : p.groupEdge, lineWidth: choice == mode ? 2 : 0.5)
+                }
+            }
+        }
+    }
+
+    private func modePreview(_ choice: RecordingModeChoice, activity: MenuBarState.Activity, caption: String) -> some View {
+        VStack(spacing: 6) {
+            MenuBarLabelView(state: MenuBarState(activity: activity, mode: choice))
+                .scaleEffect(1.25)
+                .frame(maxWidth: .infinity, minHeight: 53)
+                .background(backdrop, in: .rect(cornerRadius: 10))
+            Text(caption).font(.system(size: 11)).foregroundStyle(p.sec)
+        }
+    }
+
+    private var arrow: some View {
+        Image(systemName: "arrow.down").font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(p.sec).frame(maxWidth: .infinity)
+    }
+
+    private var sceneSurface: Color { scheme == .dark ? Color.white.opacity(0.09) : .white }
+
+    private func node(_ title: String, _ detail: String, _ symbol: String, mono: Bool = false,
+                      status: String? = nil, ready: Bool = false, dashed: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            if symbol == "app" {
+                AppMark(size: 12, ringColor: .white, dotColor: .recRed).frame(width: 18, height: 18)
+                    .background(Color(hex: 0x29292C), in: .rect(cornerRadius: 4))
+            } else {
+                Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(p.ter).frame(width: 18)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 12, weight: .semibold, design: mono ? .monospaced : .default))
+                Text(detail).font(.system(size: 11)).foregroundStyle(p.sec)
+            }
+            .lineLimit(2)
+            Spacer(minLength: 0)
+            if ready {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(p.green)
+            } else if let status {
+                Text(status).font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(status.hasSuffix("%") ? p.fg : p.warnText).fixedSize()
+            }
+        }
+        .padding(.horizontal, 13).padding(.vertical, 8)
+        .frame(minHeight: 45, alignment: .leading)
+        .background(sceneSurface, in: .rect(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(p.groupEdge, style: StrokeStyle(lineWidth: 0.5, dash: dashed ? [4, 3] : []))
+        }
+        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.08), radius: 4, y: 2)
+    }
+}
+
+private struct SceneTag: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let p = Palette.of(scheme)
+        content.font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .foregroundStyle(p.fg)
+            .background(scheme == .dark ? Color(hex: 0x42454D) : .white, in: .capsule)
+            .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
     }
 }

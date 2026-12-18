@@ -74,8 +74,7 @@ public enum CallLibrary {
 
     /// "Copia comando" and "Apri in iTerm": the manual notes run in the project, with its account.
     public static func manualCommand(project: ProjectOption, callFolder: String) -> String {
-        ClaudeCommands.manualRun(
-            projectRoot: expand(project.path), accountConfigDir: project.accountConfigDir.map(expand), callFolder: callFolder)
+        notesRequest(project: project, questions: [], now: .now).manualCommand(callFolder: callFolder)
     }
 
     /// "Ultimi 7 giorni": the calls that started in the last `days` days, newest first, minus `excluding`.
@@ -100,9 +99,18 @@ public enum CallLibrary {
 
     /// The `notes-request.json` of "Fai le note".
     public static func notesRequest(project: ProjectOption, questions: [String], now: Date) -> NotesRequest {
-        NotesRequest(
-            questions: questions, projectRoot: expand(project.path), accountConfigDir: project.accountConfigDir.map(expand),
-            created: now)
+        let engine = NotesEngine(rawValue: project.engine.rawValue) ?? .claude
+        let account = engine == .codex ? CodexCommands.account(project.accountConfigDir) : project.accountConfigDir.map(expand)
+        let store = account.flatMap { directory in
+            engine == .codex ? project.codexStore.flatMap(CodexCredentialStore.init(rawValue:)) ??
+                .automatic(account: directory) : nil
+        }
+        let model = project.codexModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return NotesRequest(
+            questions: questions, projectRoot: expand(project.path), accountConfigDir: account,
+            created: now, engine: engine, codexCredentialStore: store,
+            codexModel: engine == .codex && !model.isEmpty ? model : nil,
+            codexEffort: engine == .codex ? project.codexEffort : nil)
     }
 
     /// A failed "Salva…" in the words of the recap row.

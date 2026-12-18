@@ -3,6 +3,7 @@ import Foundation
 /// Shared by setup and the notes runner so both use the same search order and Python requirement.
 public struct NotesExecutables: Sendable {
     public var claude: String?
+    public var codex: String?
     public var whisper: String?
     public var python: String?
     public var searchFailed = false
@@ -14,6 +15,7 @@ public struct NotesExecutables: Sendable {
     public static func find(
         home: String = FileManager.default.homeDirectoryForCurrentUser.path,
         environment: [String: String] = ProcessInfo.processInfo.environment,
+        engine: NotesEngine? = nil,
         isExecutable: IsExecutable = {
             let url = URL(fileURLWithPath: $0).resolvingSymlinksInPath()
             return (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
@@ -31,9 +33,11 @@ public struct NotesExecutables: Sendable {
         func search(_ paths: [String]) async {
             for directory in paths where tried.insert(directory).inserted {
                 let claude = directory + "/claude"
+                let codex = directory + "/codex"
                 let whisper = directory + "/whisper-cli"
                 let python = directory + "/python3"
                 if result.claude == nil && isExecutable(claude) { result.claude = claude }
+                if result.codex == nil && isExecutable(codex) { result.codex = codex }
                 if result.whisper == nil && isExecutable(whisper) { result.whisper = whisper }
                 if result.python == nil && isExecutable(python) {
                     let probeEnvironment = ["PATH": systemPath, "HOME": home]
@@ -53,7 +57,8 @@ public struct NotesExecutables: Sendable {
         }
 
         await search(paths)
-        guard result.claude == nil || result.whisper == nil || result.python == nil else { return result }
+        let missingEngine = (engine != .codex && result.claude == nil) || (engine != .claude && result.codex == nil)
+        guard missingEngine || result.whisper == nil || result.python == nil else { return result }
         let shell = environment["SHELL"] ?? "/bin/zsh"
         do {
             // Login startup files may emit text. Consume only the PATH between the two markers.
@@ -84,5 +89,67 @@ public struct NotesExecutables: Sendable {
         for await line in child.stdout { result += line + "\n" }
         guard await child.exitStatus() == 0 else { throw ProbeError.failed }
         return result
+    }
+}
+
+public enum NotesLoginStatus: Sendable, Equatable {
+    case ready, signedOut, unavailable
+
+    public static func probe(engine: NotesEngine, binary: String, directory: String?,
+                             store: CodexCredentialStore? = nil) async -> Self {
+        let home = NSHomeDirectory()
+        let account = CodexCommands.account(directory)
+        var env = ["HOME": home, "PATH": CodexCommands.systemPath, "LANG": "en_US.UTF-8"]
+        let args: [String]
+        switch engine {
+        case .claude:
+            // Claude needs the local login name to find the default account on macOS.
+            env["USER"] = NSUserName()
+            env["CLAUDE_CONFIG_DIR"] = directory.map { ($0 as NSString).expandingTildeInPath }
+            args = ["auth", "status", "--json"]
+        case .codex:
+            env["CODEX_HOME"] = account
+            args = ["login", "status", "-c", (store ?? .automatic(account: account)).override]
+        }
+        let cwd = FileManager.default.temporaryDirectory.appendingPathComponent("meet-login-\(UUID().uuidString)")
+        guard (try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: false,
+                                                        attributes: [.posixPermissions: 0o700])) != nil else { return .unavailable }
+        defer { try? FileManager.default.removeItem(at: cwd) }
+        guard let child = try? ChildProcess.launch(executable: binary, arguments: args, environment: env, directory: cwd.path)
+        else { return .unavailable }
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(5))
+            child.terminateTree()
+        }
+        defer { timeout.cancel() }
+        async let stdout = readStatus(child.stdout, engine: engine)
+        async let stderr = readStatus(child.stderr, engine: engine)
+        let status = await child.exitStatus()
+        let checks = await (stdout, stderr)
+        return classify(engine: engine, exit: status, statusOutput: checks.0 ?? checks.1)
+    }
+
+    private static func readStatus(_ stream: AsyncStream<String>, engine: NotesEngine) async -> Bool? {
+        var result: Bool?
+        var claude = ""
+        for await line in stream {
+            if engine == .codex {
+                if line == "Not logged in" { result = false }
+            } else if claude.utf8.count + line.utf8.count < 8192 {
+                claude.append(line + "\n")
+            }
+        }
+        return engine == .claude ? claudeLoggedIn(in: claude) : result
+    }
+
+    static func claudeLoggedIn(in output: String) -> Bool? {
+        let value = try? JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any]
+        return value?["loggedIn"] as? Bool
+    }
+
+    static func classify(engine: NotesEngine, exit: Int32, statusOutput: Bool?) -> Self {
+        if exit == 0, engine == .codex || statusOutput == true { return .ready }
+        if exit == 1, statusOutput == false { return .signedOut }
+        return .unavailable
     }
 }

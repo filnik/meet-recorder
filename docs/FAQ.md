@@ -34,6 +34,9 @@ The binary was started from a terminal (`swift run`, or `Contents/MacOS/MeetReco
 Choose **Controlla aggiornamenti…** in the popover of a public build. For source builds, run `git pull` and then
 `scripts/bundle.sh --open`. Recordings, settings and projects are kept.
 
+### How do I resume setup after closing it?
+Choose **Impostazioni… → Generali → Riapri configurazione** to resume from the saved step. This also applies after restarting the app to enable screen recording.
+
 ### How do I remove it completely?
 The app leaves call folders, logs, a projects file, its `defaults` and its permissions.
 
@@ -163,6 +166,9 @@ No notes project is set up.
 
 **Solution:** open **Impostazioni…** → **Progetti**, click **+** and choose the project folder. See [Settings](guide/settings.md#projects).
 
+### Setup says a project needs sign-in
+**Prepara le note** checks the default accounts. In **Progetti**, choose the account you want for each project. If an account needs sign-in, follow its instructions below the table and click **Ricontrolla**. Projects that share an account use the same sign-in.
+
 ### Where do I get the call-notes skill?
 It is in this repository, in `skill/call-notes/`. The app reads it from `~/.claude/skills/call-notes/`.
 
@@ -221,9 +227,7 @@ Transcription and the minute run on your Mac and in your Claude account; the app
 ## Privacy and data
 
 ### Does Meet Recorder send my recordings anywhere?
-No. The app has no network code and no telemetry; recordings, frames and logs stay on your Mac.
-
-**Solution:** nothing to do. Only the optional notes use the network, and only when you press **Fai le note**: the Claude Code CLI sends what the skill reads, such as the transcript and your questions, to Anthropic under your account. The video and audio files are not uploaded.
+Video and audio files stay on your Mac. The optional **Prepara le note** screen downloads the transcription model without sending call data. When you run notes, the selected engine sends what the skill reads, such as the transcript and your questions, to Anthropic or OpenAI under your account.
 
 ### Do the other people know I'm recording?
 No. The app records your screen and audio locally and tells nobody in the call.
@@ -256,3 +260,10 @@ No. The minimum is macOS 15.
 No. The interface is in Italian only.
 
 **Solution:** none yet; this documentation translates each label where it first appears.
+
+### Can I make notes with only Codex CLI?
+
+Yes. Install Codex CLI, sign in with `codex login`, and choose **Codex CLI** and its account under **Progetti**.
+With **Accesso a Codex richiesto**, use **Accedi in iTerm** to run login for the same account and credential storage.
+Claude projects stay on Claude until you change their engine. The Codex run sends selected call and project context
+to OpenAI using that account. The online ticket plan is prepared in **Continua in Codex** after the headless run.

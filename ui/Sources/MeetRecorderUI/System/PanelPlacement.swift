@@ -19,22 +19,16 @@ public enum PanelPlacement {
         return CGPoint(x: x, y: y)
     }
 
-    /// The origin of a window that opens like a menu of the menu bar: its top right under the menu bar of `visible`,
-    /// its left edge on `icon` (the status item's window), moved to stay inside `visible`; centred with no icon.
-    public static func underMenuBar(icon: CGRect?, visible: CGRect, size: CGSize) -> CGPoint {
-        let preferred = icon?.minX ?? visible.midX - size.width / 2
-        let x = max(visible.minX, min(preferred, visible.maxX - size.width))
-        return CGPoint(x: x, y: visible.maxY - size.height)
-    }
-
-    /// Moves `window` under the status item in `statusItemWindow`, on that window's screen, or at the top of the
-    /// primary screen when there is none.
-    @MainActor
-    public static func placeUnderMenuBar(_ window: NSWindow, statusItemWindow: NSWindow?) {
-        guard let screen = statusItemWindow?.screen ?? NSScreen.screens.first else { return }
-        window.layoutIfNeeded()
-        window.setFrameOrigin(
-            underMenuBar(icon: statusItemWindow?.frame, visible: screen.visibleFrame, size: window.frame.size))
+    /// Aligns the window with the icon when AppKit has laid it out on this screen.
+    public static func underMenuBar(icon: CGRect?, screen: CGRect, visible: CGRect, size: CGSize) -> CGRect {
+        let width = min(size.width, visible.width)
+        let height = min(size.height, visible.height)
+        let right = visible.maxX - width
+        let validIcon = icon.flatMap { frame in
+            !frame.isEmpty && screen.contains(CGPoint(x: frame.midX, y: frame.midY)) ? frame : nil
+        }
+        let x = max(visible.minX, min(validIcon?.minX ?? right, right))
+        return CGRect(x: x, y: visible.maxY - height, width: width, height: height)
     }
 
     /// Raises `window` above `reference`, centres it on that window's screen and puts it in front with the keyboard.
@@ -49,5 +43,37 @@ public enum PanelPlacement {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
+    }
+}
+
+/// Keeps the frame in bounds when AppKit applies a hosting controller's preferred size after presentation.
+@MainActor
+public final class MenuBarWindow: NSWindow {
+    private var placement: (icon: CGRect?, screen: CGRect, visible: CGRect)?
+
+    public func placeUnderMenuBar(statusItemWindow: NSWindow?) {
+        guard let screen = statusItemWindow?.screen ?? NSScreen.screens.first else { return }
+        placeUnderMenuBar(icon: statusItemWindow?.frame, screen: screen.frame, visible: screen.visibleFrame)
+    }
+
+    func placeUnderMenuBar(icon: CGRect?, screen: CGRect, visible: CGRect) {
+        placement = (icon, screen, visible)
+        maxSize = visible.size
+        setFrame(positionedFrame(frame), display: false)
+    }
+
+    public override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect.size == frame.size ? frameRect : positionedFrame(frameRect), display: flag)
+    }
+
+    public override func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
+        super.setFrame(frameRect.size == frame.size ? frameRect : positionedFrame(frameRect),
+                       display: flag, animate: animateFlag)
+    }
+
+    private func positionedFrame(_ frame: CGRect) -> CGRect {
+        guard let placement else { return frame }
+        return PanelPlacement.underMenuBar(icon: placement.icon, screen: placement.screen,
+                                          visible: placement.visible, size: frame.size)
     }
 }

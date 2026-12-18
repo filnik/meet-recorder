@@ -138,16 +138,26 @@ public struct NotesProject: Codable, Equatable, Sendable {
     public var path: String
     /// Absolute path of the Claude account dir; nil = the default `~/.claude`.
     public var accountConfigDir: String?
+    public var notesEngine: String?
+    public var codexModel: String?
+    public var codexEffort: String?
 
-    public init(name: String, path: String, accountConfigDir: String?) {
+    public init(name: String, path: String, accountConfigDir: String?, notesEngine: String? = nil,
+                codexModel: String? = nil, codexEffort: String? = nil) {
         self.name = name
         self.path = path
         self.accountConfigDir = accountConfigDir
+        self.notesEngine = notesEngine
+        self.codexModel = codexModel
+        self.codexEffort = codexEffort
     }
 
     enum CodingKeys: String, CodingKey {
         case name, path
         case accountConfigDir = "account_config_dir"
+        case notesEngine = "notes_engine"
+        case codexModel = "codex_model"
+        case codexEffort = "codex_effort"
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -155,5 +165,8 @@ public struct NotesProject: Codable, Equatable, Sendable {
         try c.encode(name, forKey: .name)
         try c.encode(path, forKey: .path)
         try c.encode(accountConfigDir, forKey: .accountConfigDir)
+        try c.encodeIfPresent(notesEngine, forKey: .notesEngine)
+        try c.encodeIfPresent(codexModel, forKey: .codexModel)
+        try c.encodeIfPresent(codexEffort, forKey: .codexEffort)
     }
 }

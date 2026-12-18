@@ -73,27 +73,44 @@ struct SetupModelCache: Sendable {
     ) {
         folder = environment["CALL_NOTES_MODELS_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? home.appendingPathComponent(".cache/whisper.cpp/models", isDirectory: true)
-        speech = Model(name: "ggml-large-v3-turbo-q5_0.bin",
+        speech = Model(name: SetupDownloadState.speechFile,
                        url: URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin")!,
                        minimumSize: 100_000_000)
         let defaultVAD = URL(string: "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin")!
-        vad = Model(name: "ggml-silero-v6.2.0.bin",
+        vad = Model(name: SetupDownloadState.vadFile,
                     url: environment["CALL_NOTES_VAD_URL"].flatMap(URL.init(string:)) ?? defaultVAD,
                     minimumSize: 100_000)
         self.transfer = transfer
     }
 
     var speechIsReady: Bool { valid(folder.appendingPathComponent(speech.name), for: speech) }
+    var vadIsReady: Bool { valid(folder.appendingPathComponent(vad.name), for: vad) }
 
-    /// The speech model determines readiness. prepare.py can transcribe without the VAD model.
-    func download(progress: @escaping @Sendable (String, Double?) -> Void) async throws -> Bool {
-        try await fetch(speech, label: "Modello di trascrizione", progress: progress)
-        do {
-            try await fetch(vad, label: "Rilevamento della voce", progress: progress)
-            return true
-        } catch {
-            try Task.checkCancellation()
-            return false
+    /// Keep new files staged until the download finishes so cancellation can discard the whole transfer.
+    @MainActor func download(progress: @escaping @Sendable (SetupDownloadProgress) -> Void) async throws -> Bool {
+        try Task.checkCancellation()
+        removeStalePartFiles()
+        let speechPartial = try await fetch(speech, progress: progress)
+        defer { if let speechPartial { try? FileManager.default.removeItem(at: speechPartial) } }
+        let vadPartial = try? await fetch(vad, progress: progress)
+        defer { if let vadPartial { try? FileManager.default.removeItem(at: vadPartial) } }
+        try Task.checkCancellation()
+        try publish(speechPartial, for: speech)
+        try? publish(vadPartial, for: vad)
+        return vadIsReady
+    }
+
+    private func removeStalePartFiles() {
+        let files = FileManager.default
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+        guard let entries = try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys)) else { return }
+        for entry in entries where entry.pathExtension == "part" {
+            let name = entry.deletingPathExtension().lastPathComponent
+            guard let prefix = [".\(speech.name).", ".\(vad.name)."].first(where: { name.hasPrefix($0) }),
+                  UUID(uuidString: String(name.dropFirst(prefix.count))) != nil,
+                  let values = try? entry.resourceValues(forKeys: keys),
+                  values.isRegularFile == true, values.isSymbolicLink == false else { continue }
+            try? files.removeItem(at: entry)
         }
     }
 
@@ -102,22 +119,32 @@ struct SetupModelCache: Sendable {
         return values?.isRegularFile == true && (values?.fileSize ?? 0) >= model.minimumSize
     }
 
-    private func fetch(_ model: Model, label: String, progress: @escaping @Sendable (String, Double?) -> Void) async throws {
+    private func fetch(
+        _ model: Model, progress: @escaping @Sendable (SetupDownloadProgress) -> Void
+    ) async throws -> URL? {
         try Task.checkCancellation()
         let destination = folder.appendingPathComponent(model.name)
-        guard !valid(destination, for: model) else { return }
+        guard !valid(destination, for: model) else { return nil }
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         let partial = folder.appendingPathComponent(".\(model.name).\(UUID().uuidString).part")
-        defer { try? files.removeItem(at: partial) }
-        progress(label, nil)
-        try await transfer(model.url, partial) { written, total in
-            progress(label, total > 0 ? min(Double(written) / Double(total), 1) : nil)
+        do {
+            progress(SetupDownloadProgress(name: model.name))
+            try await transfer(model.url, partial) { written, total in
+                progress(SetupDownloadProgress(name: model.name, written: written, total: total))
+            }
+            try Task.checkCancellation()
+            guard valid(partial, for: model) else { throw URLError(.cannotDecodeContentData) }
+            return partial
+        } catch {
+            try? files.removeItem(at: partial)
+            throw error
         }
-        try Task.checkCancellation()
-        guard valid(partial, for: model) else { throw URLError(.cannotDecodeContentData) }
-        // Both paths are in the cache directory, so readers only see the complete file.
-        if !valid(destination, for: model), rename(partial.path, destination.path) != 0 {
+    }
+
+    private func publish(_ partial: URL?, for model: Model) throws {
+        let destination = folder.appendingPathComponent(model.name)
+        if let partial, !valid(destination, for: model), rename(partial.path, destination.path) != 0 {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         guard valid(destination, for: model) else { throw URLError(.cannotDecodeContentData) }

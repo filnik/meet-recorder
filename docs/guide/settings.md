@@ -9,7 +9,7 @@ Open the popover and choose **Impostazioni…** (Settings…). The window opens 
 
 ## Generali (General)
 
-- **Riapri configurazione** resumes unfinished setup or starts it again with your saved projects and preferences. Use it to prepare notes after choosing **Solo registrazione, le note dopo**.
+- **Riapri configurazione** opens setup at the saved step, including after a restart to grant screen recording. If you finished setup with **Solo registrazione, le note dopo**, choose **Prepara le note** in the reopened window. Setup checks the engines’ default accounts first. Choose each project’s account in **Progetti**.
 - **Apri all'avvio del Mac** opens Meet Recorder when you sign in. It starts off. If macOS requires approval,
   choose **Apri Impostazioni di Sistema** and allow Meet Recorder under **General → Login Items & Extensions**.
 - **Controlla automaticamente gli aggiornamenti** checks for new versions in public builds. It starts on and
@@ -25,12 +25,15 @@ Open the popover and choose **Impostazioni…** (Settings…). The window opens 
 |---|---|---|
 | **Nome** (Name) | The name shown in the recap's project picker. Click to edit. | The folder's name |
 | **Cartella** (Folder) | The project root where `claude` runs. Click to choose another folder. | The folder you picked |
-| **Account** | The Claude account: `claude` is `~/.claude`; any other entry is a `~/.claude-<name>` folder, passed as `CLAUDE_CONFIG_DIR`. | `claude` |
+| **Motore** | Claude Code or Codex CLI. Existing projects keep Claude until you switch them. | Claude Code |
+| **Account** | Claude uses `CLAUDE_CONFIG_DIR`; Codex uses `CODEX_HOME`. | `~/.claude` or `~/.codex` |
+| **Modello / Ragionamento** | Codex model ID and reasoning effort for this project. A blank model lets Codex select its own default for the signed-in account. | CLI default / `medium` |
+| **Credenziali** | Codex credential storage for the account. Automatic uses file storage when the CLI’s auth file exists, and Keychain otherwise. Choose **File** or **Portachiavi** to override. | Automatic |
 
 - **+** asks for a folder and adds a project.
 - **−** removes the selected project (click a row to select it).
 
-The **Account** menu lists the default account, every `~/.claude-<name>` folder in your home, and the accounts already used by a project.
+The **Account** menu shows accounts for the selected engine. For Codex it lists `~/.codex`, `~/.codex-*`, the launch environment’s `CODEX_HOME` and saved directories. Use **Scegli directory…** for another Codex home. A run records its own engine, account and Codex credential storage for retry and resume.
 
 The list is stored in `~/Library/Application Support/MeetRecorder/projects.json`, which you can also edit by hand:
 

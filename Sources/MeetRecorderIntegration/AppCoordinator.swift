@@ -124,7 +124,7 @@ public final class AppCoordinator {
         controller = RecordingController(root: root, log: log, memory: MeetingMemory(defaults: defaults))
         settings = Self.settingsModel(defaults, projectsFile: projectsFile)
         menu = MenuModel()
-        menu.projects = Self.projectOptions(settings.projects)
+        menu.projects = Self.projectOptions(settings.projects, stores: settings.codexStores)
         applyRecordingStart(settings.recordingStart)
         controller.autoClose = settings.autoClose
         applyDefaultMode(settings.recordingMode)
@@ -203,13 +203,10 @@ public final class AppCoordinator {
     }
 
     public func refreshSetup(openAtLaunch: Bool = false) async {
-        guard setup.requesting == nil else { return }
-        let revoked = await setupFlow.refreshPermissions()
-        if revoked || (openAtLaunch && !setup.state.completed) {
-            setupFlow.prepare(settings: settings)
-            shell?.showSetup()
-        }
+        await setupFlow.refresh(settings: settings, shell: shell, openAtLaunch: openAtLaunch)
     }
+
+    public func setupWindowClosed() { setupFlow.windowClosed() }
 
     // MARK: Polling
 
@@ -594,13 +591,14 @@ public final class AppCoordinator {
         case .markerNote(let note):
             if let note { try? controller.noteLastMarker(note) }
         case .reopenSetup:
-            settings.accountChoices = Self.accountChoices(settings.projects)
-            setupFlow.reopen(settings: settings)
-            shell?.showSetup()
+            guard let shell else { return }
+            Self.refreshAccounts(settings)
+            setupFlow.reopen(settings: settings, shell: shell)
         case .setup(let action):
-            if action == .recheck { settings.accountChoices = Self.accountChoices(settings.projects) }
+            if action == .recheck { Self.refreshAccounts(settings) }
             setupFlow.handle(action, settings: settings, shell: shell)
         case .settingsChanged:
+            Self.refreshAccounts(settings)
             saveSettings()
             setupFlow.projectsChanged(settings)
         }
@@ -943,9 +941,11 @@ public final class AppCoordinator {
 
     static func settingsModel(_ defaults: UserDefaults, projectsFile: URL) -> SettingsModel {
         let projects = MeetRecorderCore.Settings.projects(file: projectsFile).map {
-            ProjectSetting(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir)
+            ProjectSetting(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir,
+                engine: $0.notesEngine.flatMap(ProjectNotesEngine.init(rawValue:)) ?? .claude,
+                codexModel: $0.codexModel ?? "", codexEffort: $0.codexEffort ?? "medium")
         }
-        return SettingsModel(
+        let model = SettingsModel(
             projects: projects, accountChoices: accountChoices(projects),
             defaultSaveFolder: MeetRecorderCore.Settings.saveFolder(defaults),
             quarantineDays: MeetRecorderCore.Settings.quarantineDays(defaults),
@@ -954,6 +954,10 @@ public final class AppCoordinator {
             autoClose: MeetRecorderCore.Settings.autoClose(defaults),
             recordingMode: choice(MeetRecorderCore.Settings.recordingMode(defaults)),
             rememberedMeetings: rememberedRows(MeetingMemory(defaults: defaults)))
+        model.codexStores = defaults.dictionary(forKey: "codexCredentialStores") as? [String: String] ?? [:]
+        model.codexDirectories = defaults.stringArray(forKey: "codexAccountDirectories") ?? []
+        refreshAccounts(model)
+        return model
     }
 
     private func applyRecordingStart(_ choice: RecordingStartChoice) {
@@ -969,18 +973,50 @@ public final class AppCoordinator {
             .sorted()
             .map { home.appendingPathComponent($0).path }
         var choices: [String?] = [nil]
-        for dir in found + projects.compactMap(\.accountConfigDir) where !choices.contains(dir) { choices.append(dir) }
+        for dir in found + projects.filter({ $0.engine == .claude }).compactMap(\.accountConfigDir) where !choices.contains(dir) { choices.append(dir) }
         return choices
     }
 
-    static func projectOptions(_ projects: [ProjectSetting]) -> [ProjectOption] {
-        projects.map { ProjectOption(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir) }
+    static func refreshAccounts(_ settings: SettingsModel) {
+        settings.accountChoices = accountChoices(settings.projects)
+        let files = FileManager.default
+        let home = files.homeDirectoryForCurrentUser
+        let discovered = ((try? files.contentsOfDirectory(atPath: home.path)) ?? [])
+            .filter { $0.hasPrefix(".codex-") }.sorted().map { home.appendingPathComponent($0).path }
+        let custom = settings.codexDirectories + settings.projects.filter { $0.engine == .codex }
+            .compactMap(\.accountConfigDir)
+        let inherited = ProcessInfo.processInfo.environment["CODEX_HOME"].map { [$0] } ?? []
+        var choices: [String?] = [nil]
+        var seen = Set([CodexCommands.account(nil)])
+        for candidate in inherited + discovered + custom {
+            let path = CodexCommands.account(candidate)
+            var directory: ObjCBool = false
+            guard (files.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue)
+                    || custom.contains(candidate) else { continue }
+            if seen.insert(path).inserted { choices.append(path) }
+        }
+        settings.codexAccountChoices = choices
+    }
+
+    static func projectOptions(_ projects: [ProjectSetting], stores: [String: String] = [:]) -> [ProjectOption] {
+        projects.map {
+            ProjectOption(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir,
+                engine: $0.engine, codexModel: $0.codexModel, codexEffort: $0.codexEffort,
+                codexStore: $0.engine == .codex ? stores[CodexCommands.account($0.accountConfigDir)] : nil)
+        }
     }
 
     private func saveSettings() {
         try? MeetRecorderCore.Settings.setProjects(
-            settings.projects.map { NotesProject(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir) },
+            settings.projects.map {
+                NotesProject(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir,
+                    notesEngine: $0.engine == .codex ? $0.engine.rawValue : nil,
+                    codexModel: $0.codexModel.isEmpty ? nil : $0.codexModel,
+                    codexEffort: $0.engine == .codex || $0.codexEffort != "medium" ? $0.codexEffort : nil)
+            },
             file: projectsFile)
+        defaults.set(settings.codexStores, forKey: "codexCredentialStores")
+        defaults.set(settings.codexDirectories, forKey: "codexAccountDirectories")
         defaults.set(settings.defaultSaveFolder, forKey: MeetRecorderCore.Settings.saveFolderKey)
         defaults.set(settings.quarantineDays, forKey: MeetRecorderCore.Settings.quarantineDaysKey)
         defaults.set(settings.recordingStart.rawValue, forKey: MeetRecorderCore.Settings.recordingStartKey)
@@ -991,7 +1027,7 @@ public final class AppCoordinator {
         controller.autoClose = settings.autoClose
         applyDefaultMode(settings.recordingMode)
         updatePill()
-        menu.projects = Self.projectOptions(settings.projects)
+        menu.projects = Self.projectOptions(settings.projects, stores: settings.codexStores)
         for recap in menu.recaps where recap.notes == .choosing {
             let path = menu.projects.contains { $0.path == recap.selectedProjectPath }
                 ? recap.selectedProjectPath : menu.projects.first?.path

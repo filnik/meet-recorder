@@ -6,6 +6,7 @@ public struct NotesFailure: Sendable, Equatable {
         case usageLimit(resetsAt: Date?)
         /// The binary is missing or the account is not logged in.
         case claudeNotFound
+        case codexNotFound, codexLogin, codexIsolation
         /// The transcript is ready, the minute failed: "Riprova la minuta" re-runs phase 2 only.
         case minuteFailed
         /// The app's own check found quotes of the drafts that are not in the transcript (how many; 0 when unknown).
@@ -23,21 +24,29 @@ public struct NotesFailure: Sendable, Equatable {
     public var phase: NotesPhase
     public var transcriptReady: Bool
     public var logURL: URL
+    public var engine: NotesEngine
 
-    public init(kind: Kind, phase: NotesPhase, transcriptReady: Bool, logURL: URL) {
+    public init(kind: Kind, phase: NotesPhase, transcriptReady: Bool, logURL: URL, engine: NotesEngine = .claude) {
         self.kind = kind
         self.phase = phase
         self.transcriptReady = transcriptReady
         self.logURL = logURL
+        self.engine = engine
     }
 
     public func message(accountName: String, now: Date = Date()) -> String {
         switch kind {
         case .usageLimit(let resetsAt):
-            guard let resetsAt else { return "Limite di Claude raggiunto" }
-            return "Limite di Claude raggiunto, riprova " + NotesFormat.resetTime(resetsAt, now: now)
+            guard let resetsAt else { return "Limite di \(engine.name) raggiunto" }
+            return "Limite di \(engine.name) raggiunto, riprova " + NotesFormat.resetTime(resetsAt, now: now)
         case .claudeNotFound:
             return "Claude Code non trovato"
+        case .codexNotFound:
+            return "Codex CLI non trovato"
+        case .codexLogin:
+            return "Accesso a Codex richiesto"
+        case .codexIsolation:
+            return "Isolamento di Codex non disponibile"
         case .minuteFailed:
             return Kind.minuteFailedMessage
         case .quotesFailed:
@@ -58,6 +67,10 @@ public struct NotesFailure: Sendable, Equatable {
         switch kind {
         case .claudeNotFound:
             "Manca il comando claude, oppure \(accountName) non ha fatto l'accesso. In iTerm lo sistemi, poi rifai le note."
+        case .codexNotFound:
+            "Installa Codex CLI per questo progetto."
+        case .codexLogin:
+            "Accedi all’account \(accountName) in iTerm, poi riprova."
         case .transcriptionFailed(let reason):
             reason.isEmpty ? nil : reason
         case .projectFolderMissing(let path):

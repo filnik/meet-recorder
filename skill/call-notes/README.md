@@ -132,3 +132,12 @@ python3 -m unittest discover -s skill/call-notes/tests
 
 They run on Python 3.9 (`/usr/bin/python3`) and later, with the standard library only. The synthetic call is spoken
 by `say`, or is a plain tone where `say` cannot run.
+
+## Codex CLI
+
+The app passes the common skill body to `codex exec` with resolved skill, call and project paths. Codex can use the
+same development symlink or the bundled copy installed in Meet Recorder’s Application Support. It takes its account
+from `CODEX_HOME` and uses the same JSON Schema, strict quote verifier and placement script as Claude. The Codex
+profile grants write access to prepared minute, provenance and KB proposal files. Tool networking, the online ticket
+board, external MCP servers and connectors are disabled in headless mode. The agent records the deferred ticket plan
+in the provenance and prepares it only in the resumed interactive session.

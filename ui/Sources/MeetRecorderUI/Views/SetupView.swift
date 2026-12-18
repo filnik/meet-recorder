@@ -5,45 +5,88 @@ public struct SetupView: View {
     @Bindable var model: SetupModel
     @Bindable var settings: SettingsModel
     let loginItem: LoginItemModel?
-    let appIcon: NSImage?
     let onAction: ActionSink
     @Environment(\.colorScheme) private var scheme
     @Environment(\.renderOptions) private var render
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var bodySize = 13.0
-    @ScaledMetric(relativeTo: .title2) private var titleSize = 17.0
+    @ScaledMetric(relativeTo: .body) private var scaledBodySize = 13.0
+    @ScaledMetric(relativeTo: .caption) private var scaledDetailSize = 11.0
+    @ScaledMetric(relativeTo: .title2) private var scaledTitleSize = 17.0
     @AccessibilityFocusState private var headingFocused: Bool
-    @State private var account: String?
+    @State private var selectedProject: UUID?
 
-    public init(model: SetupModel, settings: SettingsModel, loginItem: LoginItemModel? = nil,
-                appIcon: NSImage? = nil, onAction: ActionSink) {
+    private enum PreferenceRow: Hashable { case autoClose, login, updates }
+
+    public static let minimumSize = CGSize(width: 520, height: 360)
+    public static let idealSize = CGSize(width: 860, height: 600)
+
+    public init(model: SetupModel, settings: SettingsModel, loginItem: LoginItemModel? = nil, onAction: ActionSink) {
         self.model = model
         self.settings = settings
         self.loginItem = loginItem
-        self.appIcon = appIcon
         self.onAction = onAction
     }
 
+    private var accessibilityScale: CGFloat {
+        switch typeSize {
+        case .accessibility1: 1.18
+        case .accessibility2: 1.30
+        case .accessibility3: 1.42
+        case .accessibility4: 1.62
+        case .accessibility5: 1.85
+        default: 1
+        }
+    }
+
+    private var bodySize: CGFloat { max(scaledBodySize, 13 * accessibilityScale) }
+    private var detailSize: CGFloat { max(scaledDetailSize, 11 * accessibilityScale) }
+    private var titleSize: CGFloat { max(scaledTitleSize, 17 * accessibilityScale) }
+
     private var p: Palette { Palette.of(scheme) }
     private var step: SetupStep { model.state.step }
+    private var currentProject: ProjectSetting? {
+        settings.projects.first { $0.id == selectedProject } ?? settings.projects.first
+    }
+    private var checkingTools: Bool { model.tools.values.contains(.checking) }
 
     public var body: some View {
         VStack(spacing: 0) {
-            if render.isStatic {
-                layout(compact: typeSize.isAccessibilitySize)
-                    .frame(width: 860, height: 548)
-            } else {
-                GeometryReader { geometry in
-                    ScrollView {
-                        layout(compact: geometry.size.width < 700 || typeSize.isAccessibilitySize)
-                            .frame(minHeight: geometry.size.height, alignment: .top)
+            GeometryReader { area in
+                HStack(spacing: 20) {
+                    if area.size.width >= 700 {
+                        SetupIllustration(model: model, mode: settings.recordingMode, project: currentProject)
+                            .frame(width: min(340, area.size.width * 0.4))
+                            .accessibilitySortPriority(0)
                     }
-                    .id(step)
+                    VStack(spacing: 0) {
+                        if render.isStatic {
+                            // ImageRenderer cannot render an AppKit scroll view. Draw its top viewport.
+                            GeometryReader { viewport in
+                                details()
+                                    .frame(width: viewport.size.width)
+                                    .frame(height: viewport.size.height, alignment: .top)
+                                    .clipped()
+                            }
+                        } else {
+                            ScrollViewReader { proxy in
+                                ScrollView { details(proxy) }
+                                    .id(step)
+                            }
+                        }
+                        if step.isNotesStep { notesActions.padding(.top, 4) }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilitySortPriority(1)
                 }
+                .padding([.horizontal, .top], 20)
+                .padding(.bottom, 12)
             }
             Hairline(color: p.sep)
             footer
         }
+        // A GeometryReader has no size of its own: without this the window shrinks to the footer.
+        .frame(minWidth: Self.minimumSize.width, idealWidth: Self.idealSize.width,
+               minHeight: Self.minimumSize.height, idealHeight: Self.idealSize.height)
         .font(.system(size: bodySize))
         .foregroundStyle(p.fg)
         .background(p.windowBg)
@@ -53,352 +96,514 @@ public struct SetupView: View {
         .onChange(of: settings.recordingMode) { onAction(.settingsChanged) }
     }
 
-    private func layout(compact: Bool) -> some View {
-        let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 24))
-        return layout {
-            // VoiceOver reads the explanation and controls before the illustration.
-            SetupIllustration(step: step, mode: settings.recordingMode, download: model.download)
-                .frame(maxWidth: compact ? .infinity : 324)
-                .frame(height: compact ? 190 : 508)
-                .accessibilitySortPriority(0)
-            VStack(alignment: .leading, spacing: 16) {
-                if render.isStatic {
-                    heading
-                } else {
-                    heading
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityLabel("Passo \(model.state.position) di \(model.state.steps.count). \(step.title)")
-                        .accessibilityFocused($headingFocused)
-                }
-                content
+    private func details(_ proxy: ScrollViewProxy? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if render.isStatic { heading }
+            else {
+                heading
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($headingFocused)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 4)
-            .accessibilityElement(children: .contain)
-            .accessibilitySortPriority(1)
+            VStack(alignment: .leading, spacing: 16) { content(proxy) }
         }
-        .padding(20)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 12)
     }
 
-    private var heading: some View { Text(step.title).font(.system(size: titleSize, weight: .semibold)) }
-
-    @ViewBuilder private var icon: some View {
-        if let appIcon {
-            Image(nsImage: appIcon).resizable().interpolation(.high).frame(width: 64, height: 64)
-                .accessibilityHidden(true)
-        } else {
-            AppMark(size: 32, ringColor: p.fg, dotColor: .recRed).accessibilityHidden(true)
+    private var heading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let kind = step.permission {
+                Image(systemName: kind.symbol).foregroundStyle(p.ter).accessibilityHidden(true)
+            }
+            Text(step.title)
+            if step == .notifications && !typeSize.isAccessibilitySize {
+                badge("Consigliate", color: p.tagText, background: p.tagBg)
+            }
         }
+        .font(.system(size: titleSize, weight: .semibold))
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ proxy: ScrollViewProxy?) -> some View {
         switch step {
-        case .welcome:
-            icon
-            Text("Registra le call di Google Meet in Chrome. Puoi anche preparare le note.")
         case .screen, .microphone, .notifications:
             if let kind = step.permission { permission(kind) }
         case .tools: tools
-        case .model: download
-        case .skill:
-            Text("La skill call-notes prepara la minuta, controlla le citazioni e salva le note nel progetto.")
-            skillLocations
         case .projects: projects
-        case .preferences: preferences
-        case .finish: finish
+        case .preferences: preferences(proxy)
         }
     }
 
     @ViewBuilder private func permission(_ kind: PermissionKind) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if kind == .notifications { detail("Consigliate") }
-            Text(kind.purpose)
-            detail(kind.deniedText)
+        VStack(alignment: .leading, spacing: 4) {
+            if kind == .notifications && typeSize.isAccessibilitySize {
+                badge("Consigliate", color: p.tagText, background: p.tagBg)
+            }
             if kind == .notifications {
-                detail("La domanda per registrare compare comunque nel pannello e nel menu. In Normale puoi ricevere «Call rilevata» e «Registrazione avviata».")
+                Text("In modalità Normale, le notifiche ti avvisano quando rilevo una call e quando parte la registrazione.")
+                detail("Puoi rispondere alla domanda per registrare dal menu o dal pannello.")
+            } else {
+                Text(kind.purpose)
+                if model.permission(kind) == .denied { detail(kind.deniedText) }
             }
         }
+        .foregroundStyle(p.ter)
+
         card {
-            if model.requesting == kind {
-                Label("In attesa di macOS…", systemImage: "hourglass")
-            } else if kind == .screenRecording && model.state.restartRequired {
-                Label("Esci e riapri Meet Recorder per continuare", systemImage: "arrow.clockwise")
-                button("Esci e riapri", primary: true) { send(.relaunch) }
-                if model.cannotRelaunch { detail("Riapri Meet Recorder dalla cartella Applicazioni.") }
-            } else {
-                switch model.permission(kind) {
-                case .notDetermined:
-                    Label("Avanti apre la richiesta di macOS.", systemImage: "info.circle")
-                case .granted:
-                    Label("Consentito", systemImage: "checkmark.circle").foregroundStyle(p.okText)
-                case .denied:
-                    Label("Negato", systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
-                    button("Apri Impostazioni di Sistema") { onAction(.openSystemSettings(kind)) }
+            VStack(alignment: .leading, spacing: 6) {
+                if model.requesting == kind {
+                    Label("In attesa di macOS…", systemImage: "hourglass")
                     if kind == .screenRecording {
-                        detail("Vai in Privacy e Sicurezza → Registrazione schermo e audio di sistema. Se macOS chiede di riaprire l’app, conferma qui dopo aver attivato il permesso.")
-                        button("Ho attivato il permesso") { send(.screenEnabled) }
+                        button("Apri Impostazioni di Sistema") { onAction(.openSystemSettings(kind)) }
+                    }
+                } else if kind == .screenRecording && model.state.restartRequired {
+                    Label("Riavvia Meet Recorder per attivare il permesso", systemImage: "arrow.clockwise")
+                    detail("Dopo il riavvio, riprendi da Impostazioni… → Generali → Riapri configurazione.")
+                    button("Esci e riapri", primary: true) { send(.relaunch) }
+                    if model.cannotRelaunch { detail("Riapri Meet Recorder dalla cartella Applicazioni.") }
+                } else {
+                    switch model.permission(kind) {
+                    case .notDetermined:
+                        Text("Avanti apre la richiesta di macOS.")
+                    case .granted:
+                        Label("Consentito", systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
+                    case .denied:
+                        Label("Negato", systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
+                        detail(kind == .notifications ? "Impostazioni di Sistema → Notifiche" : "Privacy e sicurezza → \(kind.title)")
+                        button("Apri Impostazioni di Sistema") { onAction(.openSystemSettings(kind)) }
+                        if kind == .screenRecording {
+                            detail("Se macOS chiede di riaprire l’app, conferma qui dopo aver attivato il permesso.")
+                            button("Ho attivato il permesso") { send(.screenEnabled) }
+                        }
                     }
                 }
             }
+            .padding(rowInsets)
         }
     }
 
     private var tools: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Trascrivi l’audio sul Mac con whisper.cpp. Claude usa la trascrizione e i materiali a cui accede per scrivere la minuta nel progetto scelto.")
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Trascrivi l’audio sul Mac con whisper.cpp. Claude Code o Codex usa la trascrizione e i materiali a cui accede per scrivere la minuta nel progetto scelto. Basta un motore con accesso verificato.")
+                .foregroundStyle(p.ter)
+            if model.toolsReady(in: settings), !ProjectNotesEngine.allCases.contains(where: model.engineReady) {
+                detail("Puoi scegliere un altro account in «Progetti».")
+            }
+            download
             card {
-                if Set(settings.accountChoices).count > 1 {
-                    accountPicker(selection: $account)
-                    Hairline(color: p.sep)
-                }
-                ForEach(SetupTool.allCases) { tool in
-                    let check = tool == .account && model.tools[tool] != .checking
-                        ? model.account(account) : model.tools[tool] ?? .checking
-                    if tool != .claude { Hairline(color: p.sep) }
-                    VStack(alignment: .leading, spacing: 4) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack {
-                                Text(tool.title).fontWeight(.semibold)
-                                Spacer(minLength: 8)
-                                status(check, account: tool == .account)
-                            }
-                            VStack(alignment: .leading) {
-                                Text(tool.title).fontWeight(.semibold)
-                                status(check, account: tool == .account)
-                            }
-                        }
-                        if check != .ready && check != .checking {
-                            switch tool {
-                            case .claude: detail("Installa Claude Code dal Terminale.")
-                            case .account: detail("Apri Claude nel Terminale e usa /login per verificare l’account.")
-                            case .whisper: detail("Installa whisper.cpp per trascrivere l’audio sul Mac.")
-                            case .python: detail("Serve Python 3.9 o successivo.")
-                            }
-                        }
-                        if check != .checking {
-                            button("Copia comando") { send(.copyCommand(tool, account: account)) }
-                                .accessibilityLabel("Copia comando per \(tool.title)")
-                        }
+                toolRow(.claude)
+                separator
+                toolRow(.account, engine: .claude)
+                separator
+                toolRow(.codex)
+                separator
+                toolRow(.codexAccount, engine: .codex)
+                separator
+                toolRow(.whisper)
+                separator
+                toolRow(.python)
+            }
+        }
+    }
+
+    private func toolRow(_ tool: SetupTool, engine: ProjectNotesEngine? = nil) -> some View {
+        let check = model.tools[tool] ?? .checking
+        let fallback = switch tool {
+        case .claude: "~/.local/bin/claude"
+        case .codex: "Versione 0.178.0 o successiva"
+        case .whisper: "Trascrive l’audio sul Mac"
+        case .python: "3.9 o successiva nel PATH"
+        case .account, .codexAccount: "Account predefinito"
+        }
+        let path = model.toolDetails[tool].map { Fmt.tildePath($0) }
+        return VStack(alignment: .leading, spacing: 5) {
+            statusRow(tool.title, subtitle: path ?? fallback, mono: path != nil || tool == .claude) {
+                if check != .checking { status(check, account: engine != nil) }
+            }
+            if check != .ready && check != .checking {
+                if let engine {
+                    let binary: SetupTool = engine == .codex ? .codex : .claude
+                    if model.tools[binary] == .ready {
+                        loginHelp(.init(engine: engine, directory: nil), check: check)
                     }
+                } else {
+                    detail(toolHelp(tool, check: check))
+                    if let command = tool.installationCommand { copyCommand(tool, account: nil, command: command) }
                 }
             }
-            button("Ricontrolla") { send(.recheck) }
-                .disabled(model.tools.values.contains(.checking))
+        }
+        .padding(rowInsets)
+    }
+
+    @ViewBuilder private func loginHelp(_ account: SetupAccount, check: SetupCheck) -> some View {
+        let tool: SetupTool = account.engine == .codex ? .codexAccount : .account
+        detail(toolHelp(tool, check: check))
+        if let command = model.loginCommand(account.directory, engine: account.engine) {
+            copyCommand(tool, account: account.directory, command: command)
+            if tool == .account { detail("Poi, dentro Claude, scrivi /login.") }
+        }
+    }
+
+    private func toolHelp(_ tool: SetupTool, check: SetupCheck) -> String {
+        if check == .failed {
+            return "La verifica non è riuscita. Controlla \(tool.title), poi premi «Ricontrolla»."
+        }
+        switch tool {
+        case .claude: return "Installa Claude Code con l’installer ufficiale nel Terminale."
+        case .account: return "Avvia Claude nel Terminale e accedi."
+        case .codex: return "Installa o aggiorna Codex CLI con Homebrew."
+        case .codexAccount: return "Accedi a Codex con il comando nel Terminale."
+        case .whisper: return "Installalo con Homebrew, poi premi «Ricontrolla»."
+        case .python: return "Installa con Homebrew una versione di Python 3 supportata."
+        }
+    }
+
+    private func copyCommand(_ tool: SetupTool, account: String?, command: String) -> some View {
+        let code = Text(command)
+            .font(.system(size: detailSize, design: .monospaced))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6)
+            .background(p.track, in: .rect(cornerRadius: 5))
+            .textSelection(.enabled)
+        let copy = button("Copia comando") { send(.copyCommand(tool, account: account)) }
+            .accessibilityLabel("Copia comando per \(tool.title)")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { code; copy }
+            VStack(alignment: .leading, spacing: 6) { code; copy }
+        }
+    }
+
+    private var notesActions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { skipLink; Spacer(minLength: 0); recheck }
+            VStack(alignment: .leading, spacing: 6) { recheck; skipLink }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var skipLink: some View {
+        Button("Solo registrazione, le note dopo") { send(.skipNotes) }
+            .buttonStyle(TextButtonStyle(color: p.link))
+    }
+
+    @ViewBuilder private var recheck: some View {
+        if step == .tools {
+            if checkingTools { detail("Controllo in corso…") }
+            button("Ricontrolla") { send(.recheck) }.disabled(checkingTools)
+        } else if step == .projects && (!model.skillsReady || settings.projects.contains(where: { !model.projectReady($0) })) {
+            if !settings.projects.isEmpty { button("Ricontrolla") { send(.recheck) }.disabled(checkingTools) }
         }
     }
 
     private var download: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Il modello permette di trascrivere l’audio senza inviarlo a un servizio online.")
-            detail("Circa 550 MB · Salva in ~/.cache/whisper.cpp/models/")
-            card {
+        card {
+            VStack(alignment: .leading, spacing: 6) {
+                if !model.download.isReady { Text("Modello di trascrizione").fontWeight(.medium) }
                 switch model.download {
                 case .missing:
-                    button("Scarica modello", primary: true) { send(.download) }
-                case .downloading(let name, let fraction):
-                    Text("Scaricamento in corso…").fontWeight(.semibold)
-                    Text(name).foregroundStyle(p.sec)
-                    if let fraction {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-                            GeometryReader { area in
-                                Capsule().fill(p.track).overlay(alignment: .leading) {
-                                    Capsule().fill(Color.accentBlue).frame(width: area.size.width * fraction)
-                                }
-                            }.frame(height: 5)
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(name)
-                        .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
+                    detail("Avvio dello scaricamento · circa 550 MB")
+                case .downloading(let progress):
+                    if progress.name == SetupDownloadState.vadFile { detail("Rilevamento della voce") }
+                    if let fraction = progress.fraction {
+                        Bar(fraction: fraction, fill: .accentBlue, track: p.track, height: 5)
+                    } else if render.isStatic {
+                        Capsule().fill(p.track).frame(height: 5)
                     } else {
-                        if render.isStatic {
-                            Capsule().fill(p.track).frame(height: 4)
-                        } else {
-                            ProgressView().progressViewStyle(.linear).accessibilityLabel(name)
-                        }
+                        ProgressView().progressViewStyle(.linear).accessibilityLabel("Scaricamento in corso")
                     }
-                    button("Annulla") { send(.cancelDownload) }
-                case .ready(let vadUnavailable):
-                    Label("Modello pronto", systemImage: "checkmark.circle").foregroundStyle(p.okText)
-                    if vadUnavailable { detail("Il modello per rilevare la voce è assente. Puoi comunque trascrivere.") }
+                    statusRow("Scaricamento in corso…", subtitle: transferDetail(progress)) {
+                        button("Annulla") { send(.cancelDownload) }
+                    }
+                case .cancelling:
+                    Label("Annullamento in corso…", systemImage: "hourglass")
+                case .cancelled(let written):
+                    Label("Scaricamento annullato", systemImage: "xmark.circle")
+                    if written > 0 { detail("I \(bytes(written)) scaricati sono stati eliminati.") }
+                    button("Riprova") { send(.download) }
+                case .ready(let vadUnavailable), .cached(let vadUnavailable):
+                    Label("Modello pronto", systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
+                    if vadUnavailable { detail("La trascrizione funziona anche senza il modello di rilevamento della voce.") }
                 case .offline, .failed:
                     Label(model.download == .offline ? "Connessione assente" : "Scaricamento non riuscito",
                           systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
-                    button("Riprova", primary: true) { send(.download) }
+                    button("Riprova") { send(.download) }
                 }
             }
+            .padding(rowInsets)
         }
+    }
+
+    private func transferDetail(_ progress: SetupDownloadProgress) -> String {
+        if let fraction = progress.fraction {
+            return "\(fraction.formatted(.percent.precision(.fractionLength(0)))) · \(bytes(progress.written)) di \(bytes(progress.total))"
+        }
+        return progress.written > 0 ? "\(bytes(progress.written)) scaricati" : "Calcolo della dimensione…"
+    }
+
+    private func bytes(_ count: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: count, countStyle: .decimal)
     }
 
     private var skillLocations: some View {
         card {
             ForEach(model.skills) { location in
-                VStack(alignment: .leading, spacing: 4) {
-                    if location.check == .failed {
-                        Text("Verifica la skill in").foregroundStyle(p.deniedText)
-                    } else if location.check == .ready {
-                        Label("Skill pronta", systemImage: "checkmark.circle").foregroundStyle(p.okText)
+                VStack(alignment: .leading, spacing: 5) {
+                    statusRow("Skill call-notes", subtitle: Fmt.tildePath(location.path), mono: true) {
+                        if location.check == .ready {
+                            Label("Skill pronta", systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
+                        } else if location.check == .failed {
+                            Label("Da verificare", systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
+                        } else if location.check == .missing && model.skills.count == 1 && !model.copyingSkill {
+                            button("Copia la skill", primary: true) { send(.copySkill) }.disabled(checkingTools)
+                        }
                     }
-                    Text(Fmt.tildePath(location.path)).font(.system(.caption, design: .monospaced))
-                        .help(location.path)
+                    .help(location.path)
+                    if location.check == .failed {
+                        detail("Verifica la skill in \(Fmt.tildePath(location.path)). Meet Recorder conserva la copia esistente.")
+                    } else if location.check == .ready && !model.copiedSkillPaths.contains(location.path) {
+                        detail("C’è già una copia funzionante, o un link.")
+                    }
                 }
+                .padding(rowInsets)
+                if location.id != model.skills.last?.id { separator }
             }
-            if model.copyingSkill { Label("Copia in corso…", systemImage: "hourglass") }
-            else {
-                if model.skills.contains(where: { $0.check == .missing }) {
-                    button("Copia la skill", primary: true) { send(.copySkill) }
+            if model.copyingSkill {
+                Label("Copia in corso…", systemImage: "hourglass").padding(rowInsets)
+            } else if !model.skillsReady && !(model.skills.count == 1 && model.skills[0].check == .missing) {
+                HStack(spacing: 8) {
+                    if model.skills.contains(where: { $0.check == .missing }) {
+                        button("Copia la skill", primary: true) { send(.copySkill) }.disabled(checkingTools)
+                    }
                 }
-                if !model.skillsReady { button("Ricontrolla") { send(.recheck) } }
+                .padding(rowInsets)
             }
         }
     }
 
     private var projects: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Il comando delle note parte nella cartella del progetto, con il suo account.")
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Il comando delle note parte nella cartella del progetto, con il suo motore e account.")
+                .foregroundStyle(p.ter)
             card {
-                if settings.projects.isEmpty { detail("Nessun progetto configurato") }
+                if !typeSize.isAccessibilitySize {
+                    projectColumns {
+                        detail("Nome").bold()
+                    } folder: {
+                        detail("Cartella").bold()
+                    } engine: {
+                        detail("Motore e account").bold()
+                    }
+                    .padding(rowInsets)
+                    separator
+                }
+                if settings.projects.isEmpty {
+                    detail("Nessun progetto configurato").padding(rowInsets)
+                }
                 ForEach($settings.projects) { $project in
-                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                        GridRow {
-                            Text("Nome")
-                            InlineField(text: $project.name, fontSize: bodySize).accessibilityLabel("Nome del progetto")
-                        }
-                        GridRow {
-                            Text("Cartella")
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(Fmt.tildePath(project.path)).font(.system(.caption, design: .monospaced))
-                                    .help(project.path)
-                                if model.unavailableProjects.contains(project.id) {
-                                    Text("Cartella del progetto non trovata").foregroundStyle(p.deniedText)
-                                }
-                                button("Scegli") {
-                                    ProjectFolderPicker.choose(start: project.path) { project.path = $0 }
-                                }
-                                .accessibilityLabel("Scegli la cartella di \(project.name)")
-                            }
-                        }
-                        GridRow {
-                            Text("Account")
-                            VStack(alignment: .leading, spacing: 5) {
-                                accountPicker(selection: $project.accountConfigDir)
-                                let check = model.account(project.accountConfigDir)
-                                status(check, account: true)
-                                if check == .missing || check == .unverified {
-                                    button("Copia comando") { send(.copyCommand(.account, account: project.accountConfigDir)) }
-                                        .accessibilityLabel("Copia comando di accesso per \(Fmt.accountLabel(configDir: project.accountConfigDir))")
-                                }
-                            }
+                    let name = InlineField(text: $project.name, fontSize: detailSize + 1)
+                        .accessibilityLabel("Nome del progetto")
+                        .help(project.name)
+                    let folder = projectFolder($project)
+                    let engine = projectAccount($project)
+                    Group {
+                        if typeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: 8) { name; folder; engine }
+                        } else {
+                            projectColumns { name } folder: { folder } engine: { engine }
                         }
                     }
-                    Hairline(color: p.sep)
+                    .padding(rowInsets)
+                    .background(selectedProject == project.id ? p.tagBg : .clear)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { selectedProject = project.id })
+                    .accessibilityAction(named: Text("Seleziona progetto")) { selectedProject = project.id }
+                    separator
                 }
-                button("Aggiungi progetto", symbol: "plus") {
-                    ProjectFolderPicker.choose(start: "~/Documents/projects") { path in
-                        settings.projects.append(ProjectSetting(
-                            name: URL(fileURLWithPath: path).lastPathComponent, path: path, accountConfigDir: account))
+                HStack(spacing: 8) {
+                    button("Aggiungi progetto", symbol: "plus") {
+                        ProjectFolderPicker.choose(start: "~/Documents/projects") { path in
+                            let engine = model.preferredEngine
+                            let directory = model.readyAccount(for: engine, in: settings)
+                            let project = ProjectSetting(name: URL(fileURLWithPath: path).lastPathComponent,
+                                                         path: path, accountConfigDir: directory, engine: engine)
+                            selectedProject = settings.addProject(project)
+                        }
                     }
+                    Button {
+                        settings.projects.removeAll { $0.id == selectedProject }
+                        selectedProject = nil
+                    } label: {
+                        Image(systemName: "minus").frame(width: 26, height: 24)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rimuovi progetto selezionato")
+                    .disabled(selectedProject == nil)
                 }
-                if !settings.projects.isEmpty { button("Ricontrolla") { send(.recheck) } }
+                .padding(rowInsets)
             }
-            if !model.skillsReady && !settings.projects.isEmpty { skillLocations }
+            ForEach(model.projectAccountsNeedingAttention(settings.projects), id: \.self) { account in
+                card {
+                    VStack(alignment: .leading, spacing: 5) {
+                        let name = account.engine.accountLabel(account.directory)
+                        Text("\(account.engine.title) · \(name)").fontWeight(.medium)
+                        let binary: SetupTool = account.engine == .codex ? .codex : .claude
+                        if model.tools[binary] == .ready {
+                            loginHelp(account, check: model.account(account.directory, engine: account.engine))
+                        } else {
+                            detail("Installa \(account.engine.title) in «Prepara le note».")
+                        }
+                    }
+                    .padding(rowInsets)
+                }
+            }
+            if !settings.projects.isEmpty {
+                detail("Il nome viene dalla cartella e si può cambiare. Cambiando account, Meet Recorder ricontrolla l’accesso.")
+                if !model.skillsReady && !model.skills.isEmpty && settings.projects.contains(where: model.projectReady) {
+                    skillLocations
+                }
+            }
         }
     }
 
-    @ViewBuilder private func accountPicker(selection: Binding<String?>) -> some View {
+    private func projectColumns<Name: View, Folder: View, Engine: View>(
+        @ViewBuilder name: () -> Name, @ViewBuilder folder: () -> Folder, @ViewBuilder engine: () -> Engine
+    ) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            name().frame(width: 110, alignment: .leading)
+            folder().frame(maxWidth: .infinity, alignment: .leading)
+            engine().frame(width: 116, alignment: .leading)
+        }
+    }
+
+    private func projectFolder(_ project: Binding<ProjectSetting>) -> some View {
+        let path = project.wrappedValue.path
+        return VStack(alignment: .leading, spacing: 5) {
+            Button {
+                ProjectFolderPicker.choose(start: path) { project.wrappedValue.path = $0 }
+            } label: {
+                Text(Fmt.tildePath(path)).font(.system(size: detailSize, design: .monospaced))
+                    .multilineTextAlignment(.leading).lineLimit(2).truncationMode(.middle)
+            }
+            .buttonStyle(.plain)
+            .help(path)
+            .accessibilityLabel("Cartella: \(path)")
+            if model.unavailableProjects.contains(project.wrappedValue.id) {
+                detail("Cartella del progetto non trovata").foregroundStyle(p.deniedText)
+                button("Scegli") { ProjectFolderPicker.choose(start: path) { project.wrappedValue.path = $0 } }
+            }
+        }
+    }
+
+    private func projectAccount(_ project: Binding<ProjectSetting>) -> some View {
+        let engine = project.wrappedValue.engine
+        return VStack(alignment: .leading, spacing: 4) {
+            if render.isStatic {
+                detail(engine.title)
+            } else {
+                Picker("Motore", selection: Binding(
+                    get: { project.wrappedValue.engine },
+                    set: { engine in
+                        project.wrappedValue.engine = engine
+                        project.wrappedValue.accountConfigDir = model.readyAccount(for: engine, in: settings)
+                    }
+                )) {
+                    ForEach(ProjectNotesEngine.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+            }
+            accountPicker(selection: project.accountConfigDir, engine: engine)
+            status(model.account(project.wrappedValue.accountConfigDir, engine: engine), account: true)
+        }
+    }
+
+    @ViewBuilder private func accountPicker(selection: Binding<String?>, engine: ProjectNotesEngine) -> some View {
+        let label = engine.accountLabel(selection.wrappedValue)
         if render.isStatic {
-            Label(Fmt.accountLabel(configDir: selection.wrappedValue), systemImage: "chevron.up.chevron.down")
+            Label(label, systemImage: "chevron.up.chevron.down")
+                .font(.system(size: detailSize, design: .monospaced)).lineLimit(1).truncationMode(.middle)
         } else {
             Picker("Account", selection: selection) {
-                ForEach(settings.accountChoices, id: \.self) { dir in
-                    Text(Fmt.accountLabel(configDir: dir)).tag(dir)
+                ForEach(settings.choices(for: engine), id: \.self) { dir in
+                    Text(engine.accountLabel(dir)).tag(dir)
                 }
             }
             .labelsHidden()
-            .accessibilityLabel("Account")
+            .controlSize(.small)
+            .help(selection.wrappedValue ?? label)
         }
     }
 
-    private var preferences: some View {
-        card {
-            Text("Modalità").fontWeight(.semibold)
-            ModeSegments(selection: $settings.recordingMode)
+    private func preferences(_ proxy: ScrollViewProxy?) -> some View {
+        let modeLabel = VStack(alignment: .leading, spacing: 2) {
+            Text("Modalità")
             detail(settings.recordingMode.summary)
-            Hairline(color: p.sep)
-            Toggle(isOn: $settings.autoClose) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Chiudi da sola dopo 10 secondi")
-                    detail(settings.autoClose
-                           ? "Quando la call sembra finita, chiude se non rispondi"
-                           : "Spenta: aspetta la tua risposta")
-                }
-            }
-            .toggleStyle(SmallSwitchStyle())
-            Hairline(color: p.sep)
-            if let loginItem {
-                LoginItemToggle(model: loginItem)
-            } else if render.isStatic {
-                Toggle("Apri all’avvio del Mac", isOn: .constant(false)).toggleStyle(SmallSwitchStyle())
-            }
-            Toggle("Controlla automaticamente gli aggiornamenti", isOn: Binding(
-                get: { settings.automaticallyChecksForUpdates ?? false },
-                set: { onAction(.setAutomaticUpdateChecks($0)) }
-            ))
-            .toggleStyle(SmallSwitchStyle())
-            .disabled(settings.automaticallyChecksForUpdates == nil)
         }
-    }
-
-    private var finish: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            icon
-            Text("L’icona di Meet Recorder è in alto, nella barra dei menu del Mac.")
-            Text(settings.recordingStart == .ask
-                 ? "Entra in una call di Google Meet in Chrome. Quando compare «Call rilevata», premi «Registra» per iniziare."
-                 : "Entra in una call di Google Meet in Chrome. Meet Recorder avvierà la registrazione dopo qualche secondo.")
+        return VStack(alignment: .leading, spacing: 16) {
             card {
-                Label(model.state.includesNotes ? "Note configurate" : "Solo registrazione, le note dopo",
-                      systemImage: model.state.includesNotes ? "checkmark.circle" : "record.circle")
-                if model.state.includesNotes {
-                    detail("Verifica l’accesso a Claude nel Terminale prima di preparare le note.")
-                } else {
-                    detail("Per preparare le note, apri Impostazioni e scegli «Riapri configurazione».")
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 12) { modeLabel; Spacer(minLength: 0); ModeSegments(selection: $settings.recordingMode) }
+                    VStack(alignment: .leading, spacing: 8) { modeLabel; ModeSegments(selection: $settings.recordingMode) }
                 }
-                if loginItem?.status == .requiresApproval, let loginItem {
-                    Hairline(color: p.sep)
-                    LoginItemToggle(model: loginItem)
+                .padding(rowInsets)
+            }
+            card {
+                Toggle(isOn: $settings.autoClose) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Chiudi da sola dopo 10 secondi")
+                        detail(settings.autoClose ? "Quando la call sembra finita, chiude se non rispondi" : "Spenta: aspetta la tua risposta")
+                    }
                 }
+                .toggleStyle(SmallSwitchStyle(onFocus: { proxy?.scrollTo(PreferenceRow.autoClose) }))
+                .padding(rowInsets)
+                .id(PreferenceRow.autoClose)
+
+                if let loginItem {
+                    separator
+                    LoginItemToggle(model: loginItem, onFocus: { proxy?.scrollTo(PreferenceRow.login) })
+                        .padding(rowInsets)
+                        .id(PreferenceRow.login)
+                }
+
+                separator
+                Toggle("Controlla automaticamente gli aggiornamenti", isOn: Binding(
+                    get: { settings.automaticallyChecksForUpdates ?? false },
+                    set: { onAction(.setAutomaticUpdateChecks($0)) }
+                ))
+                .toggleStyle(SmallSwitchStyle(onFocus: { proxy?.scrollTo(PreferenceRow.updates) }))
+                .disabled(settings.automaticallyChecksForUpdates == nil)
+                .padding(rowInsets)
+                .id(PreferenceRow.updates)
+            }
+            detail(settings.recordingStart == .ask
+                   ? "Alla prossima call di Google Meet in Chrome, premi «Registra» quando compare «Call rilevata»."
+                   : "Entra in una call di Google Meet in Chrome per avviare la registrazione.")
+            if !model.state.includesNotes {
+                Button("Prepara le note") { send(.enableNotes) }
+                    .buttonStyle(TextButtonStyle(color: p.link))
+                    .disabled(model.download == .cancelling)
             }
         }
     }
 
     private var footer: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) { stepper; Spacer(minLength: 0); navigation }
-            VStack(alignment: .trailing, spacing: 12) { stepper; navigation }
+            HStack(spacing: 16) { stepper; Spacer(minLength: 0); navigation }
+            VStack(alignment: .trailing, spacing: 8) { stepper; navigation }
         }
-        .padding(.vertical, 12)
         .padding(.horizontal, 20)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 66, alignment: .trailing)
     }
 
     private var navigation: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { navigationButtons }
-            VStack(alignment: .trailing, spacing: 8) { navigationButtons }
-        }
-    }
-
-    @ViewBuilder private var navigationButtons: some View {
-        if step.isNotesStep {
-            button("Solo registrazione, le note dopo") { send(.skipNotes) }
-        }
-        if step != .welcome {
-            button("Indietro") { send(.back) }.disabled(model.requesting != nil)
-        }
-        if !(step == .screen && model.state.restartRequired) {
-            button(step == .finish ? "Fine" : "Avanti", primary: true) { send(.next) }
+        HStack(spacing: 8) {
+            if model.state.position > 1 {
+                button("Indietro") { send(.back) }.disabled(model.requesting != nil)
+            }
+            button(step == .preferences ? "Fine" : "Avanti", primary: true) { send(.next) }
                 .disabled(!canAdvance)
         }
     }
@@ -406,50 +611,77 @@ public struct SetupView: View {
     private var canAdvance: Bool {
         if model.requesting != nil { return false }
         switch step {
-        case .screen: return model.permission(.screenRecording) != .denied
-        case .tools: return model.toolsReady
-        case .model: return model.download.isReady
-        case .skill: return model.skillsReady
+        case .screen: return !model.state.restartRequired && model.permission(.screenRecording) != .denied
+        case .tools: return model.toolsReady(in: settings) && model.download.isReady
         case .projects:
-            return model.skillsReady && settings.projects.contains { !model.unavailableProjects.contains($0.id) }
+            return model.skillsReady && !checkingTools && !model.copyingSkill
+                && settings.projects.contains(where: model.projectReady)
         default: return true
         }
     }
 
     private var stepper: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Passo \(model.state.position) di \(model.state.steps.count) · \(step.shortTitle)")
-                .font(.caption).fontWeight(.semibold)
+        let count = model.state.steps.count
+        let position = model.state.position
+        return HStack(spacing: 7) {
             HStack(spacing: 4) {
-                ForEach(Array(model.state.steps.enumerated()), id: \.element) { index, item in
-                    Capsule().fill(item == step ? Color.accentBlue : index < model.state.position - 1 ? p.okText : p.track)
-                        .frame(width: item == step ? 21 : 13, height: 4)
-                        .help(item.title)
+                ForEach(1...count, id: \.self) { index in
+                    Circle()
+                        .fill(index < position ? p.green : index == position ? Color.accentBlue : p.track)
+                        .frame(width: 8, height: 8)
                 }
             }
-            .accessibilityHidden(true)
+            Text("\(position) di \(count)").font(.system(size: detailSize)).foregroundStyle(p.sec)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Passaggio \(position) di \(count)")
     }
+
+    private var rowInsets: EdgeInsets { EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12) }
+    private var separator: some View { Hairline(color: p.sep).padding(.horizontal, 12) }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8, content: content)
+        VStack(alignment: .leading, spacing: 0, content: content)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
             .background(p.groupBg, in: .rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(p.groupEdge, lineWidth: 0.5) }
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(p.groupEdge, lineWidth: 0.5).allowsHitTesting(false) }
     }
 
-    private func detail(_ text: String) -> some View { Text(text).font(.caption).foregroundStyle(p.sec) }
+    private func detail(_ text: String) -> some View { Text(text).font(.system(size: detailSize)).foregroundStyle(p.sec) }
+
+    private func badge(_ title: String, color: Color, background: Color) -> some View {
+        Text(title).font(.system(size: detailSize, weight: .semibold)).foregroundStyle(color)
+            .padding(.horizontal, 7).padding(.vertical, 3).background(background, in: .capsule)
+    }
+
+    private func statusRow<Status: View>(_ title: String, subtitle: String, mono: Bool = false,
+                                         @ViewBuilder _ status: () -> Status) -> some View {
+        let label = VStack(alignment: .leading, spacing: 2) {
+            Text(title).fontWeight(.medium)
+            Text(subtitle).font(.system(size: detailSize, design: mono ? .monospaced : .default)).foregroundStyle(p.sec)
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { label; Spacer(minLength: 0); status().font(.system(size: detailSize)).fixedSize() }
+            VStack(alignment: .leading, spacing: 5) { label; status().font(.system(size: detailSize)) }
+        }
+    }
 
     private func status(_ check: SetupCheck, account: Bool) -> some View {
         let title = switch check {
         case .checking: "Controllo in corso…"
         case .ready: "Pronto"
-        case .missing: account ? "Accedi a Claude" : "Da installare"
+        case .missing: account ? "Accesso richiesto" : "Da installare"
         case .unverified: "Da verificare"
         case .failed: "Verifica non riuscita"
         }
-        return Text(title).font(.caption).foregroundStyle(check == .ready ? p.okText : p.sec)
+        let symbol = switch check {
+        case .checking: "hourglass"
+        case .ready: "checkmark.circle.fill"
+        case .missing: account ? "person.crop.circle.badge.exclamationmark" : "arrow.down.circle.fill"
+        case .unverified, .failed: "exclamationmark.circle.fill"
+        }
+        return Label(title, systemImage: symbol).font(.system(size: detailSize))
+            .foregroundStyle(check == .ready ? p.okText : check == .checking ? p.sec : p.warnText)
     }
 
     private func button(_ title: String, primary: Bool = false, symbol: String? = nil, action: @escaping () -> Void) -> some View {
@@ -463,33 +695,14 @@ public struct SetupView: View {
     private func send(_ action: SetupAction) { onAction(.setup(action)) }
 }
 
-extension SetupStep {
+private extension SetupStep {
     var title: String {
         if let permission { return permission.title }
         switch self {
-        case .welcome: return "Configura Meet Recorder"
         case .tools: return "Prepara le note"
-        case .model: return "Modello di trascrizione"
-        case .skill: return "Skill call-notes"
         case .projects: return "Progetti"
-        case .preferences: return "Come vuoi usare Meet Recorder?"
-        case .finish: return "Tutto pronto"
-        case .screen, .microphone, .notifications: return shortTitle
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .welcome: "Benvenuto"
-        case .screen: "Schermo e audio"
-        case .microphone: "Microfono"
-        case .notifications: "Notifiche"
-        case .tools: "Strumenti"
-        case .model: "Modello"
-        case .skill: "Skill"
-        case .projects: "Progetti"
-        case .preferences: "Preferenze"
-        case .finish: "Fine"
+        case .preferences: return "Preferenze"
+        case .screen, .microphone, .notifications: return ""
         }
     }
 }

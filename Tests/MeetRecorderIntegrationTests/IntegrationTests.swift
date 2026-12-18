@@ -1227,11 +1227,13 @@ private func sessionWhileIdle(_ question: CallPrompt?) -> SessionState {
 }
 
 @MainActor
-private final class RecordingShell: AppShell {
+final class RecordingShell: AppShell {
     var removed: [String] = []
     var posted: [String] = []
     var popovers = 0
     var closedPopovers = 0
+    var setups = 0
+    var closedSetups = 0
     var holds: [Bool] = []
     var onHold: ((Bool) -> Void)?
     var notes: [NotesWindowModel] = []
@@ -1245,8 +1247,8 @@ private final class RecordingShell: AppShell {
     func showSettings() {}
     func checkForUpdates() {}
     func setAutomaticUpdateChecks(_ enabled: Bool) {}
-    func showSetup() {}
-    func closeSetup() {}
+    func showSetup() { setups += 1 }
+    func closeSetup() { closedSetups += 1 }
     func showNotes(_ model: NotesWindowModel) { notes.append(model) }
     func post(_ content: UNMutableNotificationContent, id: String) { posted.append(id) }
     func removeNotification(id: String) { removed.append(id) }

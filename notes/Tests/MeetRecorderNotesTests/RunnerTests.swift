@@ -154,7 +154,8 @@ struct RunnerTests {
         #expect(seen[1] == "-p|/call-notes \(setup.folder.path)|{}|unset")
         #expect(seen[2].isEmpty)
         let log = try String(contentsOf: runner.logURL, encoding: .utf8)
-        #expect(log.contains("task_notification"))
+        #expect(log.contains("verifica 3 passate, 0 fallite"))
+        #expect(!log.contains("task_notification"))
     }
 
     func runWithTheStandardResult(_ setup: FakeSetup, edit: String = "cat") async throws -> NotesRunner {
@@ -218,9 +219,16 @@ struct RunnerTests {
     @Test func theModelSaysPartialButTheAppDecidesOnTheDraftsAndTheirCheck() async throws {
         let setup = try FakeSetup()
         defer { setup.remove() }
-        let runner = try await runWithTheStandardResult(setup, edit: "sed 's/\"status\": \"ok\"/\"status\": \"partial\"/'")
+        let runner = try await runWithTheStandardResult(
+            setup, edit: """
+            sed -e 's/"status": "ok"/"status": "partial"/' -e 's/"note": null/"note": "copertura riservata"/'
+            """)
         guard case .done = runner.state else { Issue.record("not done: \(runner.state)"); return }
         #expect(try setup.json("notes.json")["status"] as? String == "ok")
+        let log = try String(contentsOf: runner.logURL, encoding: .utf8)
+        #expect(log.contains("status partial"))
+        #expect(log.contains("verifica 3 passate, 0 fallite"))
+        #expect(!log.contains("copertura riservata"))
 
         try setup.script("claude", "cat '\(Fixture.url("two-results.jsonl").path)'")
         let noDrafts = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
@@ -247,6 +255,44 @@ struct RunnerTests {
         #expect(setup.calls == ["claude", "claude", "place"])
     }
 
+    @Test func verifierErrorPreventsClaudePlacementEvenWhenTheModelReportsNoFailures() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("verify.sh", "echo verify >> '\(setup.scripts.path)/calls.txt'; exit 2")
+        let runner = try await runWithTheStandardResult(setup)
+        try expectPartial(runner, setup, kind: .quotesFailed(0))
+        #expect(failure(runner)?.phase == .verify)
+        #expect(try setup.json(CallFile.run)["error"] as? String == NotesFailure.Kind.quotesFailedMessage)
+        #expect(setup.calls == ["claude", "verify"])
+    }
+
+    @Test(arguments: [NotesPhase.verify, .place])
+    func retryAfterInterruptingAfterTheDraftsSkipsTheModel(phase: NotesPhase) async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.claude()
+        let delay = "echo waiting >> '\(setup.scripts.path)/calls.txt'; sleep 30"
+        if phase == .verify {
+            try setup.script("verify.sh", delay)
+        } else {
+            try setup.placeScript(delay)
+        }
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        let task = Task { await runner.run(.minuteOnly) }
+        try await waitUntil { setup.calls.contains("waiting") }
+        runner.cancel()
+        await task.value
+        let interrupted = try #require(failure(runner))
+        #expect(interrupted.kind == .interrupted && interrupted.phase == phase && interrupted.transcriptReady)
+
+        try setup.script("verify.sh", "echo 'verifica: ok 3'; echo 'failed 0'")
+        try setup.placeScript()
+        runner.retry()
+        try await waitUntil { if case .done = runner.state { return true } else { return false } }
+        #expect(setup.calls.filter { $0 == "claude" }.count == 1)
+        #expect(setup.calls.last == "place")
+    }
+
     @Test func riprovaOnAMinuteFailedBeforeThisVersionPlacesTheDraftsOfThatRunAndSkipsTheModel() async throws {
         let setup = try FakeSetup()
         defer { setup.remove() }
@@ -257,6 +303,8 @@ struct RunnerTests {
         let old = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
         try setup.placeScript("exit 1")
         await old.run()
+        let legacyOutput = try Fixture.lines("two-results.jsonl").joined(separator: "\n")
+        try "$ \(setup.paths.claude) -p /call-notes\n\(legacyOutput)\n".write(to: old.logURL, atomically: true, encoding: .utf8)
         try record(setup, state: "partial", error: "Trascrizione pronta, la minuta non è riuscita.")
         let restored = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths))
         #expect(failure(restored)?.kind == .minuteFailed)

@@ -12,7 +12,7 @@
   </picture>
 </p>
 
-A macOS menu bar app that notices your Google Meet calls in Chrome, records them once you say so (or on its own, if you prefer) and turns them into notes with Claude Code.
+A macOS menu bar app that notices your Google Meet calls in Chrome, records them once you say so (or on its own, if you prefer) and turns them into notes with Claude Code or Codex CLI.
 
 ## Installation
 
@@ -27,7 +27,7 @@ When a public build is available, download the Apple Silicon DMG from [GitHub Re
    ```
 
 2. Open `dist/Meet Recorder.app` from Finder, or move it to Applications first. Open the app, not the binary inside it: started from a terminal, the binary would give its permissions to the terminal.
-3. Grant the permissions in the first-launch window (see [Permissions](#permissions)).
+3. Grant the permissions in the first-launch window. If you close it, resume from **Impostazioni… → Generali → Riapri configurazione**. See [Permissions](#permissions).
 
 `bundle.sh` signs with a Developer ID only when the keychain holds one of the team set in `TEAM_ID` at the top of the script, which is the maintainer's. Anyone else gets an ad hoc signature, and macOS then asks for the permissions again after every build. To keep them across builds, put your own team ID in `TEAM_ID`.
 
@@ -43,11 +43,11 @@ When a public build is available, download the Apple Silicon DMG from [GitHub Re
 
 Recording needs nothing else. The meeting notes are optional and need:
 
-- the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI at `~/.local/bin/claude`, logged in;
-- the `call-notes` skill from this repository, linked into `~/.claude/skills/` (below);
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex CLI](https://learn.chatgpt.com/docs/cli), logged in;
+- the bundled `call-notes` skill, installed by setup, or the development symlink below;
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp)'s `whisper-cli` with the `large-v3-turbo-q5_0` model and the Silero VAD model;
 - `python3`;
-- iTerm2, only for **Continua in Claude** and **Apri in iTerm**.
+- iTerm2, only for **Continua in Claude**, **Continua in Codex**, and **Apri in iTerm**.
 
 To install the skill, from the repository folder:
 
@@ -57,7 +57,7 @@ ln -s "$(pwd)/skill/call-notes" ~/.claude/skills/call-notes
 brew install whisper-cpp
 ```
 
-The first notes run downloads the two whisper models (about 600 MB) into `~/.cache/whisper.cpp/models`. Your own rules and commands go in `skill/call-notes/run.local.json`, which git ignores. Details in the [skill's README](skill/call-notes/README.md) and the [notes guide](docs/guide/notes.md).
+The **Prepara le note** screen downloads the default whisper model and the voice detection model into `~/.cache/whisper.cpp/models`. A notes run can also download them on demand. Your own rules and commands go in `skill/call-notes/run.local.json`, which git ignores. Details in the [skill's README](skill/call-notes/README.md) and the [notes guide](docs/guide/notes.md).
 
 ## Features
 
@@ -69,7 +69,7 @@ The first notes run downloads the two whisper models (about 600 MB) into `~/.cac
 - Optional keyframes of the screen you present (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>), kept out of the video.
 - Per-call working files: keyframes, contact sheets, levels, who spoke when ("me" or "others") and a 16 kHz WAV for transcription.
 - An end-of-call recap: the video is not saved unless you choose **Salva…**; until then it stays in quarantine for 7 days.
-- Meeting notes through Claude Code run headless, in the project you pick, with your questions answered and quotes checked.
+- Meeting notes run headless using the engine and account selected per project, with your questions answered and quotes checked.
 - A notes window with a timeline, decisions, actions, speakers and a searchable transcript.
 
 The app's interface is in Italian; this documentation quotes its labels as they appear.
@@ -89,7 +89,7 @@ The [user guide](docs/README.md) walks through each window.
 | Screen & System Audio Recording | Seeing Chrome's windows, recording the Meet window and the call audio | Nothing is recorded; the popover shows a warning |
 | Microphone | Your voice, on the "Tu" track | The microphone track stays silent |
 | Notifications | **Registrazione avviata** with **Ferma** / **Ferma e scarta**, and **Note pronte** | No alerts; recording still works |
-| Automation (iTerm2) | Opening a Claude session in a new iTerm2 tab | The command is copied, or the app tells you to paste it yourself |
+| Automation (iTerm2) | Opening a notes session in a new iTerm2 tab | The command is copied, or the app tells you to paste it yourself |
 
 The first-launch window asks for the first three; the Automation prompt appears the first time the app opens iTerm2. Change them later in **System Settings → Privacy & Security**, and notifications in **System Settings → Notifications**. The shortcuts use no Accessibility or Input Monitoring permission. The app installs no helper, daemon or login item.
 
@@ -124,9 +124,9 @@ More answers in the [FAQ](docs/FAQ.md).
 
 ## Privacy
 
-- **Everything stays on your Mac.** The app has no network code and no telemetry. Recordings, keyframes, levels, logs and settings stay in your home folder ([what is written where](docs/guide/files.md)).
-- **Notes only when you ask.** Nothing leaves the Mac until you press **Fai le note** or run a notes command yourself in iTerm2. Then whisper.cpp transcribes on your Mac, and Claude Code runs with your own Claude account in the project you chose: what the skill reads goes to Anthropic under that account's terms: the transcript, your questions, and any keyframes or project files it opens. The video and the audio files are not uploaded.
-- **Model download.** The first notes run downloads the whisper models from `huggingface.co`; nothing of yours is sent.
+- **Local recording.** Recordings, keyframes, levels, logs and settings are stored in your home folder. See [what is written where](docs/guide/files.md).
+- **Notes only when you ask.** When you press **Fai le note** or run a notes command in iTerm2, whisper.cpp transcribes on your Mac and the engine you chose uses your account. Its provider (Anthropic or OpenAI) receives what the skill reads, such as the transcript, your questions, and any keyframes or project files it opens. The video and audio files are not uploaded.
+- **Model download.** Setup downloads the default whisper models when you reach **Prepara le note**. If the models are missing when you run notes, they can be downloaded on demand. The download sends no call data.
 - **Logs.** The event log keeps the titles of Meet windows, Chrome's audio state and errors, never audio or images, and is deleted after the quarantine days + 1.
 - **The people in the call are not told.** Meet Recorder shows nothing to the other participants. Recording a conversation can need everyone's consent where you or they live: tell people you record, and ask first.
 

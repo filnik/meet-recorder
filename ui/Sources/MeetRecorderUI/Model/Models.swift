@@ -195,6 +195,15 @@ public struct RememberedMeetingRow: Identifiable, Equatable, Sendable {
     public var displayName: String { name ?? code ?? "Meet" }
 }
 
+public enum ProjectNotesEngine: String, CaseIterable, Sendable {
+    case claude, codex
+    public var title: String { self == .claude ? "Claude Code" : "Codex CLI" }
+
+    public func accountLabel(_ directory: String?) -> String {
+        directory == nil && self == .codex ? "codex" : Fmt.accountLabel(configDir: directory)
+    }
+}
+
 /// A project row in Settings.
 public struct ProjectSetting: Identifiable, Equatable, Sendable {
     public var id: UUID
@@ -203,11 +212,19 @@ public struct ProjectSetting: Identifiable, Equatable, Sendable {
     /// nil = the default account (`~/.claude`).
     public var accountConfigDir: String?
 
-    public init(id: UUID = UUID(), name: String, path: String, accountConfigDir: String?) {
+    public var engine: ProjectNotesEngine
+    public var codexModel: String
+    public var codexEffort: String
+
+    public init(id: UUID = UUID(), name: String, path: String, accountConfigDir: String?,
+                engine: ProjectNotesEngine = .claude, codexModel: String = "", codexEffort: String = "medium") {
         self.id = id
         self.name = name
         self.path = path
         self.accountConfigDir = accountConfigDir
+        self.engine = engine
+        self.codexModel = codexModel
+        self.codexEffort = codexEffort
     }
 }
 
@@ -219,8 +236,35 @@ public final class SettingsModel {
     public var automaticallyChecksForUpdates: Bool?
 
     public var projects: [ProjectSetting]
+
+    func addProject(_ project: ProjectSetting) -> UUID {
+        let folder = Self.projectFolder(project.path)
+        if let existing = projects.first(where: { Self.projectFolder($0.path) == folder }) {
+            return existing.id
+        }
+        projects.append(project)
+        return project.id
+    }
+
+    private static func projectFolder(_ path: String) -> String {
+        URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            .resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
     /// The account dirs offered in the Account menu; nil = the default account.
     public var accountChoices: [String?]
+    public var codexAccountChoices: [String?] = [nil]
+    public var codexStores: [String: String] = [:]
+    public var codexDirectories: [String] = []
+
+    public func codexAccountKey(_ dir: String?) -> String {
+        let path = dir.map { ($0 as NSString).expandingTildeInPath } ?? NSHomeDirectory() + "/.codex"
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    public func choices(for engine: ProjectNotesEngine) -> [String?] {
+        engine == .codex ? codexAccountChoices : accountChoices
+    }
     public var defaultSaveFolder: String
     public var quarantineDays: Int {
         didSet {

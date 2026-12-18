@@ -221,28 +221,47 @@ private struct RowButtonBody: View {
 
 /// The small switch of the recording card (32 × 18).
 struct SmallSwitchStyle: ToggleStyle {
-    @Environment(\.colorScheme) private var scheme
+    var onFocus: (() -> Void)? = nil
 
     func makeBody(configuration: Configuration) -> some View {
+        SmallSwitch(configuration: configuration, onFocus: onFocus)
+    }
+}
+
+private struct SmallSwitch: View {
+    let configuration: ToggleStyleConfiguration
+    let onFocus: (() -> Void)?
+    @Environment(\.colorScheme) private var scheme
+    @FocusState private var focused: Bool
+
+    var body: some View {
         let p = Palette.of(scheme)
-        HStack(spacing: 12) {
-            configuration.label
-            Spacer(minLength: 0)
-            Capsule()
-                .fill(configuration.isOn ? Color.accentBlue : p.switchOff)
-                .frame(width: 32, height: 18)
-                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(.white).frame(width: 14, height: 14)
-                        .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
-                        .padding(2)
-                }
-                .animation(.snappy(duration: 0.18), value: configuration.isOn)
-                .onTapGesture { configuration.isOn.toggle() }
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                Spacer(minLength: 0)
+                Capsule()
+                    .fill(configuration.isOn ? Color.accentBlue : p.switchOff)
+                    .frame(width: 32, height: 18)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle().fill(.white).frame(width: 14, height: 14)
+                            .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                            .padding(2)
+                    }
+                    .overlay {
+                        if focused { Capsule().strokeBorder(p.link, lineWidth: 2).padding(-3) }
+                    }
+                    .animation(.snappy(duration: 0.18), value: configuration.isOn)
+            }
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .focused($focused)
+        .onChange(of: focused) { _, isFocused in
+            if isFocused { onFocus?() }
+        }
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(configuration.isOn ? "1" : "0")
-        .accessibilityAction { configuration.isOn.toggle() }
     }
 }
 

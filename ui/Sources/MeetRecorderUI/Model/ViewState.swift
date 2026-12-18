@@ -164,13 +164,23 @@ public struct ProjectOption: Identifiable, Equatable, Sendable {
     /// `CLAUDE_CONFIG_DIR`, nil = the default account.
     public var accountConfigDir: String?
 
-    public init(name: String, path: String, accountConfigDir: String?) {
+    public var engine: ProjectNotesEngine
+    public var codexModel: String
+    public var codexEffort: String
+    public var codexStore: String?
+
+    public init(name: String, path: String, accountConfigDir: String?, engine: ProjectNotesEngine = .claude,
+                codexModel: String = "", codexEffort: String = "medium", codexStore: String? = nil) {
         self.name = name
         self.path = path
         self.accountConfigDir = accountConfigDir
+        self.engine = engine
+        self.codexModel = codexModel
+        self.codexEffort = codexEffort
+        self.codexStore = codexStore
     }
 
-    public var accountLabel: String { Fmt.accountLabel(configDir: accountConfigDir) }
+    public var accountLabel: String { engine.accountLabel(accountConfigDir) }
 }
 
 /// A row of "Ultimi 7 giorni".

@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"12345678-4321-4321-4321-123456789abc"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"future_event"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/usr/bin/python3 /tmp/call-notes/scripts/verify_quotes.py --strict minute.md transcript.srt PROVENANCE.md","status":"in_progress"}}
+{"type":"error","message":"Reconnecting"}
+{"type":"turn.completed","usage":{"input_tokens":1234,"cached_input_tokens":432,"output_tokens":91,"reasoning_output_tokens":30}}

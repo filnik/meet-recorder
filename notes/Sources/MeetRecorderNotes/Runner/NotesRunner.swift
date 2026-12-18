@@ -134,7 +134,15 @@ public final class NotesRunner {
             }
         case .running: kind = .interrupted
         case .failed:
-            if error.hasPrefix("Limite di Claude") {
+            if record.failureCode == "codex_binary" {
+                kind = .codexNotFound
+            } else if record.failureCode == "codex_login" {
+                kind = .codexLogin
+            } else if record.failureCode == "codex_isolation" {
+                kind = .codexIsolation
+            } else if record.failureCode == "usage_limit" {
+                kind = .usageLimit(resetsAt: record.resetsAt)
+            } else if error.hasPrefix("Limite di Claude") {
                 kind = .usageLimit(resetsAt: restoredReset(error, ended: record.ended))
             } else if error.hasPrefix("Claude Code non trovato") {
                 kind = .claudeNotFound
@@ -153,7 +161,7 @@ public final class NotesRunner {
             case .quotesFailed: .verify
             default: ready ? .write : .transcribe
             }
-        return .failed(NotesFailure(kind: kind, phase: phase, transcriptReady: ready, logURL: logURL))
+        return .failed(NotesFailure(kind: kind, phase: phase, transcriptReady: ready, logURL: logURL, engine: record.engine))
     }
 
     /// The reset time back from the saved message: "…, riprova alle 14:30" (the day the run ended) or
@@ -177,6 +185,12 @@ public final class NotesRunner {
     }
 
     public var logURL: URL { callFolder.appendingPathComponent(CallFile.log) }
+    private var claudeCheckpoint: URL { callFolder.appendingPathComponent(".claude-answer.json") }
+
+    private struct ClaudeAnswer: Codable {
+        let answer: Data
+        let sessionId: String?
+    }
 
     public var isRunning: Bool {
         if case .running = state { return true }
@@ -210,7 +224,9 @@ public final class NotesRunner {
         guard case .failed(let failure) = state else { return start(.full) }
         switch failure.kind {
         case .minuteFailed, .placementFailed: start(failure.transcriptReady ? .resume : .full)
-        case .quotesFailed, .usageLimit: start(failure.transcriptReady ? .minuteOnly : .full)
+        case .interrupted where failure.transcriptReady && [.verify, .place].contains(failure.phase): start(.resume)
+        case .quotesFailed, .usageLimit, .codexLogin, .codexNotFound, .codexIsolation:
+            start(failure.transcriptReady ? .minuteOnly : .full)
         default: start(.full)
         }
     }
@@ -239,9 +255,11 @@ public final class NotesRunner {
             state = .running(NotesProgress(phase: mode == .full ? .transcribe : .write, startedAt: started))
             let installed = NotesPaths.installed(accountConfigDir: request.accountConfigDir)
             // Older accounts may share the default installation for the helper scripts.
-            paths = FileManager.default.fileExists(atPath: installed.prepareScript) ? installed : .standard
-            let tools = await NotesExecutables.find(home: home, environment: baseEnvironment)
+            paths = request.engine == .codex ? .resources(skill: NotesPaths.codexSkill())
+                : FileManager.default.fileExists(atPath: installed.prepareScript) ? installed : .standard
+            let tools = await NotesExecutables.find(home: home, environment: baseEnvironment, engine: request.engine)
             paths.claude = tools.claude ?? paths.claude
+            paths.codex = tools.codex ?? paths.codex
             paths.python = tools.python ?? paths.python
             if let whisper = tools.whisper, environment["CALL_NOTES_WHISPER"] == nil {
                 environment["CALL_NOTES_WHISPER"] = whisper
@@ -251,8 +269,18 @@ public final class NotesRunner {
             }
             if cancelled { return fail(.interrupted, phase: mode == .full ? .transcribe : .write, transcriptReady: mode != .full) }
         }
-        // Read before this run adds to the log: the answer of the last model run, for `resume`.
-        let previous = mode == .resume ? Self.lastAnswer(log: logURL, claude: paths.claude) : nil
+        // Read the answer for `resume`. Older Claude runs saved it in the log.
+        let previous: (answer: Data, sessionId: String?)?
+        if mode != .resume {
+            previous = nil
+        } else if request.engine == .codex {
+            let id = NotesRunRecord.read(callFolder.appendingPathComponent(CallFile.run))?.sessionId
+            previous = CodexDrafts(call: callFolder).previous(schema: paths.schema, id: id)
+        } else if let saved = CallFolderReader.decode(ClaudeAnswer.self, claudeCheckpoint), saved.sessionId == sessionId {
+            previous = (saved.answer, saved.sessionId)
+        } else {
+            previous = Self.lastAnswer(log: logURL, claude: paths.claude)
+        }
         let name = switch mode {
         case .full: "note"
         case .minuteOnly: "solo minuta"
@@ -275,8 +303,7 @@ public final class NotesRunner {
         await check(data, request: request, environment: environment)
     }
 
-    /// The structured output and session of the last `claude` run in the log, when it ended with one. The drafts in
-    /// `notes-draft/` are that run's: every model run empties the folder before it starts.
+    /// The structured output and session of a Claude run made before answers were saved outside the log.
     static func lastAnswer(log: URL, claude: String) -> (answer: Data, sessionId: String?)? {
         guard let text = try? String(contentsOf: log, encoding: .utf8) else { return nil }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -323,6 +350,7 @@ public final class NotesRunner {
     private func writeMinute(request: NotesRequest, environment: [String: String]) async -> Data? {
         var tracker = PhaseTracker(.write)
         state = .running(NotesProgress(phase: .write, startedAt: started))
+        if request.engine == .codex { return await writeCodex(request: request) }
         let fileManager = FileManager.default
         guard fileManager.isExecutableFile(atPath: paths.claude) else {
             log?.write("! \(paths.claude) non trovato")
@@ -346,11 +374,12 @@ public final class NotesRunner {
         }
         // Drafts of an earlier run must not be placed by this one (prepare.py empties it too, but "minuta" skips it).
         Self.emptyDrafts(callFolder)
+        try? fileManager.removeItem(at: claudeCheckpoint)
         var summary = StreamSummary()
         let outcome = await runProcess(
             paths.claude,
             RunCommand.claudeArguments(callFolder: callFolder.path, schema: schema, config: config),
-            directory: request.projectRoot, environment: environment
+            directory: request.projectRoot, environment: environment, privateOutput: "\(paths.claude) -p <output riservato>"
         ) { line in
             for event in ClaudeStream.parse(line: line) {
                 let known = summary.sessionId != nil
@@ -372,7 +401,106 @@ public final class NotesRunner {
             fail(kind, phase: tracker.current, transcriptReady: true)
             return nil
         }
-        return summary.structuredOutput
+        guard let answer = summary.structuredOutput else { return nil }
+        do {
+            try JSONEncoder().encode(ClaudeAnswer(answer: answer, sessionId: sessionId))
+                .write(to: claudeCheckpoint, options: .atomic)
+        } catch {
+            log?.write("! Esito di Claude non salvato per la ripresa")
+        }
+        return answer
+    }
+
+    private func writeCodex(request: NotesRequest) async -> Data? {
+        let files = FileManager.default
+        let binary = CodexCommands.real(paths.codex)
+        guard files.isExecutableFile(atPath: binary) else {
+            fail(.codexNotFound, phase: .write, transcriptReady: true)
+            return nil
+        }
+
+        let call = CodexCommands.real(callFolder.path)
+        let project = CodexCommands.real(request.projectRoot)
+        let skill = CodexCommands.real((paths.schema as NSString).deletingLastPathComponent)
+        let account = CodexCommands.account(request.accountConfigDir)
+        let store = request.codexCredentialStore ?? .automatic(account: account)
+        var directory: ObjCBool = false
+        guard files.fileExists(atPath: project, isDirectory: &directory), directory.boolValue else {
+            fail(.projectFolderMissing(project), phase: .write, transcriptReady: true)
+            return nil
+        }
+        guard CodexCommands.canIsolate(project: project, call: call, skill: skill, account: account),
+              await CodexCommands.supportsCLI(binary) else {
+            fail(.codexIsolation, phase: .write, transcriptReady: true)
+            return nil
+        }
+        guard files.fileExists(atPath: account) else {
+            fail(.codexLogin, phase: .write, transcriptReady: true)
+            return nil
+        }
+
+        let work = files.temporaryDirectory.appendingPathComponent("meet-recorder-\(UUID().uuidString)")
+        let drafts = CodexDrafts(call: callFolder)
+        do {
+            try files.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        } catch {
+            fail(.codexIsolation, phase: .write, transcriptReady: true)
+            return nil
+        }
+        defer { try? files.removeItem(at: work) }
+        var python: String?
+        if paths.python == "/usr/bin/python3" {
+            let found = try? await NotesExecutables.runProbe("/usr/bin/xcrun", ["--find", "python3"],
+                ["HOME": NSHomeDirectory(), "PATH": CodexCommands.systemPath])
+            python = found?.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if paths.python.hasPrefix("/") {
+            python = paths.python
+        }
+        python = python.map(CodexCommands.real)
+        let prompt: String
+        do {
+            try drafts.prepare()
+            prompt = try CodexCommands.prompt(call: call, project: project, skill: skill, python: python)
+        } catch {
+            log?.write("! Configurazione della fase Codex o cartella delle bozze non valida")
+            fail(.minuteFailed, phase: .write, transcriptReady: true)
+            return nil
+        }
+
+        let cwd = CodexCommands.real(work.path)
+        let args = CodexCommands.arguments(cwd: cwd, call: call, project: project, skill: skill,
+            account: account, result: drafts.result.path, prompt: prompt, store: store,
+            model: request.codexModel, effort: request.codexEffort, binary: binary, python: python)
+        var stream = CodexStream()
+        var tracker = PhaseTracker(.write)
+        let verifier = skill + "/scripts/verify_quotes.py"
+        let outcome = await runProcess(binary, args, directory: cwd,
+            environment: CodexCommands.environment(account: account, home: cwd), privateOutput: "codex exec"
+        ) { line in
+            let phase = stream.add(line, verifier: verifier)
+            if sessionId == nil, let id = stream.id {
+                sessionId = id
+                writeRecord(.running, error: nil)
+            }
+            if tracker.advance(to: phase) {
+                state = .running(NotesProgress(phase: tracker.current, startedAt: started))
+            }
+            if stream.forbiddenTool { child?.terminateTree() }
+        }
+        if let usage = stream.usage {
+            log?.write("Codex · input \(usage.inputTokens) · cache \(usage.cachedInputTokens) · output \(usage.outputTokens) · ragionamento \(usage.reasoningOutputTokens ?? 0)")
+        }
+        if let kind = stream.failure(cancelled: cancelled, missing: outcome.missing, status: outcome.status,
+                                     stderr: outcome.stderr) {
+            fail(kind, phase: tracker.current, transcriptReady: true)
+            return nil
+        }
+        guard let id = stream.id, let answer = try? drafts.accept(schema: paths.schema, id: id) else {
+            log?.write("! Output strutturato o bozze Codex mancanti o non validi")
+            fail(.minuteFailed, phase: tracker.current, transcriptReady: true)
+            return nil
+        }
+        return answer
     }
 
     /// Phase 3, "Controllo", done by the app: its own quote check on the drafts, then place_notes.py, then notes.json and
@@ -390,7 +518,7 @@ public final class NotesRunner {
             fail(.minuteFailed, phase: .write, transcriptReady: true)
             return true
         }
-        if notes.status == .partial { log?.write("la skill ha risposto status partial: \(notes.coverage.note ?? "")") }
+        if notes.status == .partial { log?.write("la skill ha risposto status partial") }
         let drafts = DraftFiles(callFolder: callFolder)
         guard drafts.ready else {
             log?.write("! bozze della minuta o della provenienza mancanti in notes-draft/")
@@ -403,19 +531,18 @@ public final class NotesRunner {
         let outcome = await runProcess(
             "/usr/bin/env",
             [paths.python] + RunCommand.verifyArguments(script: paths.verifyScript, drafts: drafts, transcript: transcript),
-            directory: request.projectRoot, environment: environment
+            directory: request.projectRoot, environment: environment, privateOutput: "verify_quotes.py"
         ) { output += $0 + "\n" }
         if cancelled {
             fail(.interrupted, phase: .verify, transcriptReady: true)
             return true
         }
         let checked = [0, 1].contains(outcome.status) ? VerifyOutput.parse(output) : nil
-        if checked == nil { log?.write("! verify_quotes.py senza esito, resta il conteggio della skill") }
-        let verify = checked ?? notes.verify
-        guard verify.failed == 0 else {
-            log?.write("! \(verify.failed) citazioni delle bozze non tornano con la trascrizione")
+        guard outcome.status == 0, let verify = checked, verify.failed == 0 else {
+            let failed = checked?.failed ?? 0
+            if failed > 0 { log?.write("! \(failed) citazioni delle bozze non tornano con la trascrizione") }
             if rewrite { return false }
-            fail(.quotesFailed(verify.failed), phase: .verify, transcriptReady: true)
+            fail(.quotesFailed(failed), phase: .verify, transcriptReady: true)
             return true
         }
 
@@ -449,6 +576,7 @@ public final class NotesRunner {
             return true
         }
         writeRecord(.done, error: nil, ended: now())
+        if request.engine == .claude { try? FileManager.default.removeItem(at: claudeCheckpoint) }
         log?.write("ok · verifica \(verify.passed) passate, \(verify.failed) fallite · nel progetto: \(minute)")
         state = .done(NotesSummary(notes, fallbackTitle: callFolder.lastPathComponent))
         return true
@@ -496,7 +624,7 @@ public final class NotesRunner {
     }
 
     private func fail(_ kind: NotesFailure.Kind, phase: NotesPhase, transcriptReady: Bool) {
-        let failure = NotesFailure(kind: kind, phase: phase, transcriptReady: transcriptReady, logURL: logURL)
+        let failure = NotesFailure(kind: kind, phase: phase, transcriptReady: transcriptReady, logURL: logURL, engine: request?.engine ?? .claude)
         let account = request?.accountName ?? "claude"
         let message = failure.message(accountName: account, now: now())
         log?.write("! \(message)" + (failure.detail(accountName: account).map { " · \($0)" } ?? ""))
@@ -505,15 +633,26 @@ public final class NotesRunner {
         case .minuteFailed, .quotesFailed, .placementFailed: partial = true
         default: partial = false
         }
-        writeRecord(partial ? .partial : .failed, error: message, ended: now())
+        var reset: Date?
+        let code: String?
+        switch kind {
+        case .codexNotFound: code = "codex_binary"
+        case .codexLogin: code = "codex_login"
+        case .codexIsolation: code = "codex_isolation"
+        case .usageLimit(let date): code = "usage_limit"; reset = date
+        default: code = nil
+        }
+        writeRecord(partial ? .partial : .failed, error: message, ended: now(), failureCode: code, resetsAt: reset)
         state = .failed(failure)
     }
 
-    private func writeRecord(_ recordState: NotesRunRecord.State, error: String?, ended: Date? = nil) {
+    private func writeRecord(_ recordState: NotesRunRecord.State, error: String?, ended: Date? = nil,
+                             failureCode: String? = nil, resetsAt: Date? = nil) {
         guard let request else { return }
         let record = NotesRunRecord(
             sessionId: sessionId ?? "", projectRoot: request.projectRoot, accountConfigDir: request.accountConfigDir,
-            started: started, ended: ended, state: recordState, error: error, log: logURL.path)
+            started: started, ended: ended, state: recordState, error: error, log: logURL.path, engine: request.engine,
+            codexCredentialStore: request.codexCredentialStore, failureCode: failureCode, resetsAt: resetsAt)
         do { try record.write(to: callFolder.appendingPathComponent(CallFile.run)) } catch {
             log?.write("! notes-run.json non scritto: \(error)")
         }
@@ -523,21 +662,23 @@ public final class NotesRunner {
         var status: Int32
         var stderr: String
         var launched: Bool
+        var missing = false
     }
 
     private func runProcess(
         _ executable: String, _ arguments: [String], directory: String?, environment: [String: String],
-        onLine: (String) -> Void
+        privateOutput: String? = nil, onLine: (String) -> Void
     ) async -> Outcome {
         let shown = arguments.map { $0.count > 160 ? "<\($0.count) caratteri>" : $0 }
-        log?.write("$ \(([executable] + shown).joined(separator: " "))")
+        log?.write("$ " + (privateOutput ?? ([executable] + shown).joined(separator: " ")))
         let process: ChildProcess
         do {
             process = try ChildProcess.launch(
                 executable: executable, arguments: arguments, environment: environment, directory: directory)
         } catch {
-            log?.write("! \(error)")
-            return Outcome(status: 127, stderr: "\(error)", launched: false)
+            log?.write(privateOutput.map { "! Avvio di \($0) non riuscito" } ?? "! \(error)")
+            let missing = (error as? ChildProcessError) == .notFound(executable)
+            return Outcome(status: 127, stderr: "\(error)", launched: false, missing: missing)
         }
         child = process
         if cancelled { process.terminateTree() }
@@ -545,14 +686,14 @@ public final class NotesRunner {
         let errors = Task { @MainActor in
             var tail: [String] = []
             for await line in process.stderr {
-                log?.write("stderr: \(line)")
+                if privateOutput == nil { log?.write("stderr: \(line)") }
                 tail.append(line)
                 if tail.count > 40 { tail.removeFirst() }
             }
             return tail.joined(separator: "\n")
         }
         for await line in process.stdout {
-            log?.write(line)
+            if privateOutput == nil { log?.write(line) }
             onLine(line)
         }
         let status = await process.exitStatus()
@@ -563,7 +704,7 @@ public final class NotesRunner {
     }
 }
 
-/// The raw log behind "Mostra log": every line of every process, appended run after run.
+/// The log behind "Mostra log", appended run after run.
 @MainActor
 final class RunLog {
     let url: URL

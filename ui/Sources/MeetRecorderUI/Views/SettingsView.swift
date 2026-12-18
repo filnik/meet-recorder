@@ -4,10 +4,12 @@ import SwiftUI
 /// Settings: projects (name, folder, account), how a recording starts and its mode, the remembered meetings, the
 /// default folder of "Salva…", the quarantine days.
 public struct SettingsView: View {
+    public static let idealSize = CGSize(width: 600, height: 780)
     @Bindable var model: SettingsModel
     let loginItem: LoginItemModel?
     let onAction: ActionSink
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.renderOptions) private var render
 
     public init(model: SettingsModel, loginItem: LoginItemModel? = nil, onAction: ActionSink) {
         self.model = model
@@ -16,8 +18,19 @@ public struct SettingsView: View {
     }
 
     public var body: some View {
+        Group {
+            if render.isStatic {
+                form.frame(width: Self.idealSize.width)
+            } else {
+                ScrollView { form }
+            }
+        }
+        .padding(.top, 20)
+    }
+
+    private var form: some View {
         let p = Palette.of(scheme)
-        VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 16) {
             if let loginItem {
                 section("Generali", note: nil, p) {
                     LoginItemToggle(model: loginItem)
@@ -31,12 +44,20 @@ public struct SettingsView: View {
                     .disabled(model.automaticallyChecksForUpdates == nil)
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     Hairline(color: p.sep).padding(.horizontal, 12)
-                    Button("Riapri configurazione") { onAction(.reopenSetup) }
-                        .buttonStyle(CapsuleButtonStyle())
-                        .padding(.horizontal, 12).padding(.vertical, 10)
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Configurazione iniziale")
+                            Text("Permessi, note e preferenze, un passo alla volta")
+                                .font(.system(size: 11)).foregroundStyle(p.sec)
+                        }
+                        Spacer(minLength: 0)
+                        Button("Riapri configurazione") { onAction(.reopenSetup) }
+                            .buttonStyle(CapsuleButtonStyle())
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
                 }
             }
-            section("Progetti", note: "Il comando delle note parte nella cartella del progetto, con il suo account.", p) {
+            section("Progetti", note: "Scegli il motore e l’account delle note per ogni progetto.", p) {
                 projects(p)
             }
             section("Registrazione", note: nil, p) {
@@ -152,9 +173,10 @@ public struct SettingsView: View {
         }
         .font(.system(size: 13))
         .foregroundStyle(p.fg)
-        .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
-        .frame(width: 600, alignment: .leading)
+        .padding([.horizontal, .bottom], 20)
+        .frame(maxWidth: Self.idealSize.width, alignment: .leading)
         .onChange(of: model.projects) { onAction(.settingsChanged) }
+        .onChange(of: model.codexStores) { onAction(.settingsChanged) }
         .onChange(of: model.defaultSaveFolder) { onAction(.settingsChanged) }
         .onChange(of: model.quarantineDays) { onAction(.settingsChanged) }
         .onChange(of: model.recordingStart) { onAction(.settingsChanged) }
@@ -184,10 +206,28 @@ public struct SettingsView: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 Hairline(color: p.sep)
-                ForEach(model.rememberedMeetings) { meeting in
-                    rememberedRow(meeting, p)
-                    if meeting.id != model.rememberedMeetings.last?.id { Hairline(color: p.sep).padding(.horizontal, 12) }
+                if model.rememberedMeetings.count > 5 {
+                    Group {
+                        if render.isStatic {
+                            rememberedRows(p).fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            ScrollView { rememberedRows(p) }
+                        }
+                    }
+                    .frame(height: 178, alignment: .top)
+                    .clipped()
+                } else {
+                    rememberedRows(p)
                 }
+            }
+        }
+    }
+
+    private func rememberedRows(_ p: Palette) -> some View {
+        VStack(spacing: 0) {
+            ForEach(model.rememberedMeetings) { meeting in
+                rememberedRow(meeting, p)
+                if meeting.id != model.rememberedMeetings.last?.id { Hairline(color: p.sep).padding(.horizontal, 12) }
             }
         }
     }
@@ -247,6 +287,7 @@ public struct SettingsView: View {
                 GridRow {
                     Text("Nome").frame(width: 150, alignment: .leading)
                     Text("Cartella").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Motore").frame(width: 115, alignment: .leading)
                     Text("Account").frame(width: 110, alignment: .leading)
                 }
                 .font(.system(size: 11, weight: .semibold))
@@ -289,7 +330,23 @@ public struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Cartella: \(project.wrappedValue.path)")
+                Picker("Motore", selection: Binding(
+                    get: { project.wrappedValue.engine },
+                    set: { engine in
+                        project.wrappedValue.engine = engine
+                        project.wrappedValue.accountConfigDir = nil
+                    }
+                )) {
+                    ForEach(ProjectNotesEngine.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 115)
                 accountMenu(project, p).frame(width: 110, alignment: .leading)
+            }
+            if project.wrappedValue.engine == .codex {
+                GridRow {
+                    codexOptions(project).gridCellColumns(4)
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -300,22 +357,51 @@ public struct SettingsView: View {
 
     private func accountMenu(_ project: Binding<ProjectSetting>, _ p: Palette) -> some View {
         let current = project.wrappedValue.accountConfigDir
+        let engine = project.wrappedValue.engine
         return NativeMenuButton(
             items: {
-                model.accountChoices.map { dir in
+                let accounts = model.choices(for: engine).map { dir in
                     NativeMenuItem.action(
-                        .monoPair(Fmt.accountLabel(configDir: dir), dir.map { Fmt.tildePath($0) }), checked: dir == current
+                        .monoPair(engine.accountLabel(dir), dir.map { Fmt.tildePath($0) }), checked: dir == current
                     ) { project.wrappedValue.accountConfigDir = dir }
                 }
+                guard engine == .codex else { return accounts }
+                return accounts + [.action("Scegli directory…") {
+                    ProjectFolderPicker.choose(start: current ?? "~/.codex") { path in
+                        let canonical = model.codexAccountKey(path)
+                        if !model.codexDirectories.contains(canonical) { model.codexDirectories.append(canonical) }
+                        project.wrappedValue.accountConfigDir = canonical
+                    }
+                }]
             },
             style: TextButtonStyle(color: p.fg)
         ) {
             HStack(spacing: 5) {
-                Text(Fmt.accountLabel(configDir: current)).font(.mono(12))
+                Text(engine.accountLabel(current)).font(.mono(12))
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.sec)
             }
         }
-        .accessibilityLabel("Account: \(Fmt.accountLabel(configDir: current))")
+        .accessibilityLabel("Account: \(engine.accountLabel(current))")
+    }
+
+    private func codexOptions(_ project: Binding<ProjectSetting>) -> some View {
+        let key = model.codexAccountKey(project.wrappedValue.accountConfigDir)
+        return HStack(spacing: 12) {
+            TextField("Modello predefinito di Codex", text: project.codexModel)
+                .accessibilityLabel("Modello Codex")
+            Picker("Ragionamento", selection: project.codexEffort) {
+                ForEach(["minimal", "low", "medium", "high", "xhigh"], id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Credenziali", selection: Binding(
+                get: { model.codexStores[key] ?? "automatic" },
+                set: { model.codexStores[key] = $0 == "automatic" ? nil : $0 }
+            )) {
+                Text("Automatico").tag("automatic")
+                Text("File").tag("file")
+                Text("Portachiavi").tag("keyring")
+            }
+        }
+        .font(.system(size: 11))
     }
 
     private func stepButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -330,8 +416,7 @@ public struct SettingsView: View {
     private func addProject() {
         ProjectFolderPicker.choose(start: NSHomeDirectory() + "/Documents/projects") { path in
             let project = ProjectSetting(name: (path as NSString).lastPathComponent, path: path, accountConfigDir: nil)
-            model.projects.append(project)
-            model.selection = project.id
+            model.selection = model.addProject(project)
         }
     }
 

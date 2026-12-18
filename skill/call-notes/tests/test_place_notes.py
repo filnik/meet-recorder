@@ -261,6 +261,32 @@ class PlaceNotes(unittest.TestCase):
         self.assertEqual(self.run_place()[0], 0)
         self.assertTrue((self.folder / "notes-placed.json").exists())
 
+    def test_an_edit_after_preflight_keeps_the_edit_and_rolls_back_earlier_replacements(self):
+        self.assertEqual(self.run_place()[0], 0)
+        record = (self.folder / "notes-placed.json").read_text()
+        self.draft("minute.md", "# second run\n")
+        self.draft("PROVENANCE.md", "second provenance\n")
+        spec = importlib.util.spec_from_file_location("place_notes_under_test", str(PLACE))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        provenance = self.media / "PROVENANCE.md"
+        real_keep = module.keep
+
+        def keep(dest):
+            backup = real_keep(dest)
+            if Path(dest) == provenance:
+                self.assertEqual(self.minute.read_text(), "# second run\n")
+                provenance.write_text("editor change\n")
+            return backup
+
+        with mock.patch.object(module, "keep", keep), \
+                mock.patch.dict(os.environ, {"MEET_RECORDER_CALL_FOLDER": str(self.folder)}):
+            with self.assertRaisesRegex(module.PlaceError, "not overwriting files"):
+                module.place(self.folder)
+        self.assertEqual(self.minute.read_text(), "# minute\n")
+        self.assertEqual(provenance.read_text(), "editor change\n")
+        self.assertEqual((self.folder / "notes-placed.json").read_text(), record)
+
     def test_a_rename_that_fails_halfway_puts_back_the_files_already_replaced_and_keeps_the_record(self):
         self.assertEqual(self.run_place()[0], 0)
         record = (self.folder / "notes-placed.json").read_text()

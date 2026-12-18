@@ -2,7 +2,23 @@ import Foundation
 import Observation
 
 public enum SetupStep: String, CaseIterable, Codable, Sendable {
-    case welcome, screen, microphone, notifications, tools, model, skill, projects, preferences, finish
+    case screen, microphone, notifications, tools, projects, preferences
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let saved = try container.decode(String.self)
+        switch saved {
+        case "welcome": self = .screen
+        case "model": self = .tools
+        case "skill": self = .projects
+        case "finish": self = .preferences
+        default:
+            guard let step = Self(rawValue: saved) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown setup step: \(saved)")
+            }
+            self = step
+        }
+    }
 
     public var permission: PermissionKind? {
         switch self {
@@ -13,18 +29,17 @@ public enum SetupStep: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    var isNotesStep: Bool { [.tools, .model, .skill, .projects].contains(self) }
+    public var isNotesStep: Bool { self == .tools || self == .projects }
 }
 
-/// The checkpoint changes only on navigation or a transition in a macOS grant.
+/// The saved position, notes branch and pending screen-permission restart.
 public struct SetupState: Equatable, Codable, Sendable {
     public private(set) var step: SetupStep
     public private(set) var includesNotes: Bool
     public private(set) var completed = false
     public private(set) var restartRequired = false
-    private var grants: Set<PermissionKind> = []
 
-    public init(step: SetupStep = .welcome, includesNotes: Bool = true) {
+    public init(step: SetupStep = .screen, includesNotes: Bool = true) {
         self.includesNotes = includesNotes
         self.step = !includesNotes && step.isNotesStep ? .preferences : step
     }
@@ -33,7 +48,7 @@ public struct SetupState: Equatable, Codable, Sendable {
     public var position: Int { (steps.firstIndex(of: step) ?? 0) + 1 }
 
     public mutating func advance() {
-        if step == .finish { completed = true }
+        if step == .preferences { completed = true }
         else { step = steps[position] }
     }
 
@@ -48,43 +63,37 @@ public struct SetupState: Equatable, Codable, Sendable {
         step = .preferences
     }
 
-    public mutating func reopen() {
-        guard completed else { return }
-        completed = false
+    public mutating func enableNotes() {
+        guard step == .preferences, !includesNotes else { return }
         includesNotes = true
-        step = .welcome
+        step = .tools
     }
+
+    public mutating func reopen() { completed = false }
 
     public mutating func requireRestart(_ required: Bool) { restartRequired = required }
-
-    /// Missing entries are unknown. Only a permission observed as granted can trigger reopening.
-    @discardableResult
-    public mutating func observe(_ statuses: [PermissionKind: PermissionStatus]) -> Bool {
-        let revoked = SetupStep.allCases.first { step in
-            guard let kind = step.permission, let status = statuses[kind] else { return false }
-            return status != .granted && grants.contains(kind)
-        }
-        for (kind, status) in statuses {
-            if status == .granted { grants.insert(kind) }
-            else { grants.remove(kind) }
-        }
-        if statuses[.screenRecording] == .granted { restartRequired = false }
-        guard let revoked else { return false }
-        if revoked == .screen { restartRequired = false }
-        completed = false
-        step = revoked
-        return true
-    }
 }
 
 public enum SetupTool: String, CaseIterable, Identifiable, Sendable {
-    case claude, account, whisper, python
+    case claude, account, codex, codexAccount, whisper, python
     public var id: Self { self }
+
+    public var installationCommand: String? {
+        switch self {
+        case .claude: "curl -fsSL https://claude.ai/install.sh | bash"
+        case .codex: "brew install --cask codex"
+        case .whisper: "brew install whisper-cpp"
+        case .python: "brew install python"
+        case .account, .codexAccount: nil
+        }
+    }
 
     var title: String {
         switch self {
         case .claude: "Claude Code"
         case .account: "Accesso a Claude"
+        case .codex: "Codex CLI"
+        case .codexAccount: "Accesso a Codex"
         case .whisper: "whisper.cpp"
         case .python: "Python 3"
         }
@@ -95,12 +104,39 @@ public enum SetupCheck: Equatable, Sendable {
     case checking, ready, missing, unverified, failed
 }
 
+struct SetupAccount: Hashable {
+    let engine: ProjectNotesEngine
+    let directory: String?
+}
+
+public struct SetupDownloadProgress: Equatable, Sendable {
+    public let name: String
+    public let written: Int64
+    public let total: Int64
+
+    public init(name: String, written: Int64 = 0, total: Int64 = 0) {
+        self.name = name
+        self.written = written
+        self.total = total
+    }
+
+    public var fraction: Double? {
+        total > 0 ? min(max(Double(written) / Double(total), 0), 1) : nil
+    }
+}
+
 public enum SetupDownloadState: Equatable, Sendable {
-    case missing, downloading(name: String, fraction: Double?), ready(vadUnavailable: Bool), offline, failed
+    public static let speechFile = "ggml-large-v3-turbo-q5_0.bin"
+    public static let vadFile = "ggml-silero-v6.2.0.bin"
+
+    case missing, downloading(SetupDownloadProgress), cancelling, cancelled(written: Int64)
+    case ready(vadUnavailable: Bool), cached(vadUnavailable: Bool), offline, failed
 
     public var isReady: Bool {
-        if case .ready = self { return true }
-        return false
+        switch self {
+        case .ready, .cached: true
+        default: false
+        }
     }
 }
 
@@ -116,7 +152,7 @@ public struct SetupSkillLocation: Identifiable, Equatable, Sendable {
 }
 
 public enum SetupAction: Equatable, Sendable {
-    case back, next, skipNotes, recheck, download, cancelDownload, copySkill
+    case back, next, skipNotes, enableNotes, recheck, download, cancelDownload, copySkill
     case copyCommand(SetupTool, account: String?)
     case screenEnabled, relaunch
 }
@@ -128,20 +164,71 @@ public final class SetupModel {
     public var requesting: PermissionKind?
     public var tools: [SetupTool: SetupCheck] = [:]
     public var download: SetupDownloadState = .missing
+    public var toolDetails: [SetupTool: String] = [:]
+    public var claudeLoginCommands: [String: String] = [:]
+    public var codexLoginCommands: [String: String] = [:]
+    public var copiedSkillPaths: Set<String> = []
     public var skills: [SetupSkillLocation] = []
     public var copyingSkill = false
     public var unavailableProjects: Set<UUID> = []
     public var accountChecks: [String: SetupCheck] = [:]
+    public var codexAccountChecks: [String: SetupCheck] = [:]
     public var cannotRelaunch = false
 
     public init(state: SetupState = SetupState()) { self.state = state }
 
     public func permission(_ kind: PermissionKind) -> PermissionStatus { permissions[kind] ?? .notDetermined }
-    public func account(_ dir: String?) -> SetupCheck { accountChecks[dir ?? ""] ?? .checking }
+    public func account(_ dir: String?, engine: ProjectNotesEngine = .claude) -> SetupCheck {
+        checks(for: engine)[dir ?? ""] ?? .checking
+    }
 
-    public var toolsReady: Bool {
-        [.claude, .whisper, .python].allSatisfy { tools[$0] == .ready }
-            && ![SetupCheck.checking, .failed].contains(tools[.account] ?? .checking)
+    public func loginCommand(_ dir: String?, engine: ProjectNotesEngine) -> String? {
+        let commands = engine == .codex ? codexLoginCommands : claudeLoginCommands
+        return commands[dir ?? ""]
+    }
+
+    public var preferredEngine: ProjectNotesEngine {
+        ProjectNotesEngine.allCases.first { engine in
+            engineInstalled(engine) && checks(for: engine).values.contains(.ready)
+        } ?? ProjectNotesEngine.allCases.first(where: engineInstalled) ?? .claude
+    }
+
+    public func readyAccount(for engine: ProjectNotesEngine, in settings: SettingsModel) -> String? {
+        settings.choices(for: engine).first { account($0, engine: engine) == .ready } ?? nil
+    }
+
+    public func projectReady(_ project: ProjectSetting) -> Bool {
+        !unavailableProjects.contains(project.id) && account(project.accountConfigDir, engine: project.engine) == .ready
+    }
+
+    public func engineReady(_ engine: ProjectNotesEngine) -> Bool {
+        engineInstalled(engine) && account(nil, engine: engine) == .ready
+    }
+
+    private func engineInstalled(_ engine: ProjectNotesEngine) -> Bool {
+        let binary: SetupTool = engine == .codex ? .codex : .claude
+        return tools[binary] == .ready
+    }
+
+    public func toolsReady(in settings: SettingsModel) -> Bool {
+        guard [.whisper, .python].allSatisfy({ tools[$0] == .ready }) else { return false }
+        return ProjectNotesEngine.allCases.contains { engine in
+            engineInstalled(engine) && (engineReady(engine) || settings.choices(for: engine).contains { $0 != nil })
+        }
+    }
+
+    func projectAccountsNeedingAttention(_ projects: [ProjectSetting]) -> [SetupAccount] {
+        var seen = Set<SetupAccount>()
+        return projects.compactMap { project in
+            let key = SetupAccount(engine: project.engine, directory: project.accountConfigDir)
+            let check = account(key.directory, engine: key.engine)
+            guard check != .ready, check != .checking, seen.insert(key).inserted else { return nil }
+            return key
+        }
+    }
+
+    private func checks(for engine: ProjectNotesEngine) -> [String: SetupCheck] {
+        engine == .codex ? codexAccountChecks : accountChecks
     }
 
     public var skillsReady: Bool { !skills.isEmpty && skills.allSatisfy { $0.check == .ready } }

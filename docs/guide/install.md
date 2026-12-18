@@ -37,7 +37,7 @@ The build is never notarized: the script signs with the hardened runtime and no 
 
 ## First launch
 
-On first launch, **Configura Meet Recorder** opens under the menu bar near the app’s icon. It explains each permission before **Avanti** asks macOS for it. **Indietro** returns to the previous step. Close the window at any point to keep your place.
+Meet Recorder opens setup under the menu bar the first time it runs. It explains each permission before **Avanti** asks macOS for it. **Indietro** returns to the previous step. Close the window at any point and resume from **Impostazioni… → Generali → Riapri configurazione**. From the second launch onward, including after updating an installation with saved setup progress, open setup from Settings.
 
 | Step | What it enables | If denied |
 |---|---|---|
@@ -45,13 +45,15 @@ On first launch, **Configura Meet Recorder** opens under the menu bar near the a
 | **Microfono** | Your voice on the **Tu** track | The microphone track stays silent. |
 | **Notifiche** | Alerts such as **Call rilevata** and **Registrazione avviata** in **Normale** | You can still answer the recording prompt from the menu or the floating panel. |
 
-**Apri Impostazioni di Sistema** opens the pane for the denied permission. If macOS needs a restart after you enable screen recording, use **Ho attivato il permesso** and **Esci e riapri**. Meet Recorder restarts and checks that permission again. Revoking a permission you previously granted brings its step back.
+**Apri Impostazioni di Sistema** opens the pane for the denied permission. If macOS needs a restart after you enable screen recording, use **Ho attivato il permesso** and **Esci e riapri**, then resume setup from Settings. If the screen recording permission is revoked later, the menu bar popover shows a warning with the same link to System Settings.
 
-**Prepara le note** checks for Claude Code, whisper.cpp and Python 3.9 or later. Copy any missing tool’s command and run it in Terminal, then click **Ricontrolla**. The account check looks for the account’s configuration directory. Open Claude in Terminal and use `/login` to verify access. **Scarica modello** downloads about 550 MB into `~/.cache/whisper.cpp/models/` and can be cancelled. **Copia la skill** installs the bundled copy in the displayed account directories, such as `~/.claude/skills/call-notes` and `~/.claude-work/skills/call-notes`, and preserves existing copies and links. Add a project folder and choose its account to finish setting up notes.
+**Prepara le note** checks whisper.cpp, Python 3.9 or later and the default account for each engine (Claude Code and Codex CLI). One engine with a verified account is enough. The default transcription model downloads automatically on this page into `~/.cache/whisper.cpp/models/` (about 550 MB). **Annulla** and **Solo registrazione, le note dopo** stop the transfer and delete partial files. Use **Riprova** to restart a cancelled or failed transfer. To install or sign in to a tool, copy its command into Terminal and click **Ricontrolla** afterward.
 
-Choose **Solo registrazione, le note dopo** to go straight to preferences. Choose your recording mode, end-of-call behavior, login item and update checks, then click **Fine**. To return to setup, choose **Impostazioni… → Generali → Riapri configurazione**.
+In **Progetti**, add a project folder and choose its engine and account. Each row shows the account status. If projects share an account that needs sign-in, its instructions appear once below the table. Use **Copia la skill** if the selected account needs a copy of the bundled skill. The app preserves existing copies and links. Codex uses the shared location under `~/Library/Application Support/MeetRecorder/skills/call-notes`.
 
-macOS asks for iTerm2 automation the first time you choose **Apri in iTerm** or **Continua in Claude**. Find it under **System Settings → Privacy & Security → Automation**.
+**Solo registrazione, le note dopo** takes you straight to **Preferenze**. Choose your recording mode, end-of-call behavior, login item and update checks, then click **Fine**.
+
+macOS asks for iTerm2 automation the first time you choose **Apri in iTerm**, **Continua in Claude**, or **Continua in Codex**. Find it under **System Settings → Privacy & Security → Automation**.
 
 The global shortcuts (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>) need no Accessibility or Input Monitoring permission.
 

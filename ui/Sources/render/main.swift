@@ -372,39 +372,171 @@ render("settings-discreet") {
         SettingsView(model: MockData.settings(recordingMode: .discreet, autoClose: false, rememberedMeetings: []), onAction: ignore)
     }
 }
-let setupIcon = CommandLine.arguments.dropFirst(2).first.flatMap { NSImage(contentsOfFile: $0) }
-for step in SetupStep.allCases {
-    render("setup-\(step.rawValue)") {
+render("settings-13-inch") {
+    WindowScene(title: "Impostazioni") {
+        SettingsView(model: MockData.settings(), loginItem: LoginItemModel(service: RenderLoginItem(.enabled)), onAction: ignore)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: SettingsView.idealSize.width, height: 740, alignment: .top)
+            .clipped()
+    }
+}
+render("settings-remembered-many") {
+    WindowScene(title: "Impostazioni") {
+        let meetings = (1...15).map { index in
+            RememberedMeetingRow(id: "example-\(index)", name: "Riunione di prova \(index)", code: nil,
+                                 mode: index.isMultiple(of: 2) ? .normal : .discreet)
+        }
+        let model = SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: "/tmp/video-di-prova",
+                                  quarantineDays: 7, rememberedMeetings: meetings)
+        SettingsView(model: model, loginItem: LoginItemModel(service: RenderLoginItem(.enabled)), onAction: ignore)
+    }
+}
+@MainActor private final class RenderLoginItem: LoginItemService {
+    var status: LoginItemStatus
+    let fails: Bool
+
+    init(_ status: LoginItemStatus, fails: Bool = false) {
+        self.status = status
+        self.fails = fails
+    }
+
+    func register() throws {
+        if fails { throw CocoaError(.featureUnsupported) }
+        status = .enabled
+    }
+
+    func unregister() { status = .disabled }
+    func openApprovalSettings() {}
+}
+
+@MainActor private func setupFrame(
+    _ name: String, _ step: SetupStep, notes: Bool = true, large: Bool = false,
+    login: LoginItemStatus = .enabled, loginError: Bool = false,
+    configure: (SetupModel, SettingsModel) -> Void = { _, _ in }
+) {
+    render("setup-\(name)") {
         WindowScene(title: "Meet Recorder") {
-            let model = SetupModel(state: SetupState(step: step))
+            let model = SetupModel(state: SetupState(step: step, includesNotes: notes))
             let settings = MockData.settings()
-            let project = ProjectSetting(name: "helios-product", path: "~/Documents/projects/helios-product",
-                                         accountConfigDir: "~/.claude-work")
-            settings.projects = step == .projects ? [] : [project]
-            settings.accountChoices = [nil, "~/.claude-work"]
-            settings.automaticallyChecksForUpdates = false
-            model.tools = [.claude: .ready, .account: .unverified, .whisper: .missing, .python: .ready]
-            model.accountChecks = ["": .unverified, "~/.claude-work": .unverified]
-            model.download = .downloading(name: "Modello di trascrizione", fraction: 0.64)
-            model.skills = [SetupSkillLocation(path: "~/.claude/skills/call-notes", check: .missing),
-                            SetupSkillLocation(path: "~/.claude-work/skills/call-notes", check: .missing)]
-            return SetupView(model: model, settings: settings, appIcon: setupIcon, onAction: ignore)
+            let loginItem = LoginItemModel(service: RenderLoginItem(login, fails: loginError))
+            if loginError { loginItem.setEnabled(true) }
+            settings.projects = [ProjectSetting(name: "progetto-esempio", path: "~/Documents/projects/progetto-esempio",
+                                                accountConfigDir: "~/.claude-demo")]
+            settings.accountChoices = [nil, "~/.claude-demo"]
+            settings.automaticallyChecksForUpdates = true
+            model.permissions = Dictionary(uniqueKeysWithValues: PermissionKind.allCases.map { ($0, .granted) })
+            if let kind = step.permission { model.permissions[kind] = .notDetermined }
+            model.tools = [.claude: .ready, .account: .ready, .codex: .ready, .codexAccount: .ready,
+                           .whisper: .ready, .python: .ready]
+            model.toolDetails = [.claude: "~/.local/bin/claude", .codex: "/opt/homebrew/bin/codex",
+                                 .whisper: "/opt/homebrew/bin/whisper-cli", .python: "/opt/homebrew/bin/python3"]
+            model.accountChecks = ["": .ready, "~/.claude-demo": .ready]
+            model.codexAccountChecks = ["": .ready]
+            model.claudeLoginCommands = ["": "claude", "~/.claude-demo": "CLAUDE_CONFIG_DIR=~/.claude-demo claude"]
+            model.codexLoginCommands = ["": "env -u CODEX_API_KEY -u OPENAI_API_KEY CODEX_HOME=~/.codex codex login"]
+            model.download = .cached(vadUnavailable: false)
+            model.skills = [SetupSkillLocation(path: "~/.claude/skills/call-notes", check: .ready)]
+            configure(model, settings)
+            return SetupView(model: model, settings: settings, loginItem: loginItem, onAction: ignore)
+                .environment(\.dynamicTypeSize, large ? .accessibility3 : .large)
         }
     }
 }
 
-render("setup-screen-resumed") {
-    WindowScene(title: "Meet Recorder") {
-        let model = SetupModel(state: SetupState(step: .screen))
-        model.permissions[.screenRecording] = .granted
-        return SetupView(model: model, settings: MockData.settings(), onAction: ignore)
+for (step, key, kind) in [(SetupStep.screen, "screen", PermissionKind.screenRecording),
+                          (.microphone, "mic", .microphone), (.notifications, "notif", .notifications)] {
+    setupFrame("\(key)-ready", step)
+    setupFrame("\(key)-waiting", step) { model, _ in model.requesting = kind }
+    setupFrame("\(key)-denied", step) { model, _ in model.permissions[kind] = .denied }
+    setupFrame("\(key)-granted", step) { model, _ in
+        model.permissions[kind] = .granted
+    }
+}
+setupFrame("screen-relaunch", .screen) { model, _ in
+    model.permissions[.screenRecording] = .denied
+    model.state.requireRestart(true)
+}
+setupFrame("screen-large", .screen, large: true)
+
+setupFrame("tools-ready", .tools)
+setupFrame("tools", .tools) { model, _ in
+    model.tools[.whisper] = .missing
+    model.toolDetails[.whisper] = nil
+}
+setupFrame("tools-missing", .tools) { model, _ in
+    for tool in SetupTool.allCases { model.tools[tool] = .missing }
+    model.toolDetails = [:]
+    model.accountChecks = ["": .missing, "~/.claude-demo": .missing]
+    model.codexAccountChecks = ["": .missing]
+}
+setupFrame("tools-checking", .tools) { model, _ in
+    for tool in SetupTool.allCases { model.tools[tool] = .checking }
+    model.toolDetails = [:]
+}
+setupFrame("tools-login", .tools) { model, _ in
+    model.tools[.account] = .missing
+    model.accountChecks[""] = .missing
+}
+setupFrame("tools-failed", .tools) { model, _ in model.tools[.whisper] = .failed }
+setupFrame("tools-codex", .tools) { model, _ in
+    model.tools[.account] = .missing
+    model.accountChecks = ["": .missing, "~/.claude-demo": .missing]
+}
+
+for (name, state) in [
+    ("ready", SetupDownloadState.missing),
+    ("download", .downloading(.init(name: SetupDownloadState.speechFile, written: 339_000_000, total: 547_000_000))),
+    ("indeterminate", .downloading(.init(name: SetupDownloadState.speechFile, written: 339_000_000))),
+    ("cancelling", .cancelling), ("cancelled", .cancelled(written: 339_000_000)),
+    ("cached", .cached(vadUnavailable: false)), ("done", .ready(vadUnavailable: false)),
+    ("without-vad", .ready(vadUnavailable: true)), ("offline", .offline), ("failed", .failed)
+] {
+    setupFrame("tools-model-\(name)", .tools) { model, _ in model.download = state }
+}
+
+for (name, check) in [("missing", SetupCheck.missing), ("copying", .missing), ("invalid", .failed)] {
+    setupFrame("projects-skill-\(name)", .projects) { model, _ in
+        model.skills[0].check = check
+        model.copyingSkill = name == "copying"
     }
 }
 
-render("setup-finish-recording-only") {
-    WindowScene(title: "Meet Recorder") {
-        SetupView(model: SetupModel(state: SetupState(step: .finish, includesNotes: false)),
-                  settings: MockData.settings(recordingMode: .discreet), appIcon: setupIcon, onAction: ignore)
+setupFrame("projects-empty", .projects) { _, settings in settings.projects = [] }
+setupFrame("projects-ready", .projects)
+setupFrame("projects-notfound", .projects) { model, settings in
+    model.unavailableProjects = Set(settings.projects.map(\.id))
+}
+for (name, check) in [("shared-signed-out", SetupCheck.missing), ("shared-ready", .ready)] {
+    setupFrame("projects-\(name)", .projects) { model, settings in
+        settings.projects.append(ProjectSetting(name: "orbit-app", path: "~/Documents/projects/orbit-app",
+                                                accountConfigDir: "~/.claude-demo"))
+        model.accountChecks["~/.claude-demo"] = check
+    }
+}
+setupFrame("projects-long", .projects) { _, settings in
+    let names = ["progetto-esempio", "progetto-esempio", "跨语言项目资料", "trascrizionechiamatecommercialieuropa2026", "onboarding", "orbit-app"]
+    settings.projects = (0..<14).map { index in
+        let name = names[index % names.count]
+        return ProjectSetting(name: name, path: "~/Documents/projects/area-\(index)/materiali/fase-2026/\(name)",
+                       accountConfigDir: index.isMultiple(of: 2) ? "~/.claude-demo" : nil)
+    }
+}
+
+setupFrame("preferences", .preferences)
+setupFrame("prefs-new", .preferences, login: .disabled) { _, settings in settings.automaticallyChecksForUpdates = false }
+setupFrame("prefs-discreta", .preferences) { _, settings in settings.recordingMode = .discreet }
+setupFrame("prefs-autoclose-off", .preferences) { _, settings in settings.autoClose = false }
+setupFrame("prefs-login-approval", .preferences, login: .requiresApproval)
+setupFrame("prefs-login-error", .preferences, login: .disabled, loginError: true)
+setupFrame("prefs-large", .preferences, large: true) { _, settings in settings.recordingMode = .discreet }
+setupFrame("short-preferences", .preferences, notes: false)
+
+setupFrame("prefs-automatico", .preferences) { _, settings in
+    settings.recordingStart = .automatic
+}
+render("setup-settings-reopen") {
+    WindowScene(title: "Impostazioni") {
+        SettingsView(model: MockData.settings(), loginItem: LoginItemModel(service: RenderLoginItem(.enabled)), onAction: ignore)
     }
 }
 

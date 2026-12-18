@@ -56,7 +56,7 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
      at every run, so a draft of an earlier run is never placed by this one. The app empties it again before every
      model run of step 2, which "Riprova la minuta" starts without `prepare.py`; a retry that only checks and places
      the drafts of the last run keeps them.
-2. **Scrivo le note.** The app runs `claude -p "/call-notes <call folder>"`.
+2. **Scrivo le note.** With Claude, the app runs `claude -p "/call-notes <call folder>"`. With Codex it runs the pipeline below.
    - Run configuration:
      - cwd = `project_root`;
      - env `CLAUDE_CONFIG_DIR` = `account_config_dir` when set;
@@ -108,7 +108,7 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
      placed minute is the one planned in `prepared.json` (`outputs.minute`) with the fingerprint recorded in
      `notes-placed.json`; otherwise it ends as `partial`. The model's own `status` is only logged.
 
-The skill never applies anything. Applying the proposals happens only in "Continua in Claude":
+The skill never applies anything. Applying the proposals happens only when the user resumes in Claude or Codex and explicitly agrees:
 - cwd = `project_root`;
 - `CLAUDE_CONFIG_DIR` as above;
 - `claude --resume <session_id>` in a new iTerm tab (a new window when none is open), opened with AppleScript
@@ -151,3 +151,13 @@ The meetings dir and media dir come from the project's `.claude/config/project.j
 
 ## Copy
 Italian UI. Project names in screenshots and fixtures are the fake ones (helios-product, fieldnote-crm, Orbit Daily).
+
+### Codex pipeline
+
+`notes-request.json` can add `notes_engine`, `codex_credential_store`, `codex_model` and `codex_effort`.
+`notes-run.json` may include the engine, backend, a stable failure code and reset date. Missing engine means Claude.
+`codex exec --json --output-schema <notes.schema.json> --output-last-message <draft result>` emits a thread ID,
+progress events and turn usage. A successful turn and locally validated result are required before the app verifies
+draft quotes. For Codex this verification must succeed independently of the model’s count. A private checkpoint
+binds the answer and drafts to the same thread for placement retries. `codex resume <id>` uses the recorded
+`CODEX_HOME` and credential backend. The session persists for this handoff.

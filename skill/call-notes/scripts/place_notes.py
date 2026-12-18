@@ -33,6 +33,11 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def conflict_error(paths):
+    return PlaceError("not overwriting files that differ from the drafts and were not placed by this tool:\n  "
+                      + "\n  ".join(paths))
+
+
 def inside(real, root_real):
     return real == root_real or real.startswith(root_real + os.sep)
 
@@ -155,19 +160,20 @@ def place(folder):
         plan.append((key, source, outputs[key]))
 
     conflicts = []
+    preflight = {}
     for key, source, dest in plan:
         if not os.path.exists(dest):
             continue
         if not os.path.isfile(dest):
             raise PlaceError("not a file: %s" % dest)
-        same = digest(source) == digest(dest)
+        preflight[dest] = digest(dest)
+        same = digest(source) == preflight[dest]
         # A file this script placed earlier and nobody changed since may be replaced by a newer run's draft.
-        mine = placed_before.get(dest) == digest(dest)
+        mine = placed_before.get(dest) == preflight[dest]
         if not same and not mine:
             conflicts.append(dest)
     if conflicts:
-        raise PlaceError("not overwriting files that differ from the drafts and were not placed by this tool:\n  "
-                         + "\n  ".join(conflicts))
+        raise conflict_error(conflicts)
 
     # The files and the new record are written under temporary names first; then the files take their names and the
     # record comes last. A failure anywhere puts back the files already replaced, so the project and the record stay
@@ -185,6 +191,14 @@ def place(folder):
             backup = keep(dest)
             if backup:
                 kept.append(backup)
+            try:
+                current = digest(dest)
+            except FileNotFoundError:
+                current = None
+            except OSError:
+                raise conflict_error([dest]) from None
+            if current != preflight.get(dest):
+                raise conflict_error([dest])
             os.replace(tmp, dest)
             swapped.append((dest, backup))
         for key, source, dest in plan:

@@ -1,4 +1,5 @@
 import Foundation
+import MeetRecorderNotes
 import MeetRecorderUI
 import Testing
 @testable import MeetRecorderIntegration
@@ -18,6 +19,202 @@ struct SetupResourcesTests {
         try handle.truncate(atOffset: size)
     }
 
+    @MainActor
+    @Test(arguments: [SetupStep.tools, .projects])
+    func restoredNotesStepChecksOnlyTheAccountsItNeeds(step: SetupStep) async throws {
+        let root = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                appropriateFor: FileManager.default.temporaryDirectory, create: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try JSONEncoder().encode(SetupState(step: step)), forKey: "setupCheckpoint")
+        let claude = root.appendingPathComponent(".local/bin/claude")
+        try FileManager.default.createDirectory(at: claude.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/bin/sh\necho '{\"loggedIn\":true}'\n".write(to: claude, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
+        let cache = SetupModelCache(home: root, environment: [:]) { _, _, _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        let flow = SetupFlow(defaults: defaults, cache: cache, findTools: {
+            await NotesExecutables.find(home: root.path, environment: [:], engine: .claude,
+                isExecutable: { $0 == claude.path }, run: { _, _, _ in "" })
+        })
+        let account = root.appendingPathComponent("account")
+        let skill = SetupSkill(source: try makeSkill(in: root), home: root)
+        let destination = skill.destination(account: account.path)
+        try #require(skill.install(destination) == .ready)
+        let ready = ProjectSetting(name: "Esempio", path: root.path, accountConfigDir: account.path)
+        let missing = ProjectSetting(name: "Assente", path: root.appendingPathComponent("absent").path,
+                                     accountConfigDir: account.path)
+        let settings = SettingsModel(projects: [ready, missing], accountChoices: [account.path],
+                                     defaultSaveFolder: root.path, quarantineDays: 7)
+        settings.codexAccountChoices = []
+        #expect(flow.model.state.step == step)
+        flow.reopen(settings: settings, shell: RecordingShell())
+        try #require(flow.model.tools[.claude] == .checking)
+        let deadline = Date().addingTimeInterval(5)
+        while flow.model.tools[.claude] == .checking && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(flow.model.tools[.claude] == .ready)
+        #expect(flow.model.account(nil) == .ready)
+        if step == .projects {
+            #expect(flow.model.account(account.path) == .ready)
+            #expect(flow.model.skills == [.init(path: destination.standardizedFileURL.path, check: .ready)])
+            #expect(flow.model.unavailableProjects == [missing.id])
+            #expect(flow.model.projectReady(ready) && !flow.model.projectReady(missing))
+        } else {
+            #expect(Set(flow.model.accountChecks.keys) == [""])
+        }
+    }
+
+    @MainActor
+    @Test func setupOpensOnlyOnceAndManualOpenResumesAfterClosing() async throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shell = RecordingShell()
+        let settings = MockData.settings()
+        var permissions: [PermissionKind: PermissionStatus] = [.screenRecording: .granted]
+        let flow = SetupFlow(defaults: defaults, readPermissions: { _ in permissions })
+        await flow.refresh(settings: settings, shell: shell, openAtLaunch: false)
+        #expect(shell.setups == 0)
+        await flow.refresh(settings: settings, shell: shell, openAtLaunch: true)
+        #expect(shell.setups == 1)
+        // A restart before any interaction must also recognize the checkpoint.
+        let untouched = SetupFlow(defaults: defaults, readPermissions: { _ in permissions })
+        await untouched.refresh(settings: settings, shell: shell, openAtLaunch: true)
+        #expect(shell.setups == 1)
+        flow.handle(.next, settings: settings, shell: shell)
+        #expect(flow.model.state.step == .microphone)
+        flow.windowClosed()
+
+        let restarted = SetupFlow(defaults: defaults, readPermissions: { _ in permissions })
+        await restarted.refresh(settings: settings, shell: shell, openAtLaunch: true)
+        #expect(shell.setups == 1)
+        permissions[.screenRecording] = .denied
+        await restarted.refresh(settings: settings, shell: shell, openAtLaunch: false)
+        #expect(shell.setups == 1)
+        #expect(restarted.model.permission(.screenRecording) == .denied)
+        restarted.reopen(settings: settings, shell: shell)
+        #expect(shell.setups == 2)
+        #expect(restarted.model.state.step == .microphone)
+    }
+
+    @MainActor
+    @Test(arguments: [false, true])
+    func existingCheckpointSuppressesLaunchBeforeAndAfterCompletion(completed: Bool) async throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // Persist the pre-update format to cover both upgrade paths.
+        defaults.set(Data("""
+        {"step":"finish","includesNotes":false,"completed":\(completed),"restartRequired":false,"grants":["screenRecording"]}
+        """.utf8), forKey: "setupCheckpoint")
+        let shell = RecordingShell()
+        let settings = MockData.settings()
+        let flow = SetupFlow(defaults: defaults, readPermissions: { _ in [.screenRecording: .denied] })
+        await flow.refresh(settings: settings, shell: shell, openAtLaunch: true)
+        #expect(shell.setups == 0)
+        #expect(flow.model.state.step == .preferences)
+        #expect(flow.model.state.completed == completed)
+
+        flow.reopen(settings: settings, shell: shell)
+        #expect(flow.model.state.step == .preferences)
+        #expect(!flow.model.state.completed)
+        if !completed {
+            flow.handle(.next, settings: settings, shell: shell)
+            #expect(shell.closedSetups == 1)
+            let restarted = SetupFlow(defaults: defaults, readPermissions: { _ in [.screenRecording: .denied] })
+            await restarted.refresh(settings: settings, shell: shell, openAtLaunch: true)
+            #expect(shell.setups == 1)
+            #expect(restarted.model.state.completed)
+        }
+    }
+
+    @MainActor
+    @Test(arguments: [SetupAction.cancelDownload, .skipNotes])
+    func enteringNotesStartsDefaultDownloadAndCancelOrSkipCleansUp(action: SetupAction) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try JSONEncoder().encode(SetupState(step: .notifications)), forKey: "setupCheckpoint")
+        let (events, started) = AsyncStream<Void>.makeStream()
+        let cache = SetupModelCache(home: root, environment: [:]) { remote, local, progress in
+            defer { started.finish() }
+            #expect(remote.lastPathComponent == SetupDownloadState.speechFile)
+            try Data(repeating: 0, count: 100).write(to: local)
+            progress(100, 200)
+            started.yield(())
+            try await Task.sleep(for: .seconds(5))
+        }
+        let flow = SetupFlow(defaults: defaults, cache: cache, readPermissions: { _ in [.notifications: .granted] }) {
+            await NotesExecutables.find(home: root.path, environment: [:], engine: .claude,
+                                        isExecutable: { _ in false }, run: { _, _, _ in "" })
+        }
+        let settings = SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: root.path, quarantineDays: 7)
+        settings.codexAccountChoices = []
+        let shell = RecordingShell()
+        await flow.refresh(settings: settings, shell: shell, openAtLaunch: false)
+        flow.reopen(settings: settings, shell: shell)
+        #expect(flow.model.download == .missing)
+        flow.handle(.next, settings: settings, shell: shell)
+        #expect(flow.model.state.step == .tools)
+        let download = flow.model.download
+        try #require(download == .downloading(.init(name: SetupDownloadState.speechFile)))
+        var iterator = events.makeAsyncIterator()
+        _ = await iterator.next()
+        started.finish()
+
+        flow.handle(action, settings: settings, shell: shell)
+        #expect(flow.model.download == .cancelling)
+        let deadline = Date().addingTimeInterval(5)
+        while flow.model.download == .cancelling && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .cancelled = flow.model.download else {
+            Issue.record("The transfer did not cancel")
+            return
+        }
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: cache.folder.path)
+        #expect(remaining.isEmpty)
+        #expect(flow.model.state.step == (action == .skipNotes ? .preferences : .tools))
+    }
+
+    @Test func removesOnlyStaleModelPartFilesBeforeDownloading() async throws {
+        try await inTempDirectory { root in
+            let folder = root.appendingPathComponent("models")
+            let nested = folder.appendingPathComponent("nested")
+            try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+            let stale = [SetupDownloadState.speechFile, SetupDownloadState.vadFile].map {
+                ".\($0).\(UUID().uuidString).part"
+            }
+            let retained = [".unknown-model.\(UUID().uuidString).part", ".\(SetupDownloadState.speechFile).manual.part"]
+            for name in stale + retained {
+                try Data().write(to: folder.appendingPathComponent(name))
+            }
+            try Data().write(to: nested.appendingPathComponent(stale[0]))
+            let directory = folder.appendingPathComponent(".\(SetupDownloadState.vadFile).\(UUID().uuidString).part")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let cache = SetupModelCache(home: root, environment: ["CALL_NOTES_MODELS_DIR": folder.path]) { _, _, _ in
+                for name in stale {
+                    #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path))
+                }
+                throw URLError(.notConnectedToInternet)
+            }
+            await #expect(throws: URLError(.notConnectedToInternet)) { try await cache.download { _ in } }
+            for name in retained {
+                #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path))
+            }
+            #expect(FileManager.default.fileExists(atPath: nested.appendingPathComponent(stale[0]).path))
+            #expect(FileManager.default.fileExists(atPath: directory.path))
+        }
+    }
+
     @Test func downloadsBothModelsAndReportsMeasuredAndUnknownProgress() async throws {
         try await inTempDirectory { root in
             let (events, recorder) = AsyncStream<Double?>.makeStream()
@@ -27,7 +224,7 @@ struct SetupResourcesTests {
                 progress(25, 100)
                 try writeModel(to: local, size: remote.lastPathComponent.contains("silero") ? 100_000 : 100_000_000)
             }
-            let vadReady = try await cache.download { _, fraction in recorder.yield(fraction) }
+            let vadReady = try await cache.download { recorder.yield($0.fraction) }
             #expect(vadReady)
             recorder.finish()
             var fractions: [Double?] = []
@@ -47,7 +244,7 @@ struct SetupResourcesTests {
                 started.yield(())
                 try await Task.sleep(for: .seconds(15))
             }
-            let download = Task { try await cache.download { _, _ in } }
+            let download = Task { try await cache.download { _ in } }
             var iterator = events.makeAsyncIterator()
             _ = await iterator.next()
             download.cancel()
@@ -59,12 +256,36 @@ struct SetupResourcesTests {
         }
     }
 
+    @Test func cancellationDuringVoiceDetectionDiscardsBothStagedFiles() async throws {
+        try await inTempDirectory { root in
+            let (events, started) = AsyncStream<Void>.makeStream()
+            let cache = SetupModelCache(home: root, environment: [:]) { remote, local, _ in
+                if remote.lastPathComponent.contains("silero") {
+                    try writeModel(to: local, size: 100)
+                    started.yield(())
+                    try await Task.sleep(for: .seconds(15))
+                } else {
+                    try writeModel(to: local, size: 100_000_000)
+                }
+            }
+            let download = Task { try await cache.download { _ in } }
+            var iterator = events.makeAsyncIterator()
+            _ = await iterator.next()
+            #expect(!cache.speechIsReady)
+            download.cancel()
+            await #expect(throws: CancellationError.self) { try await download.value }
+            let remaining = try FileManager.default.contentsOfDirectory(atPath: cache.folder.path)
+            #expect(remaining.isEmpty)
+            started.finish()
+        }
+    }
+
     @Test func offlineAndIncompleteDownloadsLeaveNoModel() async throws {
         try await inTempDirectory { root in
             let offline = SetupModelCache(home: root, environment: [:]) { _, _, _ in throw URLError(.notConnectedToInternet) }
-            await #expect(throws: URLError(.notConnectedToInternet)) { try await offline.download { _, _ in } }
+            await #expect(throws: URLError(.notConnectedToInternet)) { try await offline.download { _ in } }
             let truncated = SetupModelCache(home: root, environment: [:]) { _, local, _ in try writeModel(to: local, size: 99) }
-            await #expect(throws: URLError(.cannotDecodeContentData)) { try await truncated.download { _, _ in } }
+            await #expect(throws: URLError(.cannotDecodeContentData)) { try await truncated.download { _ in } }
             #expect(!truncated.speechIsReady)
             let checked2 = try FileManager.default.contentsOfDirectory(atPath: truncated.folder.path).isEmpty
             #expect(checked2)
@@ -80,7 +301,7 @@ struct SetupResourcesTests {
             try writeModel(to: cache.folder.appendingPathComponent(cache.speech.name), size: 100_000_000)
             try writeModel(to: cache.folder.appendingPathComponent(cache.vad.name), size: 100_000)
             #expect(cache.speechIsReady)
-            let vadReady = try await cache.download { _, _ in }
+            let vadReady = try await cache.download { _ in }
             #expect(vadReady)
         }
     }
@@ -91,7 +312,7 @@ struct SetupResourcesTests {
                 if remote.lastPathComponent.contains("silero") { throw URLError(.notConnectedToInternet) }
                 try writeModel(to: local, size: 100_000_000)
             }
-            let vadReady = try await cache.download { _, _ in }
+            let vadReady = try await cache.download { _ in }
             #expect(!vadReady)
             #expect(cache.speechIsReady)
         }

@@ -92,19 +92,21 @@ public struct NotesPaths: Sendable, Equatable {
     public var verifyScript: String
     public var placeScript: String
     public var claude: String
+    public var codex: String
     public var schema: String
     public var runConfig: String
     public var localRunConfig: String?
 
     public init(
         python: String, prepareScript: String, verifyScript: String, placeScript: String, claude: String, schema: String,
-        runConfig: String, localRunConfig: String? = nil
+        runConfig: String, localRunConfig: String? = nil, codex: String = NSHomeDirectory() + "/.local/bin/codex"
     ) {
         self.python = python
         self.prepareScript = prepareScript
         self.verifyScript = verifyScript
         self.placeScript = placeScript
         self.claude = claude
+        self.codex = codex
         self.schema = schema
         self.runConfig = runConfig
         self.localRunConfig = localRunConfig
@@ -116,7 +118,26 @@ public struct NotesPaths: Sendable, Equatable {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let config = accountConfigDir.map { ($0 as NSString).expandingTildeInPath } ?? "\(home)/.claude"
         let skill = URL(fileURLWithPath: config).appendingPathComponent("skills/call-notes").path
-        return NotesPaths(
+        return resources(skill: skill, home: home)
+    }
+
+    public static func codexSkillDestination(home: String = NSHomeDirectory()) -> String {
+        home + "/Library/Application Support/MeetRecorder/skills/call-notes"
+    }
+
+    public static func codexSkill(home: String = NSHomeDirectory()) -> String {
+        let local = home + "/.claude/skills/call-notes"
+        let shared = codexSkillDestination(home: home)
+        let files = FileManager.default
+        if (try? files.destinationOfSymbolicLink(atPath: local)) != nil,
+           files.fileExists(atPath: local + "/SKILL.md") { return CodexCommands.real(local) }
+        if files.fileExists(atPath: shared + "/SKILL.md") { return CodexCommands.real(shared) }
+        if files.fileExists(atPath: local + "/SKILL.md") { return CodexCommands.real(local) }
+        return shared
+    }
+
+    public static func resources(skill: String, home: String = NSHomeDirectory()) -> NotesPaths {
+        NotesPaths(
             python: "python3", prepareScript: "\(skill)/scripts/prepare.py",
             verifyScript: "\(skill)/scripts/verify_quotes.py", placeScript: "\(skill)/scripts/place_notes.py",
             claude: "\(home)/.local/bin/claude",

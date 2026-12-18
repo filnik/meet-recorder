@@ -217,20 +217,30 @@ public final class NotesWindowModel {
         player = nil
     }
 
+    public var resumeTitle: String { "Continua in \(request?.engine.name ?? "Claude")" }
+
+    var proposalsResumeText: String? {
+        guard let request else { return nil }
+        return "Qui sono solo da leggere. «\(resumeTitle)» riapre questa sessione in iTerm, in \(request.projectName) con \(request.accountName). \(request.engine.name) te le propone e applica solo quelle a cui dici sì."
+    }
+
     public var resumeCommand: String? {
         guard let request, let sessionId else { return nil }
+        if request.engine == .codex { return CodexCommands.resume(request: request, id: sessionId) }
         return ClaudeCommands.resume(
             projectRoot: request.projectRoot, accountConfigDir: request.accountConfigDir, sessionId: sessionId)
     }
 
     public var manualCommand: String? {
         guard let request else { return nil }
-        return ClaudeCommands.manualRun(
-            projectRoot: request.projectRoot, accountConfigDir: request.accountConfigDir, callFolder: callFolder.path)
+        if let runner, case .failed(let failure) = runner.state, failure.kind == .codexLogin {
+            return CodexCommands.login(request: request)
+        }
+        return request.manualCommand(callFolder: callFolder.path)
     }
 
     /// "Continua in Claude": the same session in a new iTerm tab; without iTerm the command goes to the clipboard.
-    public func continueInClaude() {
+    public func continueInTerminal() {
         guard let command = resumeCommand else { return }
         open(command)
     }

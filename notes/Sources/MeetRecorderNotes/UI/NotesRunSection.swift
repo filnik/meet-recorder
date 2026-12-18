@@ -36,9 +36,12 @@ public struct NotesRunActions {
             showLog: { NSWorkspace.shared.open(runner.logURL) },
             openInITerm: {
                 guard let request = runner.request else { return }
-                let command = ClaudeCommands.manualRun(
-                    projectRoot: request.projectRoot, accountConfigDir: request.accountConfigDir,
-                    callFolder: runner.callFolder.path)
+                let command: String
+                if case .failed(let failure) = runner.state, failure.kind == .codexLogin {
+                    command = CodexCommands.login(request: request)
+                } else {
+                    command = request.manualCommand(callFolder: runner.callFolder.path)
+                }
                 Task {
                     do { try await ClaudeCommands.openInITerm(command) } catch { ClaudeCommands.copy(command) }
                 }
@@ -160,6 +163,11 @@ struct FailureBox: View {
             case .usageLimit:
                 Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
                 Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .codexLogin:
+                Button("Accedi in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                Button("Riprova", action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .codexIsolation, .codexNotFound:
+                Button("Riprova", action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .claudeNotFound:
                 Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
                 Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))

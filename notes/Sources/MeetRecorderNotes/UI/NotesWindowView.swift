@@ -56,7 +56,7 @@ public struct NotesWindowView: View {
                 if model.commandCopied {
                     Text("Comando copiato").font(.system(size: 11)).foregroundStyle(theme.secondary)
                 }
-                Button("Continua in Claude", action: model.continueInClaude)
+                Button(model.resumeTitle, action: model.continueInTerminal)
                     .buttonStyle(PillButtonStyle(primary: (model.notes?.proposalCount ?? 0) > 0))
                     .disabled(model.sessionId == nil)
             }
@@ -304,11 +304,9 @@ struct NotesDocumentBody: View {
                         Text(Self.ticketText(notes.tickets)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if let request = model.request {
-                    Text(
-                        "Qui sono solo da leggere. «Continua in Claude» riapre questa sessione in iTerm, in \(request.projectName) con \(request.accountName): Claude te le propone e applica solo quelle a cui dici sì."
-                    )
-                    .font(.system(size: 11)).foregroundStyle(theme.secondary).fixedSize(horizontal: false, vertical: true)
+                if let text = model.proposalsResumeText {
+                    Text(text)
+                        .font(.system(size: 11)).foregroundStyle(theme.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

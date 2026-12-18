@@ -21,14 +21,14 @@ enum MeetRecorderMain {
 /// The AppKit side: the status item and its popover, the pill, Settings, the first-launch and "Documento" windows,
 /// the notifications. Everything else is in `AppCoordinator`.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate, AppShell {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate, AppShell {
     let coordinator = AppCoordinator()
     private lazy var loginItem = LoginItemModel(service: SystemLoginItem())
     private lazy var updates = SparkleController(menu: coordinator.menu, settings: coordinator.settings)
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
-    private var settingsWindow: NSWindow?
-    private var setupWindow: NSWindow?
+    private var settingsWindow: MenuBarWindow?
+    private var setupWindow: MenuBarWindow?
     private var restartingForSetup = false
     private var notesWindows: [URL: NSWindow] = [:]
     /// A window keeps only a weak reference to its delegate.
@@ -73,6 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await coordinator.refreshSetup() }
+    }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        for window in [settingsWindow, setupWindow].compactMap({ $0 }) where window.isVisible {
+            window.placeUnderMenuBar(statusItemWindow: statusItem?.button?.window)
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -141,9 +147,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     func showSettings() {
         loginItem.refresh()
         let window = settingsWindow ?? makeWindow(
-            title: "Impostazioni",
+            title: "Impostazioni", sizing: [],
             content: SettingsView(model: coordinator.settings, loginItem: loginItem, onAction: coordinator.sink))
         settingsWindow = window
+        window.setContentSize(SettingsView.idealSize)
         presentUnderMenuBar(window)
     }
 
@@ -152,21 +159,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     func setAutomaticUpdateChecks(_ enabled: Bool) { updates.setAutomaticChecks(enabled) }
 
     func showSetup() {
-        let window = setupWindow ?? makeWindow(title: "Meet Recorder", content:
+        // Resizable: only its minimum comes from the view, the preferred content size would undo every resize.
+        let window = setupWindow ?? makeWindow(title: "Meet Recorder", sizing: [.minSize], content:
             SetupView(model: coordinator.setup, settings: coordinator.settings, loginItem: loginItem,
-                      appIcon: Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
-                          .flatMap { NSImage(contentsOf: $0) },
                       onAction: coordinator.sink))
         if setupWindow == nil {
+            window.delegate = self
             window.styleMask.insert(.resizable)
-            window.contentMinSize = NSSize(width: 520, height: 360)
-            window.setContentSize(NSSize(width: 860, height: 620))
+            window.setContentSize(SetupView.idealSize)
         }
         setupWindow = window
         presentUnderMenuBar(window)
     }
 
     func closeSetup() { setupWindow?.close() }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === setupWindow else { return }
+        coordinator.setupWindowClosed()
+    }
 
     func relaunchForSetup() -> Bool {
         guard !restartingForSetup, Bundle.main.bundleURL.pathExtension == "app" else { return false }
@@ -209,10 +220,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         present(window)
     }
 
-    private func makeWindow<Content: View>(title: String, content: Content) -> NSWindow {
+    private func makeWindow<Content: View>(title: String, sizing: NSHostingSizingOptions,
+                                           content: Content) -> MenuBarWindow {
         let host = NSHostingController(rootView: content)
-        host.sizingOptions = [.preferredContentSize]
-        let window = NSWindow(contentViewController: host)
+        host.sizingOptions = sizing
+        let window = MenuBarWindow(contentViewController: host)
         window.title = title
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -224,10 +236,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Settings and the permissions window open like a menu of the status item, every time: under the menu bar of
+    /// Settings and setup open like a menu of the status item, every time: under the menu bar of
     /// the icon's screen, lined up with the icon, with no saved frame.
-    private func presentUnderMenuBar(_ window: NSWindow) {
-        PanelPlacement.placeUnderMenuBar(window, statusItemWindow: statusItem?.button?.window)
+    private func presentUnderMenuBar(_ window: MenuBarWindow) {
+        window.placeUnderMenuBar(statusItemWindow: statusItem?.button?.window)
         present(window)
     }
 
