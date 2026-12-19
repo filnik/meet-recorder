@@ -25,16 +25,16 @@ public struct MenuBarState: Equatable, Sendable {
         let normal = mode == .normal
         switch activity {
         case .idle:
-            return MenuBarLabel(mark: normal ? .ring : .minus, accessibilityLabel: "Meet Recorder, in attesa di Meet")
+            return MenuBarLabel(mark: normal ? .ring : .minus, accessibilityLabel: L10n.text("meet_recorder_waiting_for_meet"))
         case .asking:
             return MenuBarLabel(
-                mark: normal ? .askRing : .minus, pulses: normal, accessibilityLabel: "Meet Recorder, call rilevata, registrare?")
+                mark: normal ? .askRing : .minus, pulses: normal, accessibilityLabel: L10n.text("meet_recorder_call_detected_record"))
         case .recording(let elapsed):
             let time = Fmt.elapsed(elapsed)
             return MenuBarLabel(
-                mark: normal ? .recordDot : .plus, time: normal ? time : nil, accessibilityLabel: "Meet Recorder, registrazione \(time)")
+                mark: normal ? .recordDot : .plus, time: normal ? time : nil, accessibilityLabel: L10n.format("meet_recorder_recording", time))
         case .saving:
-            return MenuBarLabel(mark: normal ? .spinner : .plus, accessibilityLabel: "Meet Recorder, salvo gli ultimi file")
+            return MenuBarLabel(mark: normal ? .spinner : .plus, accessibilityLabel: L10n.text("meet_recorder_saving_final_files"))
         }
     }
 }

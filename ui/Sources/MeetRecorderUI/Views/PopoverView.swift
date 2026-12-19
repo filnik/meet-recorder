@@ -66,8 +66,8 @@ struct SessionCard: View {
                     AppMark(size: 18, ringColor: p.sec, dotColor: p.sec, dotRatio: 6 / 16)
                         .padding(.top, 1)
                     Text(asksBeforeRecording
-                        ? "In attesa di Meet — quando entri in una call ti chiedo se registrare"
-                        : "In attesa di Meet — parte da sola quando entri in una call")
+                        ? L10n.text("waiting_for_meet_asks_before_recording")
+                        : L10n.text("waiting_for_meet_records_automatically"))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             case .asking(let prompt):
@@ -80,20 +80,20 @@ struct SessionCard: View {
                         .font(.system(size: 16))
                         .padding(.top, 1)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Meet Recorder non può registrare lo schermo").fontWeight(.semibold)
-                        Text("Serve il permesso «Registrazione schermo e audio di sistema». Finché manca, le call non vengono registrate.")
+                        Text(L10n.text("meet_recorder_cant_record_the_screen")).fontWeight(.semibold)
+                        Text(L10n.text("allow_screen_system_audio_recording_to"))
                             .font(.system(size: 12))
                             .foregroundStyle(p.sec)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Apri Impostazioni di Sistema") { send(.openSystemSettings(.screenRecording)) }
+                Button(L10n.text("open_system_settings")) { send(.openSystemSettings(.screenRecording)) }
                     .buttonStyle(WideButtonStyle())
             case .saving(let header):
                 CallTitle(header: header)
                 HStack(spacing: 8) {
                     Spinner(size: 14, lineWidth: 1.8, color: p.fg, track: p.track)
-                    Text("Salvo gli ultimi file…")
+                    Text(L10n.text("saving_final_files"))
                 }
                 .foregroundStyle(p.ter)
             case .recording(let info):
@@ -117,7 +117,7 @@ struct SessionCard: View {
             } else {
                 Circle().fill(Color.recRed).frame(width: 8, height: 8)
             }
-            Text("Registrazione · \(Fmt.elapsed(info.elapsed))")
+            Text(L10n.format("recording", Fmt.elapsed(info.elapsed)))
                 .fontWeight(.semibold)
                 .monospacedDigit()
             Spacer(minLength: 0)
@@ -126,11 +126,11 @@ struct SessionCard: View {
         }
         .frame(minHeight: 22)
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 8) {
-            meterRow("Tu", info.micDB, "Livello microfono", p)
-            meterRow("Chiamata", info.callDB, "Livello della chiamata", p)
+            meterRow(L10n.text("you"), info.micDB, L10n.text("microphone_level"), p)
+            meterRow(L10n.text("call"), info.callDB, L10n.text("call_audio_level"), p)
         }
         HStack(spacing: 8) {
-            Text("Solo la finestra di Meet")
+            Text(L10n.text("meet_window_only_2"))
             Spacer(minLength: 0)
             Text(Fmt.recordingCounters(frames: info.frames, bytes: info.bytes)).monospacedDigit()
         }
@@ -148,7 +148,7 @@ struct SessionCard: View {
                 }
             )) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Discreta").font(.system(size: 12))
+                    Text(L10n.text("discreet")).font(.system(size: 12))
                     Text(HotKey.discreet.display).font(.system(size: 11)).foregroundStyle(p.sec)
                 }
             }
@@ -167,7 +167,7 @@ struct SessionCard: View {
                 }
             )) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Registra anche lo schermo che presento").font(.system(size: 12))
+                    Text(L10n.text("also_capture_the_screen_i_present")).font(.system(size: 12))
                     Text(HotKey.recordPresentedScreen.display).font(.system(size: 11)).foregroundStyle(p.sec)
                 }
             }
@@ -176,7 +176,7 @@ struct SessionCard: View {
         Button { send(.stopRecording) } label: {
             HStack(spacing: 7) {
                 RoundedRectangle(cornerRadius: 2).frame(width: 9, height: 9)
-                Text("Ferma registrazione")
+                Text(L10n.text("stop_recording"))
             }
         }
         .buttonStyle(WideButtonStyle(kind: .stop, height: 30, radius: 9))
@@ -194,13 +194,13 @@ struct SessionCard: View {
             }
         )) {
             HStack(spacing: 8) {
-                Text("Ricorda per questa riunione").font(.system(size: 12)).fixedSize()
+                Text(L10n.text("remember_for_this_meeting")).font(.system(size: 12)).fixedSize()
                 Spacer(minLength: 0)
                 Group {
                     if remember.isCode {
                         Text(remember.label).font(.mono(11))
                     } else {
-                        Text("«\(remember.label)»").font(.system(size: 11))
+                        Text(L10n.format("quotation", remember.label)).font(.system(size: 11))
                     }
                 }
                 .foregroundStyle(p.sec)
@@ -217,14 +217,14 @@ struct SessionCard: View {
         CallTitle(header: prompt.header)
         if prompt.declined {
             HStack(spacing: 12) {
-                Text("Non registrata").font(.system(size: 12)).foregroundStyle(p.sec)
+                Text(L10n.text("not_recorded")).font(.system(size: 12)).foregroundStyle(p.sec)
                 Spacer(minLength: 0)
-                Button("Registra questa call") { send(.recordCall(prompt.id)) }
+                Button(L10n.text("record_this_call")) { send(.recordCall(prompt.id)) }
                     .buttonStyle(SmallButtonStyle())
             }
         } else {
             HStack(alignment: .top, spacing: 8) {
-                Text("Call rilevata: registro solo se premi Registra")
+                Text(L10n.text("call_detected_choose_record_to_start"))
                     .font(.system(size: 12))
                     .foregroundStyle(p.sec)
                     .fixedSize(horizontal: false, vertical: true)
@@ -232,12 +232,12 @@ struct SessionCard: View {
                 if pillHidden { showPillButton }
             }
             HStack(spacing: 8) {
-                Button("Non registrare") { send(.dontRecordCall(prompt.id)) }
+                Button(L10n.text("dont_record")) { send(.dontRecordCall(prompt.id)) }
                     .buttonStyle(SmallButtonStyle(height: 28, radius: 8, fontSize: 13))
                 Button { send(.recordCall(prompt.id)) } label: {
                     HStack(spacing: 7) {
                         Circle().fill(Color.recRed).frame(width: 8, height: 8)
-                        Text("Registra")
+                        Text(L10n.text("record"))
                     }
                 }
                 .buttonStyle(WideButtonStyle(kind: .stop, height: 28, radius: 8))
@@ -246,7 +246,7 @@ struct SessionCard: View {
     }
 
     private var showPillButton: some View {
-        Button("Mostra pannello") { send(.showPill) }
+        Button(L10n.text("show_panel")) { send(.showPill) }
             .buttonStyle(SmallButtonStyle(height: 22, radius: 6, fontSize: 11, horizontalPadding: 8))
             .fixedSize()
     }
@@ -298,7 +298,7 @@ struct RecentList: View {
         VStack(alignment: .leading, spacing: 8) {
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Ultimi 7 giorni")
+                    Text(L10n.text("last_7_days"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(p.sec)
                         .padding(.horizontal, 8)
@@ -311,11 +311,11 @@ struct RecentList: View {
                 Hairline(color: p.sep).padding(.horizontal, 8)
             }
             VStack(spacing: 0) {
-                Button("Apri cartella delle call") { send(.openCallsFolder) }
-                Button("Impostazioni…") { send(.openSettings) }
-                Button("Controlla aggiornamenti…") { send(.checkForUpdates) }
+                Button(L10n.text("open_calls_folder")) { send(.openCallsFolder) }
+                Button(L10n.text("settings")) { send(.openSettings) }
+                Button(L10n.text("check_for_updates")) { send(.checkForUpdates) }
                     .disabled(!canCheckForUpdates)
-                Button("Esci") { send(.quit) }
+                Button(L10n.text("quit")) { send(.quit) }
             }
             .buttonStyle(RowButtonStyle())
         }

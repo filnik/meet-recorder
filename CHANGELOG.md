@@ -6,6 +6,8 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 ### Added
 
+- English and Italian interface copy follows the preferred language in macOS. The documentation and its screenshots use English.
+
 - First-launch setup with individual macOS permission steps, optional notes setup, a cancellable model download and per-account installation of the bundled call-notes skill. Resume from Settings or return directly to a revoked permission. The bundle and setup use the new graphite app icon.
 
 - First-time setup selects **Apri all'avvio del Mac** by default and applies it on **Fine**. Settings shows the login item state and links to macOS approval when needed.

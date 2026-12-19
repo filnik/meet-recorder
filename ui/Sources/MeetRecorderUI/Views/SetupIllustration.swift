@@ -16,10 +16,10 @@ struct SetupIllustration: View {
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
     private var engineCaption: String {
-        if model.engineReady(.claude) && model.engineReady(.codex) { return "Claude Code o Codex" }
+        if model.engineReady(.claude) && model.engineReady(.codex) { return L10n.text("claude_code_or_codex_cli") }
         if model.engineReady(.codex) { return "Codex CLI" }
         if model.engineReady(.claude) { return "Claude Code" }
-        return "Claude Code o Codex"
+        return L10n.text("claude_code_or_codex_cli")
     }
 
     var body: some View {
@@ -75,13 +75,13 @@ struct SetupIllustration: View {
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 5) {
                         Circle().fill(Color.recRed).frame(width: 8, height: 8)
-                        Text("Solo la finestra di Meet")
+                        Text(L10n.text("meet_window_only_2"))
                     }
                     .modifier(SceneTag())
                     .offset(x: 10, y: -14)
                 }
                 .overlay(alignment: .bottomLeading) {
-                    Label("Audio della call", systemImage: "waveform")
+                    Label(L10n.text("call_audio"), systemImage: "waveform")
                         .modifier(SceneTag())
                         .offset(x: 10, y: 12)
                 }
@@ -105,7 +105,7 @@ struct SetupIllustration: View {
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(Color(hex: 0xDADCE0))
             VStack(spacing: 6) {
-                let initials = ["LB", "MR", "AS", "Tu"]
+                let initials = ["LB", "MR", "AS", L10n.text("you")]
                 let colors: [UInt32] = [0x7758FF, 0x1F9B6C, 0xDC7609, 0x5F6368]
                 ForEach(0..<2, id: \.self) { row in
                     HStack(spacing: 6) {
@@ -134,9 +134,9 @@ struct SetupIllustration: View {
 
     private var tracks: some View {
         VStack(alignment: .leading, spacing: 9) {
-            node("Audio della call", "Gli altri, dalla finestra di Meet", "waveform")
-            node("Tu", "Il tuo microfono, in una traccia a parte", "waveform")
-            Text("Le due tracce restano separate nel video.")
+            node(L10n.text("call_audio"), L10n.text("other_speakers_in_the_meet_window"), "waveform")
+            node(L10n.text("you"), L10n.text("your_microphone_on_a_separate_track"), "waveform")
+            Text(L10n.text("the_video_keeps_both_tracks_separate"))
                 .font(.system(size: 11)).foregroundStyle(p.sec).padding(.top, 18)
         }
         .frame(width: 268)
@@ -144,22 +144,22 @@ struct SetupIllustration: View {
 
     private var notifications: some View {
         VStack(spacing: 9) {
-            node("Registrazione avviata", "Orbit Daily · solo la finestra di Meet", "app")
-            node("Call rilevata", "In Normale, con «Registra»", "app")
+            node(L10n.text("recording_started"), L10n.text("orbit_daily_meet_window_only"), "app")
+            node(L10n.text("call_detected"), L10n.text("in_normal_mode_with_record"), "app")
         }
         .frame(width: 268)
     }
 
     private var tools: some View {
         VStack(spacing: 8) {
-            node("Audio della call", "Registrato sul Mac", "waveform")
+            node(L10n.text("call_audio"), L10n.text("recorded_on_your_mac"), "waveform")
             arrow
-            node("whisper.cpp", "Lo trascrive sul Mac", "slider.horizontal.3",
-                 status: model.tools[.whisper] == .missing ? "Da installare" : nil)
+            node("whisper.cpp", L10n.text("transcribes_it_on_your_mac"), "slider.horizontal.3",
+                 status: model.tools[.whisper] == .missing ? L10n.text("install_required") : nil)
             arrow
-            node(engineCaption, "Scrive la minuta", "terminal")
+            node(engineCaption, L10n.text("writes_the_minutes"), "terminal")
             arrow
-            node("Progetto scelto", "La minuta nella sua cartella", "folder")
+            node(L10n.text("selected_project"), L10n.text("minutes_in_the_project_folder"), "folder")
         }
         .frame(width: 268)
     }
@@ -172,10 +172,10 @@ struct SetupIllustration: View {
                 node(project.engine.accountLabel(project.accountConfigDir), project.engine.title, "person",
                      ready: model.account(project.accountConfigDir, engine: project.engine) == .ready)
                 arrow
-                node("Minuta", "Nella cartella del progetto", "doc.text")
+                node(L10n.text("minutes"), L10n.text("in_the_project_folder"), "doc.text")
             } else {
-                node("Cartella del progetto", "Sceglila nel Finder", "folder", dashed: true)
-                Text("Ogni progetto ha la sua cartella, un motore e un account.")
+                node(L10n.text("project_folder"), L10n.text("choose_in_finder"), "folder", dashed: true)
+                Text(L10n.text("each_project_has_its_own_folder"))
                     .font(.system(size: 11)).foregroundStyle(p.sec)
             }
         }
@@ -189,11 +189,11 @@ struct SetupIllustration: View {
                     HStack {
                         Text(choice.label).font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        if choice == mode { Text("Scelta").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.link) }
+                        if choice == mode { Text(L10n.text("selected")).font(.system(size: 11, weight: .semibold)).foregroundStyle(p.link) }
                     }
                     HStack(spacing: 16) {
-                        modePreview(choice, activity: .idle, caption: "In attesa")
-                        modePreview(choice, activity: .recording(elapsed: 768), caption: "In registrazione")
+                        modePreview(choice, activity: .idle, caption: L10n.text("waiting"))
+                        modePreview(choice, activity: .recording(elapsed: 768), caption: L10n.text("recording_3"))
                     }
                 }
                 .padding(13)

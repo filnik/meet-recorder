@@ -50,16 +50,16 @@ public struct PillView: View {
         return HStack(spacing: 12) {
             HStack(spacing: 7) {
                 Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5).frame(width: 10, height: 10)
-                Text("Call rilevata: \(prompt.header.displayName)")
+                Text(L10n.format("call_detected_2", prompt.header.displayName))
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: 240, alignment: .leading)
-                    .help("Call rilevata: \(prompt.header.displayName)")
+                    .help(L10n.format("call_detected_2", prompt.header.displayName))
             }
             HStack(spacing: 6) {
                 Button { onAction(.dontRecordCall(prompt.id)) } label: {
-                    Text("Non registrare").font(.system(size: 12, weight: .semibold))
+                    Text(L10n.text("dont_record")).font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 10)
                         .frame(height: 26)
                         .background(.white.opacity(0.16), in: .capsule)
@@ -74,7 +74,7 @@ public struct PillView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Modalità discreta")
+                .accessibilityLabel(L10n.text("discreet_mode"))
                 .accessibilityAddTraits(discreet ? .isSelected : [])
                 .help(prompt.mode.label)
                 Button { onAction(.recordCall(prompt.id)) } label: {
@@ -84,7 +84,7 @@ public struct PillView: View {
                         } else {
                             Circle().fill(.white).frame(width: 7, height: 7)
                         }
-                        Text("Registra").font(.system(size: 12, weight: .semibold))
+                        Text(L10n.text("record")).font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(discreet ? Color(hex: 0x1C1C1E) : .white)
                     .padding(.leading, 9).padding(.trailing, 11)
@@ -107,7 +107,7 @@ public struct PillView: View {
         .contentShape(.capsule)
         .modifier(WindowDrag(enabled: !render.isStatic))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Call rilevata: \(prompt.header.displayName)")
+        .accessibilityLabel(L10n.format("call_detected_2", prompt.header.displayName))
     }
 
     /// "La call sembra finita": the countdown in the text and in a ring that drains; in Discreta, no red.
@@ -135,7 +135,7 @@ public struct PillView: View {
             }
             HStack(spacing: 6) {
                 Button { onAction(.keepRecording(end.id)) } label: {
-                    Text("Continua a registrare").font(.system(size: 12, weight: .semibold))
+                    Text(L10n.text("keep_recording")).font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 10)
                         .frame(height: 26)
                         .background(.white.opacity(0.16), in: .capsule)
@@ -145,7 +145,7 @@ public struct PillView: View {
                 Button { onAction(.closeEndedCall(end.id)) } label: {
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 2).frame(width: 8, height: 8)
-                        Text("Chiudi ora").font(.system(size: 12, weight: .semibold))
+                        Text(L10n.text("close_now")).font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(model.mode == .discreet ? Color(hex: 0x1C1C1E) : .white)
                     .padding(.leading, 10).padding(.trailing, 11)
@@ -167,7 +167,7 @@ public struct PillView: View {
         .fixedSize()
         .modifier(WindowDrag(enabled: !render.isStatic))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("La call sembra finita")
+        .accessibilityLabel(L10n.text("has_the_call_ended"))
     }
 
     private func endCountdown(closesAt: Date, now: Date) -> some View {
@@ -183,7 +183,7 @@ public struct PillView: View {
             .frame(width: 19, height: 19)
             .frame(width: 22, height: 22)
             .accessibilityElement()
-            .accessibilityLabel("Mancano \(Self.seconds(remaining)) secondi")
+            .accessibilityLabel(L10n.format("countdown_accessibility", Self.seconds(remaining)))
             endText(Self.endSubtitle(remaining: remaining))
         }
     }
@@ -205,15 +205,15 @@ public struct PillView: View {
 
     private func endText(_ subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("La call sembra finita").font(.system(size: 13, weight: .semibold))
+            Text(L10n.text("has_the_call_ended")).font(.system(size: 13, weight: .semibold))
             Text(subtitle).font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
         }
     }
 
     /// "Chiudo la registrazione tra 7 s" while it counts down; with "Chiudi da sola" off (`remaining` nil), it waits.
     static func endSubtitle(remaining: TimeInterval?) -> String {
-        guard let remaining else { return "Continuo a registrare finché non scegli" }
-        return "Chiudo la registrazione tra \(seconds(remaining)) s"
+        guard let remaining else { return L10n.text("recording_continues_until_you_choose") }
+        return L10n.format("closing_the_recording_in_s", seconds(remaining))
     }
 
     static func seconds(_ remaining: TimeInterval) -> Int { max(0, Int(remaining.rounded(.up))) }
@@ -228,7 +228,7 @@ public struct PillView: View {
             switch confirmation {
             case .started:
                 Circle().fill(Color.pillRed).frame(width: 8, height: 8)
-                Text("Registrazione avviata").font(.system(size: 13, weight: .semibold))
+                Text(L10n.text("recording_started")).font(.system(size: 13, weight: .semibold))
                 Text(Fmt.elapsed(model.elapsed)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(.white.opacity(0.75))
             case .failed(let message):
@@ -248,7 +248,7 @@ public struct PillView: View {
         .fixedSize()
         .modifier(WindowDrag(enabled: !render.isStatic))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(confirmation == .started ? "Registrazione avviata" : "Registrazione non partita")
+        .accessibilityLabel(confirmation == .started ? L10n.text("recording_started") : L10n.text("recording_didnt_start"))
     }
 
     private var pill: some View {
@@ -257,12 +257,12 @@ public struct PillView: View {
                 Circle().fill(Color.pillRed).frame(width: 8, height: 8)
                 Text(Fmt.elapsed(model.elapsed)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
             }
-            meter("Tu", model.micDB, "Livello microfono")
-            meter("Chiamata", model.callDB, "Livello della chiamata")
+            meter(L10n.text("you"), model.micDB, L10n.text("microphone_level"))
+            meter(L10n.text("call"), model.callDB, L10n.text("call_audio_level"))
             Button { onAction(.mark) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(Color.markerYellow)
-                    Text("Segna").font(.system(size: 12, weight: .semibold))
+                    Text(L10n.text("mark")).font(.system(size: 12, weight: .semibold))
                 }
                 .padding(.leading, 8).padding(.trailing, 10)
                 .frame(height: 26)
@@ -270,7 +270,7 @@ public struct PillView: View {
                 .contentShape(.capsule)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Segna questo momento (\(HotKey.mark.display))")
+            .accessibilityLabel(L10n.format("mark_this_moment", HotKey.mark.display))
             Button { onAction(.stopRecording) } label: {
                 RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 9, height: 9)
                     .frame(width: 26, height: 26)
@@ -278,7 +278,7 @@ public struct PillView: View {
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Ferma registrazione")
+            .accessibilityLabel(L10n.text("stop_recording"))
             closeButton
         }
         .foregroundStyle(.white)
@@ -293,8 +293,8 @@ public struct PillView: View {
         .onTapGesture(count: 2) { model.isCollapsed = true }
         .modifier(WindowDrag(enabled: !render.isStatic))
         .contextMenu {
-            Button("Riduci a un punto") { model.isCollapsed = true }
-            Button("Chiudi pannello") { onAction(.closePill) }
+            Button(L10n.text("collapse_to_a_dot")) { model.isCollapsed = true }
+            Button(L10n.text("close_panel")) { onAction(.closePill) }
         }
     }
 
@@ -307,8 +307,8 @@ public struct PillView: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Chiudi pannello")
-        .help("Chiudi pannello")
+        .accessibilityLabel(L10n.text("close_panel"))
+        .help(L10n.text("close_panel"))
     }
 
     private var dot: some View {
@@ -323,8 +323,8 @@ public struct PillView: View {
         }
         .buttonStyle(.plain)
         .modifier(WindowDrag(enabled: !render.isStatic))
-        .contextMenu { Button("Chiudi pannello") { onAction(.closePill) } }
-        .accessibilityLabel("Registrazione in corso: \(Fmt.elapsed(model.elapsed)). Apri la pillola")
+        .contextMenu { Button(L10n.text("close_panel")) { onAction(.closePill) } }
+        .accessibilityLabel(L10n.format("recording_open_the_pill", Fmt.elapsed(model.elapsed)))
     }
 
     private func meter(_ label: String, _ dB: Double, _ accessibility: String) -> some View {
@@ -342,15 +342,15 @@ public struct PillView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
                 Image(systemName: "flag.fill").font(.system(size: 11)).foregroundStyle(Color.markerYellow)
-                Text("Segnato a \(Fmt.elapsed(marker.at))").font(.system(size: 13, weight: .semibold))
+                Text(L10n.format("marked_at", Fmt.elapsed(marker.at))).font(.system(size: 13, weight: .semibold))
             }
             Group {
                 if render.isStatic {
-                    Text(marker.note.isEmpty ? "Nota (facoltativa)" : marker.note)
+                    Text(marker.note.isEmpty ? L10n.text("note_optional") : marker.note)
                         .foregroundStyle(marker.note.isEmpty ? Color(hex: 0xC7C7CC) : .white)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    TextField("Nota (facoltativa)", text: Binding(
+                    TextField(L10n.text("note_optional"), text: Binding(
                         get: { model.marker?.note ?? "" }, set: { model.marker?.note = $0 }
                     ))
                     .textFieldStyle(.plain)
@@ -365,8 +365,8 @@ public struct PillView: View {
             .frame(height: 26)
             .background(.white.opacity(0.12), in: .rect(cornerRadius: 7))
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color(hex: 0x0A84FF, alpha: 0.7), lineWidth: 2) }
-            .accessibilityLabel("Nota del segno")
-            Text("Invio per salvare · \(HotKey.mark.display) segna da qualsiasi app")
+            .accessibilityLabel(L10n.text("marker_note"))
+            Text(L10n.format("return_to_save_to_mark_from", HotKey.mark.display))
                 .font(.system(size: 11))
                 .foregroundStyle(Color(hex: 0xC7C7CC))
         }

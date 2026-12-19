@@ -1,0 +1,10 @@
+"cannot_create_recording_folder" = "Non riesco a creare la cartella in %@.";
+"capture_stopped" = "cattura interrotta (%@)";
+"disk_full" = "disco pieno";
+"microphone_permission_needed" = "Microfono non consentito: la traccia mic resterà vuota.";
+"permission_denied" = "permesso negato (%@)";
+"recording_did_not_start" = "Registrazione non partita: %@.";
+"recording_interrupted" = "Registrazione interrotta alle %@: %@.";
+"screen_permission_missing" = "Non posso vedere le finestre: manca il permesso Registrazione schermo per Meet Recorder.";
+"screen_permission_needed" = "Serve il permesso Registrazione schermo: Impostazioni > Privacy e sicurezza, poi riapri l'app.";
+"writer_failed" = "scrittura del video fallita (%@)";

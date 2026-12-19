@@ -69,7 +69,7 @@ public struct NotesRunSection: View {
         let theme = NotesTheme(scheme)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Text("Note").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.fg)
+                Text(L10n.text("notes")).font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.fg)
                 Spacer(minLength: 0)
                 if let request = runner.request {
                     Text("\(request.projectName) · \(request.accountName)").font(.mono(11))
@@ -101,14 +101,14 @@ struct NotesRunBody: View {
                 PhaseList(current: progress.phase, failed: false)
                 HStack(spacing: 10) {
                     Elapsed(since: progress.startedAt, fixedNow: fixedNow) { elapsed in
-                        "\(elapsed) · di solito 10–20 min per un'ora di call"
+                        L10n.format("usually_10_20_min_for_an", elapsed)
                     }
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(theme.secondary)
                     .lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
-                    Button("Interrompi", action: actions.cancel).buttonStyle(PillButtonStyle(height: 24))
+                    Button(L10n.text("stop"), action: actions.cancel).buttonStyle(PillButtonStyle(height: 24))
                 }
-                Text("Puoi chiudere il popover: quando sono pronte arriva una notifica.")
+                Text(L10n.text("you_can_close_the_popover_youll"))
                     .font(.system(size: 11)).foregroundStyle(theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .done:
@@ -143,8 +143,8 @@ struct DoneButtons: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        Button("Trascrizione", action: openTranscript).buttonStyle(PillButtonStyle(height: 24))
-        Button("Apri le note", action: openNotes).buttonStyle(PillButtonStyle(primary: true, height: 24))
+        Button(L10n.text("transcript"), action: openTranscript).buttonStyle(PillButtonStyle(height: 24))
+        Button(L10n.text("open_notes"), action: openNotes).buttonStyle(PillButtonStyle(primary: true, height: 24))
     }
 }
 
@@ -161,27 +161,27 @@ struct FailureBox: View {
         ) {
             switch failure.kind {
             case .usageLimit:
-                Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
-                Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button(L10n.text("open_in_iterm"), action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                Button(L10n.text("retry"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .codexLogin:
-                Button("Accedi in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
-                Button("Riprova", action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button(L10n.text("sign_in_in_iterm"), action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                Button(L10n.text("retry"), action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .codexIsolation, .codexNotFound:
-                Button("Riprova", action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button(L10n.text("retry"), action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .claudeNotFound:
-                Button("Apri in iTerm", action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
-                Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button(L10n.text("open_in_iterm"), action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                Button(L10n.text("make_notes_again"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .minuteFailed, .quotesFailed:
-                Button("Apri trascrizione", action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
-                Button("Riprova la minuta", action: actions.retryMinute)
+                Button(L10n.text("open_transcript"), action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
+                Button(L10n.text("retry_minutes"), action: actions.retryMinute)
                     .buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .placementFailed:
-                Button("Apri trascrizione", action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
-                Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button(L10n.text("open_transcript"), action: actions.openTranscript).buttonStyle(PillButtonStyle(height: 24))
+                Button(L10n.text("retry"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .interrupted, .projectFolderMissing:
-                Button("Rifai le note", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button(L10n.text("make_notes_again"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .transcriptionFailed:
-                Button("Riprova", action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
+                Button(L10n.text("retry"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             }
         }
     }
@@ -207,7 +207,7 @@ struct PhaseList: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Fasi delle note")
+        .accessibilityLabel(L10n.text("notes_progress"))
     }
 
     private func kind(of phase: NotesPhase) -> PhaseIcon.Kind {
@@ -256,7 +256,7 @@ public struct NotesStatusStrip: View {
         if case .running(let progress) = runner.state {
             HStack(spacing: 8) {
                 Spinner(size: 13)
-                Elapsed(since: progress.startedAt, fixedNow: fixedNow) { "Note di \(title) · \(progress.phase.title) · \($0)" }
+                Elapsed(since: progress.startedAt, fixedNow: fixedNow) { L10n.format("notes_for", title, progress.phase.title, $0) }
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

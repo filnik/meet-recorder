@@ -6,13 +6,15 @@ import Testing
 
 struct MenuBarLabelTests {
     @Test func normaleIsTheRecorderLookWithTheTimeOnlyWhileRecording() {
-        #expect(MenuBarState(activity: .idle).label == MenuBarLabel(mark: .ring, accessibilityLabel: "Meet Recorder, in attesa di Meet"))
-        let asking = MenuBarState(activity: .asking).label
-        #expect(asking == MenuBarLabel(mark: .askRing, pulses: true, accessibilityLabel: "Meet Recorder, call rilevata, registrare?"))
-        let recording = MenuBarState(activity: .recording(elapsed: 768)).label
-        #expect(recording == MenuBarLabel(mark: .recordDot, time: "12:48", accessibilityLabel: "Meet Recorder, registrazione 12:48"))
-        #expect(MenuBarState(activity: .recording(elapsed: 35999)).label.time == "9:59:59")
-        #expect(MenuBarState(activity: .saving).label == MenuBarLabel(mark: .spinner, accessibilityLabel: "Meet Recorder, salvo gli ultimi file"))
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(MenuBarState(activity: .idle).label == MenuBarLabel(mark: .ring, accessibilityLabel: "Meet Recorder, in attesa di Meet"))
+            let asking = MenuBarState(activity: .asking).label
+            #expect(asking == MenuBarLabel(mark: .askRing, pulses: true, accessibilityLabel: "Meet Recorder, call rilevata, registrare?"))
+            let recording = MenuBarState(activity: .recording(elapsed: 768)).label
+            #expect(recording == MenuBarLabel(mark: .recordDot, time: "12:48", accessibilityLabel: "Meet Recorder, registrazione 12:48"))
+            #expect(MenuBarState(activity: .recording(elapsed: 35999)).label.time == "9:59:59")
+            #expect(MenuBarState(activity: .saving).label == MenuBarLabel(mark: .spinner, accessibilityLabel: "Meet Recorder, salvo gli ultimi file"))
+        }
     }
 
     @Test func discretaIsAMinusAndAPlusWithNoTimeAndNoPulse() {
@@ -49,19 +51,21 @@ struct MenuModelTests {
     }
 
     @Test func theCallModeWinsOverTheDefaultAndTheDefaultShowsWithoutACall() {
-        let model = MockData.menu(session: .idle)
-        #expect(model.menuBarState.mode == .normal)
-        model.defaultMode = .discreet
-        #expect(model.menuBarState.label.mark == .minus)
-        model.session = .recording(MockData.recording())
-        model.callMode = .normal
-        #expect(model.menuBarState.label.mark == .recordDot)
-        model.callMode = .discreet
-        #expect(model.menuBarState.label == MenuBarLabel(mark: .plus, accessibilityLabel: "Meet Recorder, registrazione 12:48"))
-        model.session = .idle
-        model.callMode = nil
-        model.defaultMode = .normal
-        #expect(model.menuBarState.label.mark == .ring)
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let model = MockData.menu(session: .idle)
+            #expect(model.menuBarState.mode == .normal)
+            model.defaultMode = .discreet
+            #expect(model.menuBarState.label.mark == .minus)
+            model.session = .recording(MockData.recording())
+            model.callMode = .normal
+            #expect(model.menuBarState.label.mark == .recordDot)
+            model.callMode = .discreet
+            #expect(model.menuBarState.label == MenuBarLabel(mark: .plus, accessibilityLabel: "Meet Recorder, registrazione 12:48"))
+            model.session = .idle
+            model.callMode = nil
+            model.defaultMode = .normal
+            #expect(model.menuBarState.label.mark == .ring)
+        }
     }
 
     @Test func aFinishedCallStartsNotSavedAndTheMenuBarHasNoCount() {
@@ -72,14 +76,16 @@ struct MenuModelTests {
     }
 
     @Test func modesHaveTheirLabelsAndSettingsSummaries() {
-        #expect(RecordingModeChoice.normal.label == "Normale")
-        #expect(RecordingModeChoice.discreet.label == "Discreta")
-        #expect(RecordingModeChoice.normal.summary == "Pallino rosso e tempo nella barra dei menu")
-        #expect(RecordingModeChoice.discreet.summary.hasSuffix("macOS mostra comunque il suo indicatore di registrazione"))
-        #expect(RecordingModeChoice.normal.toggled == .discreet && RecordingModeChoice.discreet.toggled == .normal)
-        let settings = SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: "~", quarantineDays: 7)
-        #expect(settings.recordingMode == .normal && settings.rememberedMeetings.isEmpty)
-        #expect(RememberedMeetingRow(id: "name:x", name: nil, code: "abc-defg-hij", mode: .discreet).displayName == "abc-defg-hij")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(RecordingModeChoice.normal.label == "Normale")
+            #expect(RecordingModeChoice.discreet.label == "Discreta")
+            #expect(RecordingModeChoice.normal.summary == "Pallino rosso e tempo nella barra dei menu")
+            #expect(RecordingModeChoice.discreet.summary.hasSuffix("macOS mostra comunque il suo indicatore di registrazione"))
+            #expect(RecordingModeChoice.normal.toggled == .discreet && RecordingModeChoice.discreet.toggled == .normal)
+            let settings = SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: "~", quarantineDays: 7)
+            #expect(settings.recordingMode == .normal && settings.rememberedMeetings.isEmpty)
+            #expect(RememberedMeetingRow(id: "name:x", name: nil, code: "abc-defg-hij", mode: .discreet).displayName == "abc-defg-hij")
+        }
     }
 
     @Test func addingAnExistingProjectSelectsItsRowAndPreservesItsEngine() {
@@ -126,32 +132,38 @@ struct MenuModelTests {
 
 struct NotificationTextTests {
     @Test func callDetectedAsksWithRegistraAndNonRegistrare() throws {
-        let prompt = CallPrompt(id: "q1", header: CallHeader(title: "Orbit Daily", code: nil))
-        let content = MeetNotifications.callDetected(prompt)
-        #expect(content.title == "Call rilevata")
-        #expect(content.body == "Orbit Daily · registro solo se premi Registra")
-        #expect(content.categoryIdentifier == MeetNotifications.callDetectedCategory)
-        #expect(content.userInfo[MeetNotifications.promptKey] as? String == "q1")
-        let category = try #require(MeetNotifications.categories().first { $0.identifier == MeetNotifications.callDetectedCategory })
-        #expect(category.actions.map(\.title) == ["Registra", "Non registrare"])
-        #expect(category.actions.map(\.identifier) == [MeetNotifications.recordAction, MeetNotifications.dontRecordAction])
+        try L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let prompt = CallPrompt(id: "q1", header: CallHeader(title: "Orbit Daily", code: nil))
+            let content = MeetNotifications.callDetected(prompt)
+            #expect(content.title == "Call rilevata")
+            #expect(content.body == "Orbit Daily · registro solo se premi Registra")
+            #expect(content.categoryIdentifier == MeetNotifications.callDetectedCategory)
+            #expect(content.userInfo[MeetNotifications.promptKey] as? String == "q1")
+            let category = try #require(MeetNotifications.categories().first { $0.identifier == MeetNotifications.callDetectedCategory })
+            #expect(category.actions.map(\.title) == ["Registra", "Non registrare"])
+            #expect(category.actions.map(\.identifier) == [MeetNotifications.recordAction, MeetNotifications.dontRecordAction])
+        }
     }
 
     @Test func recordingStartedNamesTheCall() {
-        let text = MeetNotifications.recordingStartedText(CallHeader(title: "Orbit Daily", code: "abc-defg-hij"))
-        #expect(text.title == "Registrazione avviata")
-        #expect(text.body == "Orbit Daily · solo la finestra di Meet")
-        #expect(MeetNotifications.recordingStartedText(CallHeader(title: nil, code: "abc-defg-hij")).body == "abc-defg-hij · solo la finestra di Meet")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let text = MeetNotifications.recordingStartedText(CallHeader(title: "Orbit Daily", code: "abc-defg-hij"))
+            #expect(text.title == "Registrazione avviata")
+            #expect(text.body == "Orbit Daily · solo la finestra di Meet")
+            #expect(MeetNotifications.recordingStartedText(CallHeader(title: nil, code: "abc-defg-hij")).body == "abc-defg-hij · solo la finestra di Meet")
+        }
     }
 
     @Test func notesReadyCountsWithPlurals() {
-        let orbit = CallHeader(title: "Orbit Daily", code: nil)
-        let many = MeetNotifications.notesReadyText(orbit, decisions: 3, actions: 5, proposals: 2)
-        #expect(many.title == "Note pronte · Orbit Daily")
-        #expect(many.body == "3 decisioni · 5 azioni · 2 proposte")
-        #expect(MeetNotifications.notesReadyText(orbit, decisions: 1, actions: 1, proposals: 1).body == "1 decisione · 1 azione · 1 proposta")
-        #expect(MeetNotifications.notesReadyText(orbit, decisions: 0, actions: 2, proposals: 0).body == "2 azioni")
-        #expect(MeetNotifications.notesReadyText(orbit, decisions: 0, actions: 0, proposals: 0).body == "Nessuna decisione presa")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let orbit = CallHeader(title: "Orbit Daily", code: nil)
+            let many = MeetNotifications.notesReadyText(orbit, decisions: 3, actions: 5, proposals: 2)
+            #expect(many.title == "Note pronte · Orbit Daily")
+            #expect(many.body == "3 decisioni · 5 azioni · 2 proposte")
+            #expect(MeetNotifications.notesReadyText(orbit, decisions: 1, actions: 1, proposals: 1).body == "1 decisione · 1 azione · 1 proposta")
+            #expect(MeetNotifications.notesReadyText(orbit, decisions: 0, actions: 2, proposals: 0).body == "2 azioni")
+            #expect(MeetNotifications.notesReadyText(orbit, decisions: 0, actions: 0, proposals: 0).body == "Nessuna decisione presa")
+        }
     }
 
     @Test func contentCarriesCategoryAndFolder() {
@@ -159,7 +171,7 @@ struct NotificationTextTests {
         #expect(content.categoryIdentifier == MeetNotifications.recordingStartedCategory)
         #expect(content.userInfo[MeetNotifications.callFolderKey] as? String == "/m/a")
         let category = MeetNotifications.categories().first { $0.identifier == MeetNotifications.recordingStartedCategory }
-        #expect(category?.actions.map(\.title) == ["Ferma", "Ferma e scarta"])
+        #expect(category?.actions.map(\.identifier) == [MeetNotifications.stopAction, MeetNotifications.stopAndDiscardAction])
     }
 }
 
@@ -343,13 +355,17 @@ struct PanelPlacementTests {
 
 struct EndQuestionTests {
     @Test func theCountdownRoundsUpAndNeverGoesBelowZero() {
-        #expect(PillView.endSubtitle(remaining: 10) == "Chiudo la registrazione tra 10 s")
-        #expect(PillView.endSubtitle(remaining: 7.4) == "Chiudo la registrazione tra 8 s")
-        #expect(PillView.endSubtitle(remaining: -1) == "Chiudo la registrazione tra 0 s")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(PillView.endSubtitle(remaining: 10) == "Chiudo la registrazione tra 10 s")
+            #expect(PillView.endSubtitle(remaining: 7.4) == "Chiudo la registrazione tra 8 s")
+            #expect(PillView.endSubtitle(remaining: -1) == "Chiudo la registrazione tra 0 s")
+        }
     }
 
     @Test func withAutoCloseOffItWaitsForTheChoice() {
-        #expect(PillView.endSubtitle(remaining: nil) == "Continuo a registrare finché non scegli")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(PillView.endSubtitle(remaining: nil) == "Continuo a registrare finché non scegli")
+        }
     }
 
     @Test func theRingDrainsFromFullToEmpty() {

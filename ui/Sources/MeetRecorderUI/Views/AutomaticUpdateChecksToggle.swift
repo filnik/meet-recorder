@@ -8,13 +8,13 @@ struct AutomaticUpdateChecksToggle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Toggle("Controlla automaticamente gli aggiornamenti", isOn: Binding(
+            Toggle(L10n.text("check_for_updates_automatically"), isOn: Binding(
                 get: { settings.automaticallyChecksForUpdates },
                 set: { onAction(.setAutomaticUpdateChecks($0)) }
             ))
             .toggleStyle(SmallSwitchStyle(onFocus: onFocus))
             if !settings.hasUpdater {
-                Text("Le build locali non controllano gli aggiornamenti.")
+                Text(L10n.text("update_checks_are_unavailable_in_local"))
                     .font(.system(size: 11)).foregroundStyle(Palette.of(scheme).sec)
             }
         }

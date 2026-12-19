@@ -119,7 +119,7 @@ public struct SetupView: View {
             }
             Text(step.title)
             if step == .notifications && !typeSize.isAccessibilitySize {
-                badge("Consigliate", color: p.tagText, background: p.tagBg)
+                badge(L10n.text("recommended"), color: p.tagText, background: p.tagBg)
             }
         }
         .font(.system(size: titleSize, weight: .semibold))
@@ -138,11 +138,11 @@ public struct SetupView: View {
     @ViewBuilder private func permission(_ kind: PermissionKind) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if kind == .notifications && typeSize.isAccessibilitySize {
-                badge("Consigliate", color: p.tagText, background: p.tagBg)
+                badge(L10n.text("recommended"), color: p.tagText, background: p.tagBg)
             }
             if kind == .notifications {
-                Text("In modalità Normale, le notifiche ti avvisano quando rilevo una call e quando parte la registrazione.")
-                detail("Puoi rispondere alla domanda per registrare dal menu o dal pannello.")
+                Text(L10n.text("in_normal_mode_notifications_tell_you"))
+                detail(L10n.text("answer_the_recording_prompt_from_the"))
             } else {
                 Text(kind.purpose)
                 if model.permission(kind) == .denied { detail(kind.deniedText) }
@@ -153,28 +153,28 @@ public struct SetupView: View {
         card {
             VStack(alignment: .leading, spacing: 6) {
                 if model.requesting == kind {
-                    Label("In attesa di macOS…", systemImage: "hourglass")
+                    Label(L10n.text("waiting_for_macos"), systemImage: "hourglass")
                     if kind == .screenRecording {
-                        button("Apri Impostazioni di Sistema") { onAction(.openSystemSettings(kind)) }
+                        button(L10n.text("open_system_settings")) { onAction(.openSystemSettings(kind)) }
                     }
                 } else if kind == .screenRecording && model.state.restartRequired {
-                    Label("Riavvia Meet Recorder per attivare il permesso", systemImage: "arrow.clockwise")
-                    detail("Dopo il riavvio, riprendi da Impostazioni… → Generali → Riapri configurazione.")
-                    button("Esci e riapri", primary: true) { send(.relaunch) }
-                    if model.cannotRelaunch { detail("Riapri Meet Recorder dalla cartella Applicazioni.") }
+                    Label(L10n.text("restart_meet_recorder_to_apply_the"), systemImage: "arrow.clockwise")
+                    detail(L10n.text("after_restarting_go_to_settings_general"))
+                    button(L10n.text("quit_and_reopen"), primary: true) { send(.relaunch) }
+                    if model.cannotRelaunch { detail(L10n.text("reopen_meet_recorder_from_the_applications")) }
                 } else {
                     switch model.permission(kind) {
                     case .notDetermined:
-                        Text("Avanti apre la richiesta di macOS.")
+                        Text(L10n.text("next_opens_the_macos_prompt"))
                     case .granted:
-                        Label("Consentito", systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
+                        Label(L10n.text("allowed"), systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
                     case .denied:
-                        Label("Negato", systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
-                        detail(kind == .notifications ? "Impostazioni di Sistema → Notifiche" : "Privacy e sicurezza → \(kind.title)")
-                        button("Apri Impostazioni di Sistema") { onAction(.openSystemSettings(kind)) }
+                        Label(L10n.text("denied"), systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
+                        detail(kind == .notifications ? L10n.text("system_settings_notifications") : L10n.format("privacy_security", kind.title))
+                        button(L10n.text("open_system_settings")) { onAction(.openSystemSettings(kind)) }
                         if kind == .screenRecording {
-                            detail("Se macOS chiede di riaprire l’app, conferma qui dopo aver attivato il permesso.")
-                            button("Ho attivato il permesso") { send(.screenEnabled) }
+                            detail(L10n.text("if_macos_asks_you_to_reopen"))
+                            button(L10n.text("i_granted_permission")) { send(.screenEnabled) }
                         }
                     }
                 }
@@ -185,10 +185,10 @@ public struct SetupView: View {
 
     private var tools: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Trascrivi l’audio sul Mac con whisper.cpp. Claude Code o Codex usa la trascrizione e i materiali a cui accede per scrivere la minuta nel progetto scelto. Basta un motore con accesso verificato.")
+            Text(L10n.text("whisper_cpp_transcribes_audio_on_your"))
                 .foregroundStyle(p.ter)
             if model.toolsReady(in: settings), !ProjectNotesEngine.allCases.contains(where: model.engineReady) {
-                detail("Puoi scegliere un altro account in «Progetti».")
+                detail(L10n.text("choose_a_different_account_in_projects"))
             }
             download
             card {
@@ -211,10 +211,10 @@ public struct SetupView: View {
         let check = model.tools[tool] ?? .checking
         let fallback = switch tool {
         case .claude: "~/.local/bin/claude"
-        case .codex: "Versione 0.178.0 o successiva"
-        case .whisper: "Trascrive l’audio sul Mac"
-        case .python: "3.9 o successiva nel PATH"
-        case .account, .codexAccount: "Account predefinito"
+        case .codex: L10n.text("version_0_178_0_or_later")
+        case .whisper: L10n.text("transcribes_audio_on_your_mac")
+        case .python: L10n.text("3_9_or_later_on_your")
+        case .account, .codexAccount: L10n.text("default_account")
         }
         let path = model.toolDetails[tool].map { Fmt.tildePath($0) }
         return VStack(alignment: .leading, spacing: 5) {
@@ -241,21 +241,21 @@ public struct SetupView: View {
         detail(toolHelp(tool, check: check))
         if let command = model.loginCommand(account.directory, engine: account.engine) {
             copyCommand(tool, account: account.directory, command: command)
-            if tool == .account { detail("Poi, dentro Claude, scrivi /login.") }
+            if tool == .account { detail(L10n.text("then_enter_login_in_claude")) }
         }
     }
 
     private func toolHelp(_ tool: SetupTool, check: SetupCheck) -> String {
         if check == .failed {
-            return "La verifica non è riuscita. Controlla \(tool.title), poi premi «Ricontrolla»."
+            return L10n.format("check_failed_check_then_choose_check", tool.title)
         }
         switch tool {
-        case .claude: return "Installa Claude Code con l’installer ufficiale nel Terminale."
-        case .account: return "Avvia Claude nel Terminale e accedi."
-        case .codex: return "Installa o aggiorna Codex CLI con Homebrew."
-        case .codexAccount: return "Accedi a Codex con il comando nel Terminale."
-        case .whisper: return "Installalo con Homebrew, poi premi «Ricontrolla»."
-        case .python: return "Installa con Homebrew una versione di Python 3 supportata."
+        case .claude: return L10n.text("use_the_official_installer_to_install")
+        case .account: return L10n.text("open_claude_in_terminal_and_sign")
+        case .codex: return L10n.text("install_or_update_codex_cli_with")
+        case .codexAccount: return L10n.text("run_the_command_in_terminal_to")
+        case .whisper: return L10n.text("install_with_homebrew_then_choose_check")
+        case .python: return L10n.text("install_a_supported_version_of_python")
         }
     }
 
@@ -267,8 +267,8 @@ public struct SetupView: View {
             .padding(6)
             .background(p.track, in: .rect(cornerRadius: 5))
             .textSelection(.enabled)
-        let copy = button("Copia comando") { send(.copyCommand(tool, account: account)) }
-            .accessibilityLabel("Copia comando per \(tool.title)")
+        let copy = button(L10n.text("copy_command")) { send(.copyCommand(tool, account: account)) }
+            .accessibilityLabel(L10n.format("copy_command_for", tool.title))
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { code; copy }
             VStack(alignment: .leading, spacing: 6) { code; copy }
@@ -284,51 +284,51 @@ public struct SetupView: View {
     }
 
     private var skipLink: some View {
-        Button("Solo registrazione, le note dopo") { send(.skipNotes) }
+        Button(L10n.text("record_only_for_now")) { send(.skipNotes) }
             .buttonStyle(TextButtonStyle(color: p.link))
     }
 
     @ViewBuilder private var recheck: some View {
         if step == .tools {
-            if checkingTools { detail("Controllo in corso…") }
-            button("Ricontrolla") { send(.recheck) }.disabled(checkingTools)
+            if checkingTools { detail(L10n.text("checking")) }
+            button(L10n.text("check_again")) { send(.recheck) }.disabled(checkingTools)
         } else if step == .projects && (!model.skillsReady || settings.projects.contains(where: { !model.projectReady($0) })) {
-            if !settings.projects.isEmpty { button("Ricontrolla") { send(.recheck) }.disabled(checkingTools) }
+            if !settings.projects.isEmpty { button(L10n.text("check_again")) { send(.recheck) }.disabled(checkingTools) }
         }
     }
 
     private var download: some View {
         card {
             VStack(alignment: .leading, spacing: 6) {
-                if !model.download.isReady { Text("Modello di trascrizione").fontWeight(.medium) }
+                if !model.download.isReady { Text(L10n.text("transcription_model")).fontWeight(.medium) }
                 switch model.download {
                 case .missing:
-                    detail("Avvio dello scaricamento · circa 550 MB")
+                    detail(L10n.text("starting_download_about_550_mb"))
                 case .downloading(let progress):
-                    if progress.name == SetupDownloadState.vadFile { detail("Rilevamento della voce") }
+                    if progress.name == SetupDownloadState.vadFile { detail(L10n.text("voice_detection")) }
                     if let fraction = progress.fraction {
                         Bar(fraction: fraction, fill: .accentBlue, track: p.track, height: 5)
                     } else if render.isStatic {
                         Capsule().fill(p.track).frame(height: 5)
                     } else {
-                        ProgressView().progressViewStyle(.linear).accessibilityLabel("Scaricamento in corso")
+                        ProgressView().progressViewStyle(.linear).accessibilityLabel(L10n.text("downloading"))
                     }
-                    statusRow("Scaricamento in corso…", subtitle: transferDetail(progress)) {
-                        button("Annulla") { send(.cancelDownload) }
+                    statusRow(L10n.text("downloading_2"), subtitle: transferDetail(progress)) {
+                        button(L10n.text("cancel")) { send(.cancelDownload) }
                     }
                 case .cancelling:
-                    Label("Annullamento in corso…", systemImage: "hourglass")
+                    Label(L10n.text("canceling"), systemImage: "hourglass")
                 case .cancelled(let written):
-                    Label("Scaricamento annullato", systemImage: "xmark.circle")
-                    if written > 0 { detail("I \(bytes(written)) scaricati sono stati eliminati.") }
-                    button("Riprova") { send(.download) }
+                    Label(L10n.text("download_canceled"), systemImage: "xmark.circle")
+                    if written > 0 { detail(L10n.format("removed_of_downloaded_data", bytes(written))) }
+                    button(L10n.text("retry")) { send(.download) }
                 case .ready(let vadUnavailable), .cached(let vadUnavailable):
-                    Label("Modello pronto", systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
-                    if vadUnavailable { detail("La trascrizione funziona anche senza il modello di rilevamento della voce.") }
+                    Label(L10n.text("model_ready"), systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
+                    if vadUnavailable { detail(L10n.text("transcription_works_without_the_voice_detection")) }
                 case .offline, .failed:
-                    Label(model.download == .offline ? "Connessione assente" : "Scaricamento non riuscito",
+                    Label(model.download == .offline ? L10n.text("no_connection") : L10n.text("download_failed"),
                           systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
-                    button("Riprova") { send(.download) }
+                    button(L10n.text("retry")) { send(.download) }
                 }
             }
             .padding(rowInsets)
@@ -337,9 +337,9 @@ public struct SetupView: View {
 
     private func transferDetail(_ progress: SetupDownloadProgress) -> String {
         if let fraction = progress.fraction {
-            return "\(fraction.formatted(.percent.precision(.fractionLength(0)))) · \(bytes(progress.written)) di \(bytes(progress.total))"
+            return L10n.format("of", fraction.formatted(.percent.precision(.fractionLength(0))), bytes(progress.written), bytes(progress.total))
         }
-        return progress.written > 0 ? "\(bytes(progress.written)) scaricati" : "Calcolo della dimensione…"
+        return progress.written > 0 ? L10n.format("downloaded_size", bytes(progress.written)) : L10n.text("calculating_size")
     }
 
     private func bytes(_ count: Int64) -> String {
@@ -350,31 +350,31 @@ public struct SetupView: View {
         card {
             ForEach(model.skills) { location in
                 VStack(alignment: .leading, spacing: 5) {
-                    statusRow("Skill call-notes", subtitle: Fmt.tildePath(location.path), mono: true) {
+                    statusRow(L10n.text("call_notes_skill"), subtitle: Fmt.tildePath(location.path), mono: true) {
                         if location.check == .ready {
-                            Label("Skill pronta", systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
+                            Label(L10n.text("skill_ready"), systemImage: "checkmark.circle.fill").foregroundStyle(p.okText)
                         } else if location.check == .failed {
-                            Label("Da verificare", systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
+                            Label(L10n.text("needs_checking"), systemImage: "exclamationmark.circle").foregroundStyle(p.deniedText)
                         } else if location.check == .missing && model.skills.count == 1 && !model.copyingSkill {
-                            button("Copia la skill", primary: true) { send(.copySkill) }.disabled(checkingTools)
+                            button(L10n.text("copy_skill"), primary: true) { send(.copySkill) }.disabled(checkingTools)
                         }
                     }
                     .help(location.path)
                     if location.check == .failed {
-                        detail("Verifica la skill in \(Fmt.tildePath(location.path)). Meet Recorder conserva la copia esistente.")
+                        detail(L10n.format("check_the_skill_in_meet_recorder", Fmt.tildePath(location.path)))
                     } else if location.check == .ready && !model.copiedSkillPaths.contains(location.path) {
-                        detail("C’è già una copia funzionante, o un link.")
+                        detail(L10n.text("a_working_copy_or_link_already"))
                     }
                 }
                 .padding(rowInsets)
                 if location.id != model.skills.last?.id { separator }
             }
             if model.copyingSkill {
-                Label("Copia in corso…", systemImage: "hourglass").padding(rowInsets)
+                Label(L10n.text("copying"), systemImage: "hourglass").padding(rowInsets)
             } else if !model.skillsReady && !(model.skills.count == 1 && model.skills[0].check == .missing) {
                 HStack(spacing: 8) {
                     if model.skills.contains(where: { $0.check == .missing }) {
-                        button("Copia la skill", primary: true) { send(.copySkill) }.disabled(checkingTools)
+                        button(L10n.text("copy_skill"), primary: true) { send(.copySkill) }.disabled(checkingTools)
                     }
                 }
                 .padding(rowInsets)
@@ -384,26 +384,26 @@ public struct SetupView: View {
 
     private var projects: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Il comando delle note parte nella cartella del progetto, con il suo motore e account.")
+            Text(L10n.text("the_notes_command_runs_in_the"))
                 .foregroundStyle(p.ter)
             card {
                 if !typeSize.isAccessibilitySize {
                     projectColumns {
-                        detail("Nome").bold()
+                        detail(L10n.text("name")).bold()
                     } folder: {
-                        detail("Cartella").bold()
+                        detail(L10n.text("folder")).bold()
                     } engine: {
-                        detail("Motore e account").bold()
+                        detail(L10n.text("engine_and_account")).bold()
                     }
                     .padding(rowInsets)
                     separator
                 }
                 if settings.projects.isEmpty {
-                    detail("Nessun progetto configurato").padding(rowInsets)
+                    detail(L10n.text("no_projects_set_up")).padding(rowInsets)
                 }
                 ForEach($settings.projects) { $project in
                     let name = InlineField(text: $project.name, fontSize: detailSize + 1)
-                        .accessibilityLabel("Nome del progetto")
+                        .accessibilityLabel(L10n.text("project_name"))
                         .help(project.name)
                     let folder = projectFolder($project)
                     let engine = projectAccount($project)
@@ -418,11 +418,11 @@ public struct SetupView: View {
                     .background(selectedProject == project.id ? p.tagBg : .clear)
                     .contentShape(Rectangle())
                     .simultaneousGesture(TapGesture().onEnded { selectedProject = project.id })
-                    .accessibilityAction(named: Text("Seleziona progetto")) { selectedProject = project.id }
+                    .accessibilityAction(named: Text(L10n.text("select_project"))) { selectedProject = project.id }
                     separator
                 }
                 HStack(spacing: 8) {
-                    button("Aggiungi progetto", symbol: "plus") {
+                    button(L10n.text("add_project"), symbol: "plus") {
                         ProjectFolderPicker.choose(start: "~/Documents/projects") { path in
                             let engine = model.preferredEngine
                             let directory = model.readyAccount(for: engine, in: settings)
@@ -438,7 +438,7 @@ public struct SetupView: View {
                         Image(systemName: "minus").frame(width: 26, height: 24)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Rimuovi progetto selezionato")
+                    .accessibilityLabel(L10n.text("remove_selected_project"))
                     .disabled(selectedProject == nil)
                 }
                 .padding(rowInsets)
@@ -452,14 +452,14 @@ public struct SetupView: View {
                         if model.tools[binary] == .ready {
                             loginHelp(account, check: model.account(account.directory, engine: account.engine))
                         } else {
-                            detail("Installa \(account.engine.title) in «Prepara le note».")
+                            detail(L10n.format("install_in_set_up_notes", account.engine.title))
                         }
                     }
                     .padding(rowInsets)
                 }
             }
             if !settings.projects.isEmpty {
-                detail("Il nome viene dalla cartella e si può cambiare. Cambiando account, Meet Recorder ricontrolla l’accesso.")
+                detail(L10n.text("the_name_comes_from_the_folder"))
                 if !model.skillsReady && !model.skills.isEmpty && settings.projects.contains(where: model.projectReady) {
                     skillLocations
                 }
@@ -488,10 +488,10 @@ public struct SetupView: View {
             }
             .buttonStyle(.plain)
             .help(path)
-            .accessibilityLabel("Cartella: \(path)")
+            .accessibilityLabel(L10n.format("folder_2", path))
             if model.unavailableProjects.contains(project.wrappedValue.id) {
-                detail("Cartella del progetto non trovata").foregroundStyle(p.deniedText)
-                button("Scegli") { ProjectFolderPicker.choose(start: path) { project.wrappedValue.path = $0 } }
+                detail(L10n.text("project_folder_not_found")).foregroundStyle(p.deniedText)
+                button(L10n.text("choose")) { ProjectFolderPicker.choose(start: path) { project.wrappedValue.path = $0 } }
             }
         }
     }
@@ -502,7 +502,7 @@ public struct SetupView: View {
             if render.isStatic {
                 detail(engine.title)
             } else {
-                Picker("Motore", selection: Binding(
+                Picker(L10n.text("engine"), selection: Binding(
                     get: { project.wrappedValue.engine },
                     set: { engine in
                         project.wrappedValue.engine = engine
@@ -525,7 +525,7 @@ public struct SetupView: View {
             Label(label, systemImage: "chevron.up.chevron.down")
                 .font(.system(size: detailSize, design: .monospaced)).lineLimit(1).truncationMode(.middle)
         } else {
-            Picker("Account", selection: selection) {
+            Picker(L10n.text("account"), selection: selection) {
                 ForEach(settings.choices(for: engine), id: \.self) { dir in
                     Text(engine.accountLabel(dir)).tag(dir)
                 }
@@ -538,7 +538,7 @@ public struct SetupView: View {
 
     private func preferences(_ proxy: ScrollViewProxy?) -> some View {
         let modeLabel = VStack(alignment: .leading, spacing: 2) {
-            Text("Modalità")
+            Text(L10n.text("mode"))
             detail(settings.recordingMode.summary)
         }
         return VStack(alignment: .leading, spacing: 16) {
@@ -552,8 +552,8 @@ public struct SetupView: View {
             card {
                 Toggle(isOn: $settings.autoClose) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Chiudi da sola dopo 10 secondi")
-                        detail(settings.autoClose ? "Quando la call sembra finita, chiude se non rispondi" : "Spenta: aspetta la tua risposta")
+                        Text(L10n.text("close_after_10_seconds"))
+                        detail(settings.autoClose ? L10n.text("closes_when_the_call_seems_over") : L10n.text("off_waits_for_your_answer"))
                     }
                 }
                 .toggleStyle(SmallSwitchStyle(onFocus: { proxy?.scrollTo(PreferenceRow.autoClose) }))
@@ -578,10 +578,10 @@ public struct SetupView: View {
                 .id(PreferenceRow.updates)
             }
             detail(settings.recordingStart == .ask
-                   ? "Alla prossima call di Google Meet in Chrome, premi «Registra» quando compare «Call rilevata»."
-                   : "Entra in una call di Google Meet in Chrome per avviare la registrazione.")
+                   ? L10n.text("on_your_next_google_meet_call")
+                   : L10n.text("join_a_google_meet_call_in"))
             if !model.state.includesNotes {
-                Button("Prepara le note") { send(.enableNotes) }
+                Button(L10n.text("set_up_notes")) { send(.enableNotes) }
                     .buttonStyle(TextButtonStyle(color: p.link))
                     .disabled(model.download == .cancelling)
             }
@@ -601,9 +601,9 @@ public struct SetupView: View {
     private var navigation: some View {
         HStack(spacing: 8) {
             if model.state.position > 1 {
-                button("Indietro") { send(.back) }.disabled(model.requesting != nil)
+                button(L10n.text("back")) { send(.back) }.disabled(model.requesting != nil)
             }
-            button(step == .preferences ? "Fine" : "Avanti", primary: true) { send(.next) }
+            button(step == .preferences ? L10n.text("done") : L10n.text("next"), primary: true) { send(.next) }
                 .disabled(!canAdvance)
         }
     }
@@ -631,10 +631,10 @@ public struct SetupView: View {
                         .frame(width: 8, height: 8)
                 }
             }
-            Text("\(position) di \(count)").font(.system(size: detailSize)).foregroundStyle(p.sec)
+            Text(L10n.format("of_2", position, count)).font(.system(size: detailSize)).foregroundStyle(p.sec)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Passaggio \(position) di \(count)")
+        .accessibilityLabel(L10n.format("step_of", position, count))
     }
 
     private var rowInsets: EdgeInsets { EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12) }
@@ -668,11 +668,11 @@ public struct SetupView: View {
 
     private func status(_ check: SetupCheck, account: Bool) -> some View {
         let title = switch check {
-        case .checking: "Controllo in corso…"
-        case .ready: "Pronto"
-        case .missing: account ? "Accesso richiesto" : "Da installare"
-        case .unverified: "Da verificare"
-        case .failed: "Verifica non riuscita"
+        case .checking: L10n.text("checking")
+        case .ready: L10n.text("ready")
+        case .missing: account ? L10n.text("sign_in_required") : L10n.text("install_required")
+        case .unverified: L10n.text("needs_checking")
+        case .failed: L10n.text("check_failed")
         }
         let symbol = switch check {
         case .checking: "hourglass"
@@ -699,9 +699,9 @@ private extension SetupStep {
     var title: String {
         if let permission { return permission.title }
         switch self {
-        case .tools: return "Prepara le note"
-        case .projects: return "Progetti"
-        case .preferences: return "Preferenze"
+        case .tools: return L10n.text("set_up_notes")
+        case .projects: return L10n.text("projects")
+        case .preferences: return L10n.text("preferences")
         case .screen, .microphone, .notifications: return ""
         }
     }

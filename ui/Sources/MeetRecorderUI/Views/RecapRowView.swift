@@ -44,10 +44,10 @@ public struct RecapRowView: View {
                 .padding(.top, 10)
                 .overlay(alignment: .top) { Hairline(color: p.sep) }
             HStack {
-                Button("Mostra nel Finder") { send(.showInFinder(recap.id)) }
+                Button(L10n.text("show_in_finder")) { send(.showInFinder(recap.id)) }
                     .buttonStyle(TextButtonStyle(color: p.link))
                 Spacer()
-                Button("Minimizza") { send(.minimizeRecap(recap.id)) }
+                Button(L10n.text("minimize")) { send(.minimizeRecap(recap.id)) }
                     .buttonStyle(TextButtonStyle(color: p.ter))
             }
             .padding(.top, 10)
@@ -71,8 +71,8 @@ public struct RecapRowView: View {
             Button { send(.previewVideo(recap.id)) } label: { thumb }
                 .buttonStyle(ThumbButtonStyle())
                 .pointerStyle(.link)
-                .accessibilityLabel("Guarda il video")
-                .help("Guarda il video")
+                .accessibilityLabel(L10n.text("play_video"))
+                .help(L10n.text("play_video"))
         } else {
             thumb
         }
@@ -112,16 +112,16 @@ public struct RecapRowView: View {
                 saveButton()
             }
         case .moving(let progress):
-            Text("Video").font(.system(size: 12, weight: .semibold))
+            Text(L10n.text("video")).font(.system(size: 12, weight: .semibold))
             Text(Fmt.moving(progress)).font(.system(size: 12)).monospacedDigit()
             Bar(fraction: progress, fill: .accentBlue, track: p.track, height: 5)
                 .accessibilityElement()
-                .accessibilityLabel("Sposto il video")
+                .accessibilityLabel(L10n.text("moving_video_2"))
                 .accessibilityValue("\(Int(progress * 100))%")
         case .saved(let url):
             HStack(spacing: 7) {
                 StatusIcon(kind: .ok)
-                Text("Salvato in \(Text(Fmt.tildePath(url.deletingLastPathComponent().path)).font(.mono(11)))")
+                Text("saved_in \(Text(Fmt.tildePath(url.deletingLastPathComponent().path)).font(.mono(11)))", bundle: L10n.bundle)
                     .font(.system(size: 12))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -137,15 +137,15 @@ public struct RecapRowView: View {
             }
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
-                Button("Mostra") { send(.revealSavedVideo(recap.id)) }
+                Button(L10n.text("show")) { send(.revealSavedVideo(recap.id)) }
                     .buttonStyle(SmallButtonStyle())
-                Button("Salva…") { send(.saveVideo(recap.id)) }
+                Button(L10n.text("save_2")) { send(.saveVideo(recap.id)) }
                     .buttonStyle(SmallButtonStyle())
-                Button("Non salvare") { send(.dontSaveVideo(recap.id)) }
+                Button(L10n.text("dont_save")) { send(.dontSaveVideo(recap.id)) }
                     .buttonStyle(SmallButtonStyle())
             }
         case .moveFailed(let failure):
-            Text("Video").font(.system(size: 12, weight: .semibold))
+            Text(L10n.text("video")).font(.system(size: 12, weight: .semibold))
             HStack(alignment: .top, spacing: 8) {
                 StatusIcon(kind: .error).padding(.top, 1)
                 Text(Fmt.moveFailure(failure).replacingOccurrences(of: "/", with: "/\u{2060}")).fixedSize(horizontal: false, vertical: true)
@@ -156,13 +156,13 @@ public struct RecapRowView: View {
                 .font(.system(size: 11)).foregroundStyle(p.sec)
             HStack(spacing: 6) {
                 Spacer()
-                Button("Scegli un'altra cartella…") { send(.chooseAnotherFolder(recap.id)) }
+                Button(L10n.text("choose_another_folder")) { send(.chooseAnotherFolder(recap.id)) }
                     .buttonStyle(SmallButtonStyle())
-                Button("Riprova") { send(.retryMove(recap.id)) }
+                Button(L10n.text("retry")) { send(.retryMove(recap.id)) }
                     .buttonStyle(SmallButtonStyle(kind: .primary))
             }
         case .restoreFailed(let failure):
-            Text("Video").font(.system(size: 12, weight: .semibold))
+            Text(L10n.text("video")).font(.system(size: 12, weight: .semibold))
             HStack(alignment: .top, spacing: 8) {
                 StatusIcon(kind: .error).padding(.top, 1)
                 Text(Fmt.restoreFailure(failure).replacingOccurrences(of: "/", with: "/\u{2060}"))
@@ -172,7 +172,7 @@ public struct RecapRowView: View {
             .foregroundStyle(p.errText)
             HStack(spacing: 6) {
                 Spacer()
-                Button("Riprova") { send(.retryMove(recap.id)) }
+                Button(L10n.text("retry")) { send(.retryMove(recap.id)) }
                     .buttonStyle(SmallButtonStyle(kind: .primary))
             }
         }
@@ -180,7 +180,7 @@ public struct RecapRowView: View {
 
     /// "Salva…": the save dialog.
     private func saveButton(horizontalPadding: CGFloat = 12) -> some View {
-        Button("Salva…") { send(.saveVideo(recap.id)) }
+        Button(L10n.text("save_2")) { send(.saveVideo(recap.id)) }
             .buttonStyle(SmallButtonStyle(horizontalPadding: horizontalPadding))
     }
 
@@ -193,7 +193,7 @@ public struct RecapRowView: View {
             slot
         } else {
             HStack(spacing: 12) {
-                Text("Note").font(.system(size: 12, weight: .semibold))
+                Text(L10n.text("notes")).font(.system(size: 12, weight: .semibold))
                 Spacer(minLength: 0)
                 if recap.notes == .started {
                     if let project {
@@ -205,22 +205,22 @@ public struct RecapRowView: View {
             }
             if recap.notes == .choosing {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Cosa vuoi sapere da questa call?").font(.system(size: 11)).foregroundStyle(p.sec)
+                    Text(L10n.text("what_do_you_want_to_know")).font(.system(size: 11)).foregroundStyle(p.sec)
                     FieldBox(
-                        placeholder: "Es. abbiamo fissato la data del rilascio?", text: $recap.question,
+                        placeholder: L10n.text("for_example_did_we_set_a"), text: $recap.question,
                         multiline: true, minHeight: 44
                     )
-                    .accessibilityLabel("Cosa vuoi sapere da questa call?")
+                    .accessibilityLabel(L10n.text("what_do_you_want_to_know"))
                 }
                 if recap.notesFeedback == .itermUnavailable {
                     HStack(alignment: .top, spacing: 8) {
                         StatusIcon(kind: .error).padding(.top, 1)
-                        Text("iTerm non è disponibile. Copia il comando e incollalo in un terminale.")
+                        Text(L10n.text("iterm_is_unavailable_copy_the_command"))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(.system(size: 12))
                     .foregroundStyle(p.errText)
-                    Button("Copia comando") { copyCommand() }
+                    Button(L10n.text("copy_command")) { copyCommand() }
                         .buttonStyle(SmallButtonStyle())
                 }
                 HStack(spacing: 8) {
@@ -230,7 +230,7 @@ public struct RecapRowView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "text.badge.star").font(.system(size: 12, weight: .semibold))
-                            Text("Fai le note")
+                            Text(L10n.text("make_notes"))
                         }
                     }
                     .buttonStyle(WideButtonStyle())
@@ -244,7 +244,7 @@ public struct RecapRowView: View {
                 if recap.notesFeedback == .commandCopied {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
-                        Text("Comando copiato")
+                        Text(L10n.text("command_copied"))
                     }
                     .font(.system(size: 12))
                     .foregroundStyle(p.okText)
@@ -278,15 +278,15 @@ public struct RecapRowView: View {
             .padding(.leading, 10)
             .padding(.trailing, 7)
         }
-        .accessibilityLabel("Progetto: \(project?.name ?? ""), account \(project?.accountLabel ?? "")")
+        .accessibilityLabel(L10n.format("project_account", project?.name ?? "", project?.accountLabel ?? ""))
     }
 
     private func commandMenu(_ p: Palette) -> some View {
         NativeMenuButton(
             items: {
                 [
-                    .action("Copia comando") { copyCommand() },
-                    .action("Apri in iTerm") { send(.openInITerm(recap.id)) },
+                    .action(L10n.text("copy_command")) { copyCommand() },
+                    .action(L10n.text("open_in_iterm")) { send(.openInITerm(recap.id)) },
                     .separator,
                     .view(AnyView(
                         Text(recap.command).font(.mono(10.5)).foregroundStyle(.secondary)
@@ -299,7 +299,7 @@ public struct RecapRowView: View {
         ) {
             Text("…").fontWeight(.semibold).frame(width: 34)
         }
-        .accessibilityLabel("Altre azioni")
+        .accessibilityLabel(L10n.text("more_actions"))
     }
 
     /// Without a project the command line is only the hint where to add one: nothing to copy.
@@ -319,10 +319,10 @@ private struct CommandMenuLook: View {
     var body: some View {
         let p = Palette.of(scheme)
         VStack(alignment: .leading, spacing: 0) {
-            Text("Copia comando").foregroundStyle(.white)
+            Text(L10n.text("copy_command")).foregroundStyle(.white)
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                 .background(Color.accentBlue, in: .rect(cornerRadius: 6))
-            Text("Apri in iTerm").foregroundStyle(p.fg)
+            Text(L10n.text("open_in_iterm")).foregroundStyle(p.fg)
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
             Hairline(color: p.sep).padding(.horizontal, 10).padding(.vertical, 5)
             Text(command).font(.mono(10.5)).foregroundStyle(p.sec).lineSpacing(1.5)

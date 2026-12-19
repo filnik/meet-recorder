@@ -7,8 +7,8 @@ OUTPUT="$PROJECT_DIR/docs/images"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-swift run --build-system native --package-path "$PROJECT_DIR/ui" render "$WORK/ui"
-swift run --build-system native --package-path "$PROJECT_DIR/notes" render "$WORK/notes"
+MEET_RECORDER_RENDER_LANGUAGE=en swift run --build-system native --package-path "$PROJECT_DIR/ui" render "$WORK/ui"
+MEET_RECORDER_RENDER_LANGUAGE=en swift run --build-system native --package-path "$PROJECT_DIR/notes" render "$WORK/notes"
 "$PROJECT_DIR/scripts/icon.sh" iconset "$WORK/iconset"
 
 mkdir -p "$WORK/images"

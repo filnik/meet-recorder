@@ -110,7 +110,7 @@ public final class NotesWindowModel {
     public var start: Date? { notes.flatMap { NotesJSON.date($0.call.start) } ?? meta?.start }
 
     public func subtitle(now: Date) -> String {
-        let lead = tab == .notes ? "Note della call" : "Trascrizione"
+        let lead = tab == .notes ? L10n.text("call_notes") : L10n.text("transcript")
         guard let start else { return lead }
         let range = NotesFormat.dayAndRange(start: start, end: start.addingTimeInterval(duration), now: now)
         return "\(lead) · \(range) · \(NotesFormat.duration(duration))"
@@ -137,7 +137,7 @@ public final class NotesWindowModel {
             var index = 0
             for speaker in notes.speakers {
                 if speaker.isMe {
-                    styles[speaker.label] = SpeakerStyle(name: "Tu", color: NotesTheme.me, talkS: speaker.talkS)
+                    styles[speaker.label] = SpeakerStyle(name: L10n.text("you"), color: NotesTheme.me, talkS: speaker.talkS)
                 } else {
                     let color = NotesTheme.others[index % NotesTheme.others.count]
                     index += 1
@@ -156,8 +156,8 @@ public final class NotesWindowModel {
         }
         guard !preparedTurns.isEmpty else { return [:] }
         return [
-            "Tu": SpeakerStyle(name: "Tu", color: NotesTheme.me, talkS: me),
-            "Chiamata": SpeakerStyle(name: "Chiamata", color: NotesTheme.others[0], talkS: others),
+            "Tu": SpeakerStyle(name: L10n.text("you"), color: NotesTheme.me, talkS: me),
+            "Chiamata": SpeakerStyle(name: L10n.text("call_audio"), color: NotesTheme.others[0], talkS: others),
         ]
     }
 
@@ -217,11 +217,11 @@ public final class NotesWindowModel {
         player = nil
     }
 
-    public var resumeTitle: String { "Continua in \(request?.engine.name ?? "Claude")" }
+    public var resumeTitle: String { L10n.format("continue_in", request?.engine.name ?? "Claude") }
 
     var proposalsResumeText: String? {
         guard let request else { return nil }
-        return "Qui sono solo da leggere. «\(resumeTitle)» riapre questa sessione in iTerm, in \(request.projectName) con \(request.accountName). \(request.engine.name) te le propone e applica solo quelle a cui dici sì."
+        return L10n.format("reopens_this_read_only_sessions_context", resumeTitle, request.projectName, request.accountName, request.engine.name)
     }
 
     public var resumeCommand: String? {
@@ -334,19 +334,19 @@ extension NotesDocument {
     func summaryText(title: String, date: String?, speakers: [String: SpeakerStyle]) -> String {
         let clock = { (s: Double?) in s.map { " [\(NotesFormat.clock($0, callDuration: call.durationS))]" } ?? "" }
         var lines = [[title, date].compactMap { $0 }.joined(separator: " · ")]
-        if !summary.isEmpty { lines += ["", "In breve", summary.joined(separator: " ")] }
+        if !summary.isEmpty { lines += ["", L10n.text("summary"), summary.joined(separator: " ")] }
         if !decisions.isEmpty {
-            lines += ["", "Decisioni"] + decisions.enumerated().map { "\($0 + 1). \($1.text)\(clock($1.atS))" }
+            lines += ["", L10n.text("decisions")] + decisions.enumerated().map { "\($0 + 1). \($1.text)\(clock($1.atS))" }
         }
         if !actions.isEmpty {
-            lines += ["", "Azioni"]
+            lines += ["", L10n.text("actions")]
                 + actions.map { action in
-                    let owner = action.owner.map { speakers[$0]?.name ?? $0 } ?? "Senza responsabile"
+                    let owner = action.owner.map { speakers[$0]?.name ?? $0 } ?? L10n.text("unassigned")
                     return "- \(owner): \(action.text)\(clock(action.atS))"
                 }
         }
         if !openQuestions.isEmpty {
-            lines += ["", "Domande aperte"] + openQuestions.map { "- \($0.text)\(clock($0.atS))" }
+            lines += ["", L10n.text("open_questions")] + openQuestions.map { "- \($0.text)\(clock($0.atS))" }
         }
         return lines.joined(separator: "\n")
     }

@@ -42,12 +42,12 @@ public struct NotesSummary: Sendable, Equatable {
             proposals: notes.proposalCount)
     }
 
-    public var notificationTitle: String { "Note pronte · \(title)" }
+    public var notificationTitle: String { L10n.format("notes_ready", title) }
 
     public var notificationBody: String {
         [
-            NotesFormat.count(decisions, "decisione", "decisioni"), NotesFormat.count(actions, "azione", "azioni"),
-            NotesFormat.count(proposals, "proposta", "proposte"),
+            L10n.format("decision_count", decisions), L10n.format("action_count", actions),
+            L10n.format("proposal_count", proposals),
         ].joined(separator: " · ")
     }
 }
@@ -120,6 +120,10 @@ public final class NotesRunner {
             return .done(NotesSummary(document, fallbackTitle: folder.lastPathComponent))
         }
         guard let record else { return nil }
+        return .failed(restoredFailure(record, in: folder))
+    }
+
+    static func restoredFailure(_ record: NotesRunRecord, in folder: URL) -> NotesFailure {
         let ready = FileManager.default.fileExists(atPath: folder.appendingPathComponent(CallFile.transcriptSrt).path)
         let error = record.error ?? ""
         let kind: NotesFailure.Kind
@@ -161,7 +165,7 @@ public final class NotesRunner {
             case .quotesFailed: .verify
             default: ready ? .write : .transcribe
             }
-        return .failed(NotesFailure(kind: kind, phase: phase, transcriptReady: ready, logURL: logURL, engine: record.engine))
+        return NotesFailure(kind: kind, phase: phase, transcriptReady: ready, logURL: logURL, engine: record.engine)
     }
 
     /// The reset time back from the saved message: "…, riprova alle 14:30" (the day the run ended) or
@@ -170,7 +174,7 @@ public final class NotesRunner {
         guard let ended, let range = error.range(of: ", riprova ") else { return nil }
         let text = error[range.upperBound...]
         if text.hasPrefix("alle ") {
-            let time = NotesFormat.formatter("HH:mm", calendar).date(from: String(text.dropFirst("alle ".count)))
+            let time = NotesFormat.formatter("HH:mm", calendar, locale: NotesFormat.italian).date(from: String(text.dropFirst("alle ".count)))
             guard let time else { return nil }
             let parts = calendar.dateComponents([.hour, .minute], from: time)
             return calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0, of: ended)
@@ -178,7 +182,7 @@ public final class NotesRunner {
         // The weekday is dropped: with the year missing it may not agree with the date.
         let words = text.split(separator: " ", maxSplits: 1)
         guard words.count == 2 else { return nil }
-        let formatter = NotesFormat.formatter("d MMM 'alle' HH:mm", calendar)
+        let formatter = NotesFormat.formatter("d MMM 'alle' HH:mm", calendar, locale: NotesFormat.italian)
         formatter.defaultDate = ended
         guard let date = formatter.date(from: String(words[1])) else { return nil }
         return date < ended ? calendar.date(byAdding: .year, value: 1, to: date) : date
@@ -626,8 +630,11 @@ public final class NotesRunner {
     private func fail(_ kind: NotesFailure.Kind, phase: NotesPhase, transcriptReady: Bool) {
         let failure = NotesFailure(kind: kind, phase: phase, transcriptReady: transcriptReady, logURL: logURL, engine: request?.engine ?? .claude)
         let account = request?.accountName ?? "claude"
-        let message = failure.message(accountName: account, now: now())
-        log?.write("! \(message)" + (failure.detail(accountName: account).map { " · \($0)" } ?? ""))
+        // Older runs recover the failure kind from this persisted Italian message.
+        let (message, detail) = L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            (failure.message(accountName: account, now: now()), failure.detail(accountName: account))
+        }
+        log?.write("! \(message)" + (detail.map { " · \($0)" } ?? ""))
         let partial: Bool
         switch kind {
         case .minuteFailed, .quotesFailed, .placementFailed: partial = true

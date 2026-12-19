@@ -32,7 +32,7 @@ public struct SettingsView: View {
         let p = Palette.of(scheme)
         return VStack(alignment: .leading, spacing: 16) {
             if let loginItem {
-                section("Generali", note: nil, p) {
+                section(L10n.text("general"), note: nil, p) {
                     LoginItemToggle(model: loginItem) { onAction(.setLoginItem($0)) }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                     Hairline(color: p.sep).padding(.horizontal, 12)
@@ -41,27 +41,27 @@ public struct SettingsView: View {
                     Hairline(color: p.sep).padding(.horizontal, 12)
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Configurazione iniziale")
-                            Text("Permessi, note e preferenze, un passo alla volta")
+                            Text(L10n.text("setup"))
+                            Text(L10n.text("set_up_permissions_notes_and_preferences"))
                                 .font(.system(size: 11)).foregroundStyle(p.sec)
                         }
                         Spacer(minLength: 0)
-                        Button("Riapri configurazione") { onAction(.reopenSetup) }
+                        Button(L10n.text("reopen_setup")) { onAction(.reopenSetup) }
                             .buttonStyle(CapsuleButtonStyle())
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
                 }
             }
-            section("Progetti", note: "Scegli il motore e l’account delle note per ogni progetto.", p) {
+            section(L10n.text("projects"), note: L10n.text("choose_the_notes_engine_and_account"), p) {
                 projects(p)
             }
-            section("Registrazione", note: nil, p) {
+            section(L10n.text("recording_2"), note: nil, p) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Avvio della registrazione")
+                        Text(L10n.text("recording_start"))
                         Text(model.recordingStart == .ask
-                            ? "Quando entri in una call ti chiede se registrare"
-                            : "Registra da sola qualche secondo dopo l'inizio della call")
+                            ? L10n.text("asks_before_recording_when_you_join")
+                            : L10n.text("records_automatically_a_few_seconds_after"))
                             .font(.system(size: 11)).foregroundStyle(p.sec)
                     }
                     Spacer(minLength: 0)
@@ -80,13 +80,13 @@ public struct SettingsView: View {
                             Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(p.ter)
                         }
                     }
-                    .accessibilityLabel("Avvio della registrazione: \(model.recordingStart.label)")
+                    .accessibilityLabel(L10n.format("recording_start_2", model.recordingStart.label))
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 Hairline(color: p.sep).padding(.horizontal, 12)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Modalità")
+                        Text(L10n.text("mode"))
                         Text(model.recordingMode.summary)
                             .font(.system(size: 11)).foregroundStyle(p.sec)
                             .fixedSize(horizontal: false, vertical: true)
@@ -98,10 +98,10 @@ public struct SettingsView: View {
                 Hairline(color: p.sep).padding(.horizontal, 12)
                 Toggle(isOn: $model.floatingPanel) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Pannello durante la registrazione")
+                        Text(L10n.text("panel_while_recording"))
                         Text(model.floatingPanel
-                            ? "Mostra tempo, livelli e Segna. La domanda «Call rilevata» appare sempre"
-                            : "Spento: solo l'icona. La domanda «Call rilevata» appare sempre")
+                            ? L10n.text("shows_the_timer_levels_and_mark")
+                            : L10n.text("off_menu_bar_icon_only_the"))
                             .font(.system(size: 11)).foregroundStyle(p.sec)
                     }
                 }
@@ -110,24 +110,24 @@ public struct SettingsView: View {
                 Hairline(color: p.sep).padding(.horizontal, 12)
                 Toggle(isOn: $model.autoClose) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Chiudi da sola dopo 10 secondi")
+                        Text(L10n.text("close_after_10_seconds"))
                         Text(model.autoClose
-                            ? "Quando la call sembra finita, chiude se non rispondi"
-                            : "Spenta: aspetta la tua risposta")
+                            ? L10n.text("closes_when_the_call_seems_over")
+                            : L10n.text("off_waits_for_your_answer"))
                             .font(.system(size: 11)).foregroundStyle(p.sec)
                     }
                 }
                 .toggleStyle(SmallSwitchStyle())
                 .padding(.horizontal, 12).padding(.vertical, 10)
             }
-            section("Riunioni ricordate", note: "La domanda parte con la modalità ricordata, per codice di Meet o, se manca, per nome.", p) {
+            section(L10n.text("remembered_meetings"), note: L10n.text("the_recording_prompt_uses_the_mode"), p) {
                 rememberedMeetings(p)
             }
-            section("Video", note: nil, p) {
+            section(L10n.text("video"), note: nil, p) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Cartella per «Salva…»")
-                        Text("Poi riparte dall'ultima cartella usata").font(.system(size: 11)).foregroundStyle(p.sec)
+                        Text(L10n.text("save_folder"))
+                        Text(L10n.text("next_time_opens_the_last_folder")).font(.system(size: 11)).foregroundStyle(p.sec)
                     }
                     Spacer(minLength: 0)
                     Button { ProjectFolderPicker.choose(start: model.defaultSaveFolder) { model.defaultSaveFolder = $0 } } label: {
@@ -140,11 +140,11 @@ public struct SettingsView: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
             }
-            section("Quarantena", note: nil, p) {
+            section(L10n.text("quarantine"), note: nil, p) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Giorni prima di cancellare")
-                        Text("Per i video non salvati e le cartelle di lavoro delle call").font(.system(size: 11)).foregroundStyle(p.sec)
+                        Text(L10n.text("days_before_deletion"))
+                        Text(L10n.text("for_unsaved_videos_and_call_working")).font(.system(size: 11)).foregroundStyle(p.sec)
                     }
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
@@ -154,10 +154,10 @@ public struct SettingsView: View {
                         ), fontSize: 13)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 44)
-                        .accessibilityLabel("Giorni prima di cancellare")
+                        .accessibilityLabel(L10n.text("days_before_deletion"))
                         VStack(spacing: 0) {
-                            stepButton("chevron.up", "Più giorni") { model.quarantineDays += 1 }
-                            stepButton("chevron.down", "Meno giorni") { model.quarantineDays -= 1 }
+                            stepButton("chevron.up", L10n.text("more_days")) { model.quarantineDays += 1 }
+                            stepButton("chevron.down", L10n.text("fewer_days")) { model.quarantineDays -= 1 }
                         }
                         .background(p.btnBg, in: .rect(cornerRadius: 6))
                         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(p.btnEdge, lineWidth: 0.5) }
@@ -183,7 +183,7 @@ public struct SettingsView: View {
     @ViewBuilder
     private func rememberedMeetings(_ p: Palette) -> some View {
         if model.rememberedMeetings.isEmpty {
-            Text("Nessuna riunione ricordata. Si aggiungono dal popover durante la call.")
+            Text(L10n.text("no_remembered_meetings_add_them_from"))
                 .font(.system(size: 12)).foregroundStyle(p.sec)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -191,9 +191,9 @@ public struct SettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 rememberedGrid {
                     GridRow {
-                        Text("Riunione").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("Codice").frame(width: 110, alignment: .leading)
-                        Text("Modalità").frame(width: 90, alignment: .leading)
+                        Text(L10n.text("meeting")).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(L10n.text("code")).frame(width: 110, alignment: .leading)
+                        Text(L10n.text("mode")).frame(width: 90, alignment: .leading)
                         Color.clear.frame(width: 64, height: 1)
                     }
                     .font(.system(size: 11, weight: .semibold))
@@ -254,9 +254,9 @@ public struct SettingsView: View {
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.sec)
                     }
                 }
-                .accessibilityLabel("Modalità di \(meeting.displayName): \(meeting.mode.label)")
+                .accessibilityLabel(L10n.format("mode_for", meeting.displayName, meeting.mode.label))
                 .frame(width: 90, alignment: .leading)
-                Button("Dimentica") { onAction(.forgetMeeting(meeting.id)) }
+                Button(L10n.text("forget")) { onAction(.forgetMeeting(meeting.id)) }
                     .buttonStyle(TextButtonStyle(color: p.link))
                     .frame(width: 64, alignment: .trailing)
             }
@@ -280,10 +280,10 @@ public struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             Grid(alignment: .leading, horizontalSpacing: 12) {
                 GridRow {
-                    Text("Nome").frame(width: 150, alignment: .leading)
-                    Text("Cartella").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Motore").frame(width: 115, alignment: .leading)
-                    Text("Account").frame(width: 110, alignment: .leading)
+                    Text(L10n.text("name")).frame(width: 150, alignment: .leading)
+                    Text(L10n.text("folder")).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(L10n.text("engine")).frame(width: 115, alignment: .leading)
+                    Text(L10n.text("account")).frame(width: 110, alignment: .leading)
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(p.sec)
@@ -296,9 +296,9 @@ public struct SettingsView: View {
             }
             HStack(spacing: 0) {
                 Button { addProject() } label: { Image(systemName: "plus").frame(width: 26, height: 22) }
-                    .accessibilityLabel("Aggiungi progetto")
+                    .accessibilityLabel(L10n.text("add_project"))
                 Button { removeSelected() } label: { Image(systemName: "minus").frame(width: 26, height: 22) }
-                    .accessibilityLabel("Rimuovi progetto")
+                    .accessibilityLabel(L10n.text("remove_project"))
                     .disabled(model.selection == nil)
             }
             .buttonStyle(.plain)
@@ -315,7 +315,7 @@ public struct SettingsView: View {
         return Grid(alignment: .leading, horizontalSpacing: 12) {
             GridRow {
                 InlineField(text: project.name, fontSize: 12).frame(width: 150, alignment: .leading)
-                    .accessibilityLabel("Nome del progetto")
+                    .accessibilityLabel(L10n.text("project_name"))
                 Button { ProjectFolderPicker.choose(start: project.wrappedValue.path) { project.wrappedValue.path = $0 } } label: {
                     Text(Fmt.tildePath(project.wrappedValue.path))
                         .font(.mono(11)).foregroundStyle(p.ter)
@@ -324,8 +324,8 @@ public struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cartella: \(project.wrappedValue.path)")
-                Picker("Motore", selection: Binding(
+                .accessibilityLabel(L10n.format("folder_2", project.wrappedValue.path))
+                Picker(L10n.text("engine"), selection: Binding(
                     get: { project.wrappedValue.engine },
                     set: { engine in
                         project.wrappedValue.engine = engine
@@ -361,7 +361,7 @@ public struct SettingsView: View {
                     ) { project.wrappedValue.accountConfigDir = dir }
                 }
                 guard engine == .codex else { return accounts }
-                return accounts + [.action("Scegli directory…") {
+                return accounts + [.action(L10n.text("choose_directory")) {
                     ProjectFolderPicker.choose(start: current ?? "~/.codex") { path in
                         let canonical = model.codexAccountKey(path)
                         if !model.codexDirectories.contains(canonical) { model.codexDirectories.append(canonical) }
@@ -376,24 +376,26 @@ public struct SettingsView: View {
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.sec)
             }
         }
-        .accessibilityLabel("Account: \(engine.accountLabel(current))")
+        .accessibilityLabel(L10n.format("account_2", engine.accountLabel(current)))
     }
 
     private func codexOptions(_ project: Binding<ProjectSetting>) -> some View {
         let key = model.codexAccountKey(project.wrappedValue.accountConfigDir)
         return HStack(spacing: 12) {
-            TextField("Modello predefinito di Codex", text: project.codexModel)
-                .accessibilityLabel("Modello Codex")
-            Picker("Ragionamento", selection: project.codexEffort) {
-                ForEach(["minimal", "low", "medium", "high", "xhigh"], id: \.self) { Text($0).tag($0) }
+            TextField(L10n.text("default_codex_model"), text: project.codexModel)
+                .accessibilityLabel(L10n.text("codex_model"))
+            Picker(L10n.text("reasoning"), selection: project.codexEffort) {
+                ForEach(["minimal", "low", "medium", "high", "xhigh"], id: \.self) { effort in
+                    Text(L10n.text("reasoning_" + effort)).tag(effort)
+                }
             }
-            Picker("Credenziali", selection: Binding(
+            Picker(L10n.text("credential_storage"), selection: Binding(
                 get: { model.codexStores[key] ?? "automatic" },
                 set: { model.codexStores[key] = $0 == "automatic" ? nil : $0 }
             )) {
-                Text("Automatico").tag("automatic")
-                Text("File").tag("file")
-                Text("Portachiavi").tag("keyring")
+                Text(L10n.text("automatic")).tag("automatic")
+                Text(L10n.text("file")).tag("file")
+                Text(L10n.text("keychain")).tag("keyring")
             }
         }
         .font(.system(size: 11))
@@ -431,7 +433,7 @@ enum ProjectFolderPicker {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
-        panel.prompt = "Scegli"
+        panel.prompt = L10n.text("choose")
         panel.directoryURL = URL(fileURLWithPath: (start as NSString).expandingTildeInPath)
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }

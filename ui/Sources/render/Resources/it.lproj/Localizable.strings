@@ -1,0 +1,17 @@
+"call_detected" = "Call rilevata";
+"call_detected_record" = "Call rilevata, registrare?";
+"discreet" = "Discreta";
+"discreet_recording" = "Discreta, registrazione";
+"discreet_waiting" = "Discreta, in attesa";
+"normal" = "Normale";
+"notes_package_progress_and_stop" = "[slot del pacchetto notes: fasi e Interrompi]";
+"notes_package_status" = "[slot di stato del pacchetto notes]";
+"recording" = "Registrazione";
+"recording_9_59_59" = "Registrazione 9:59:59";
+"sample_meeting" = "Riunione di prova %ld";
+"sample_project_slug" = "progetto-esempio";
+"saving" = "Salvataggio";
+"saving_final_files" = "Salvo gli ultimi file…";
+"settings" = "Impostazioni";
+"waiting" = "In attesa";
+"waiting_for_meet" = "In attesa di Meet";

@@ -18,7 +18,7 @@ struct LayoutTests {
     }
 
     @Test func theFailureCardKeepsItsButtonsAndTheLogLinkInsideThePopoverWidth() {
-        let box = ErrorBox(message: NotesFailure.Kind.minuteFailedMessage, detail: nil, onShowLog: {}) {
+        let box = ErrorBox(message: L10n.text("minutes_failed"), detail: nil, onShowLog: {}) {
             Button("Apri trascrizione") {}.buttonStyle(.bordered)
             Button("Riprova la minuta") {}.buttonStyle(.borderedProminent)
         }

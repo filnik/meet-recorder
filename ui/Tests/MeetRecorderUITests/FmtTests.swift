@@ -24,21 +24,27 @@ struct TimeFormattingTests {
     }
 
     @Test func callSpanSaysTodayWithTimesAndLength() {
-        let text = Fmt.callSpan(start: date(12, 7), end: date(12, 7, 10, 31), now: date(12, 7, 11, 0), calendar: rome)
-        #expect(text == "Oggi 09:45–10:31 · 46 min")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let text = Fmt.callSpan(start: date(12, 7), end: date(12, 7, 10, 31), now: date(12, 7, 11, 0), calendar: rome)
+            #expect(text == "Oggi 09:45–10:31 · 46 min")
+        }
     }
 
     @Test func dayIsTodayYesterdayOrWeekdayAndDate() {
-        let now = date(12, 7, 12, 0)
-        #expect(Fmt.day(date(12, 7), now: now, calendar: rome) == "Oggi")
-        #expect(Fmt.day(date(12, 6), now: now, calendar: rome) == "Ieri")
-        #expect(Fmt.day(date(12, 3), now: now, calendar: rome) == "gio 3 dic")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let now = date(12, 7, 12, 0)
+            #expect(Fmt.day(date(12, 7), now: now, calendar: rome) == "Oggi")
+            #expect(Fmt.day(date(12, 6), now: now, calendar: rome) == "Ieri")
+            #expect(Fmt.day(date(12, 3), now: now, calendar: rome) == "gio 3 dic")
+        }
     }
 
     @Test func interruptedTimeElidesBeforeOne() {
-        #expect(Fmt.interrupted(at: date(12, 7, 10, 12), calendar: rome) == "Registrazione interrotta alle 10:12 — il file è leggibile fino a lì")
-        #expect(Fmt.atTime(date(12, 7, 1, 5), calendar: rome) == "all'1:05")
-        #expect(Fmt.atTime(date(12, 7, 8, 5), calendar: rome) == "alle 8:05")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(Fmt.interrupted(at: date(12, 7, 10, 12), calendar: rome) == "Registrazione interrotta alle 10:12 — il file è leggibile fino a lì")
+            #expect(Fmt.atTime(date(12, 7, 1, 5), calendar: rome) == "all'1:05")
+            #expect(Fmt.atTime(date(12, 7, 8, 5), calendar: rome) == "alle 8:05")
+        }
     }
 }
 
@@ -48,60 +54,78 @@ struct SizeFormattingTests {
         (999_600_000, "1,0 GB"), (1_400_000_000, "1,4 GB"), (12_300_000_000, "12 GB"), (1_234_000_000_000, "1.234 GB"),
     ] as [(Int64, String)])
     func bytesUseItalianDecimalsAndGigabytesFromOne(bytes: Int64, expected: String) {
-        #expect(Fmt.bytes(bytes) == expected)
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(Fmt.bytes(bytes) == expected)
+        }
     }
 
     @Test func framesGroupThousandsWithADot() {
-        #expect(Fmt.frames(87) == "87 frame")
-        #expect(Fmt.frames(1024) == "1.024 frame")
-        #expect(Fmt.frames(1_234_567) == "1.234.567 frame")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(Fmt.frames(87) == "87 frame")
+            #expect(Fmt.frames(1024) == "1.024 frame")
+            #expect(Fmt.frames(1_234_567) == "1.234.567 frame")
+        }
     }
 
     @Test func countersOfRecordingAndRecap() {
-        #expect(Fmt.recordingCounters(frames: 23, bytes: 148_000_000) == "23 frame · 148 MB")
-        #expect(Fmt.recapSizes(video: 380_000_000, audio: 42_000_000, frames: 87) == "Video 380 MB · Audio 42 MB · 87 frame")
-        #expect(Fmt.recapSizes(video: 1_400_000_000, audio: 163_000_000, frames: 1024) == "Video 1,4 GB · Audio 163 MB · 1.024 frame")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(Fmt.recordingCounters(frames: 23, bytes: 148_000_000) == "23 frame · 148 MB")
+            #expect(Fmt.recapSizes(video: 380_000_000, audio: 42_000_000, frames: 87) == "Video 380 MB · Audio 42 MB · 87 frame")
+            #expect(Fmt.recapSizes(video: 1_400_000_000, audio: 163_000_000, frames: 1024) == "Video 1,4 GB · Audio 163 MB · 1.024 frame")
+        }
     }
 
     @Test(arguments: [(0, "Sposto il video… 0%"), (0.634, "Sposto il video… 63%"), (1.2, "Sposto il video… 100%")] as [(Double, String)])
     func movingProgressIsAClampedPercentage(progress: Double, expected: String) {
-        #expect(Fmt.moving(progress) == expected)
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(Fmt.moving(progress) == expected)
+        }
     }
 }
 
 struct QuarantineTextTests {
     @Test(arguments: [(1, "all'1 gen"), (8, "all'8 gen"), (11, "all'11 gen"), (18, "al 18 gen"), (2, "al 2 gen")] as [(Int, String)])
     func articleElidesBeforeUnoOttoUndici(day: Int, expected: String) {
-        let date = rome.date(from: DateComponents(year: 2027, month: 1, day: day, hour: 9))!
-        #expect(Fmt.untilDay(date, calendar: rome) == expected)
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let date = rome.date(from: DateComponents(year: 2027, month: 1, day: day, hour: 9))!
+            #expect(Fmt.untilDay(date, calendar: rome) == expected)
+        }
     }
 
     @Test func notSavedNamesTheDeleteDay() {
-        #expect(Fmt.notSaved(until: date(12, 20), calendar: rome) == "Non salvato: si cancella il 20 dic")
-        #expect(Fmt.notSaved(until: date(12, 8), calendar: rome) == "Non salvato: si cancella l'8 dic")
-        #expect(Fmt.notSaved(until: date(12, 11), calendar: rome) == "Non salvato: si cancella l'11 dic")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(Fmt.notSaved(until: date(12, 20), calendar: rome) == "Non salvato: si cancella il 20 dic")
+            #expect(Fmt.notSaved(until: date(12, 8), calendar: rome) == "Non salvato: si cancella l'8 dic")
+            #expect(Fmt.notSaved(until: date(12, 11), calendar: rome) == "Non salvato: si cancella l'11 dic")
+        }
     }
 
     @Test func quarantineAfterAFailedMove() {
-        #expect(Fmt.quarantineAfterError(until: date(12, 8), calendar: rome) == "Il video resta in quarantena fino all'8 dic.")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(Fmt.quarantineAfterError(until: date(12, 8), calendar: rome) == "Il video resta in quarantena fino all'8 dic.")
+        }
     }
 
     @Test func deletionCountsCalendarDays() {
-        let now = date(12, 7, 23, 50)
-        #expect(Fmt.deletion(date(12, 10, 0, 10), now: now, calendar: rome) == "si cancella tra 3 giorni")
-        #expect(Fmt.deletion(date(12, 8, 0, 5), now: now, calendar: rome) == "si cancella domani")
-        #expect(Fmt.deletion(date(12, 7, 23, 59), now: now, calendar: rome) == "si cancella oggi")
-        #expect(Fmt.deletion(date(12, 6), now: now, calendar: rome) == "si cancella oggi")
-        #expect(Fmt.recentLine(start: date(12, 3), deleteAfter: date(12, 10), now: now, calendar: rome) == "gio 3 dic · si cancella tra 3 giorni")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let now = date(12, 7, 23, 50)
+            #expect(Fmt.deletion(date(12, 10, 0, 10), now: now, calendar: rome) == "si cancella tra 3 giorni")
+            #expect(Fmt.deletion(date(12, 8, 0, 5), now: now, calendar: rome) == "si cancella domani")
+            #expect(Fmt.deletion(date(12, 7, 23, 59), now: now, calendar: rome) == "si cancella oggi")
+            #expect(Fmt.deletion(date(12, 6), now: now, calendar: rome) == "si cancella oggi")
+            #expect(Fmt.recentLine(start: date(12, 3), deleteAfter: date(12, 10), now: now, calendar: rome) == "gio 3 dic · si cancella tra 3 giorni")
+        }
     }
 
     @Test func moveFailureNamesTheMissingFolder() {
-        let gone = MoveFailure.folderGone(URL(fileURLWithPath: "/demo-home/x/Documents/Call"))
-        #expect(Fmt.moveFailure(gone, home: "/demo-home/x") == "Non sono riuscito a spostare il video: la cartella ~/Documents/Call non esiste più.")
-        #expect(Fmt.moveFailure(.diskFull) == "Non sono riuscito a spostare il video: il disco è pieno.")
-        #expect(
-            Fmt.restoreFailure(.other("permesso negato"))
-                == "Non sono riuscito a rimettere il video nella cartella della call: permesso negato.")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let gone = MoveFailure.folderGone(URL(fileURLWithPath: "/demo-home/x/Documents/Call"))
+            #expect(Fmt.moveFailure(gone, home: "/demo-home/x") == "Non sono riuscito a spostare il video: la cartella ~/Documents/Call non esiste più.")
+            #expect(Fmt.moveFailure(.diskFull) == "Non sono riuscito a spostare il video: il disco è pieno.")
+            #expect(
+                Fmt.restoreFailure(.other("permesso negato"))
+                    == "Non sono riuscito a rimettere il video nella cartella della call: permesso negato.")
+        }
     }
 }
 

@@ -19,12 +19,12 @@ public struct LoginItemToggle: View {
     public var body: some View {
         let p = Palette.of(scheme)
         VStack(alignment: .leading, spacing: 5) {
-            Toggle("Apri all'avvio del Mac", isOn: Binding(get: { selection ?? model.isOn }, set: onChange))
+            Toggle(L10n.text("open_at_login"), isOn: Binding(get: { selection ?? model.isOn }, set: onChange))
                 .toggleStyle(SmallSwitchStyle(onFocus: onFocus))
             if model.status == .requiresApproval {
-                Text("Consenti l'avvio di Meet Recorder in Impostazioni di Sistema.")
+                Text(L10n.text("allow_meet_recorder_to_open_at"))
                     .font(.system(size: 11)).foregroundStyle(p.sec)
-                Button("Apri Impostazioni di Sistema") { model.openApprovalSettings() }
+                Button(L10n.text("open_system_settings")) { model.openApprovalSettings() }
                     .buttonStyle(TextButtonStyle(color: p.link))
             }
             if let error = model.errorMessage {

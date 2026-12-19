@@ -75,8 +75,8 @@ struct TimeChip: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
-        .help(enabled ? "Riproduci da \(label)" : "Video non disponibile")
-        .accessibilityLabel("Riproduci da \(label)")
+        .help(enabled ? L10n.format("play_from", label) : L10n.text("video_unavailable"))
+        .accessibilityLabel(L10n.format("play_from", label))
         .fixedSize()
     }
 }
@@ -327,7 +327,7 @@ struct ShowLogLink: View {
     var action: () -> Void
 
     var body: some View {
-        Button("Mostra log", action: action).buttonStyle(LinkButtonStyle()).fixedSize()
+        Button(L10n.text("show_log"), action: action).buttonStyle(LinkButtonStyle()).fixedSize()
     }
 }
 

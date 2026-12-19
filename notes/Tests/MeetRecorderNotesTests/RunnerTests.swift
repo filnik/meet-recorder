@@ -186,7 +186,7 @@ struct RunnerTests {
         let failed = try #require(failure(runner))
         #expect(failed.kind == .placementFailed("[Errno 1] Operation not permitted: '\(setup.folder.path)/notes-placed.json'"))
         #expect(failed.phase == .place)
-        #expect(failed.message(accountName: "claude") == "Minuta scritta, non ancora nel progetto.")
+        #expect(L10n.$bundle.withValue(L10n.resources(for: "it")) { failed.message(accountName: "claude") } == "Minuta scritta, non ancora nel progetto.")
         try expectPartial(runner, setup, kind: failed.kind)
         #expect(try setup.json("notes-run.json")["error"] as? String == "Minuta scritta, non ancora nel progetto.")
         let restoredRunner = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths))
@@ -245,7 +245,7 @@ struct RunnerTests {
         let runner = try await runWithTheStandardResult(setup)
         let failed = try #require(failure(runner))
         #expect(failed.kind == .quotesFailed(2) && failed.phase == .verify)
-        #expect(failed.detail(accountName: "claude") == "2 citazioni non trovate nella trascrizione.")
+        #expect(L10n.$bundle.withValue(L10n.resources(for: "it")) { failed.detail(accountName: "claude") } == "2 citazioni non trovate nella trascrizione.")
         try expectPartial(runner, setup, kind: .quotesFailed(2))
         #expect(setup.calls == ["claude"])
 
@@ -383,7 +383,7 @@ struct RunnerTests {
         await runner.run()
         guard case .failed(let failure) = runner.state else { Issue.record("not failed"); return }
         #expect(failure.kind == .projectFolderMissing(setup.project.path))
-        #expect(failure.message(accountName: "claude") == "Cartella del progetto non trovata")
+        #expect(L10n.$bundle.withValue(L10n.resources(for: "it")) { failure.message(accountName: "claude") } == "Cartella del progetto non trovata")
         #expect(try setup.json("notes-run.json")["state"] as? String == "failed")
     }
 
@@ -436,7 +436,7 @@ struct RunnerTests {
         guard case .failed(let failure) = runner.state else { Issue.record("not failed"); return }
         #expect(failure.kind == .interrupted)
         #expect(failure.phase == .write)
-        #expect(failure.message(accountName: "claude") == "Note interrotte durante «Scrivo la minuta». La trascrizione è salvata.")
+        #expect(L10n.$bundle.withValue(L10n.resources(for: "it")) { failure.message(accountName: "claude") } == "Note interrotte durante «Scrivo la minuta». La trascrizione è salvata.")
         try await waitUntil(5) { kill(child, 0) != 0 }
     }
 
@@ -496,15 +496,19 @@ struct RunnerTests {
         let calendar = Calendar.current
         let ended = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10, minute: 40)))
         for reset in [ended.addingTimeInterval(3 * 3600), ended.addingTimeInterval(3 * 86400 + 600)] {
-            let message = NotesFailure(kind: .usageLimit(resetsAt: reset), phase: .write, transcriptReady: true, logURL: setup.folder)
-                .message(accountName: "claude", now: ended)
+            let message = L10n.$bundle.withValue(L10n.resources(for: "it")) {
+                NotesFailure(kind: .usageLimit(resetsAt: reset), phase: .write, transcriptReady: true, logURL: setup.folder)
+                    .message(accountName: "claude", now: ended)
+            }
             try record(setup, state: "failed", error: message, ended: ended)
             guard case .failed(let limit) = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)).state
             else { Issue.record("not failed"); return }
             #expect(limit.kind == .usageLimit(resetsAt: reset), "\(message)")
         }
         let newYear = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23)))
-        let message = "Limite di Claude raggiunto, riprova " + NotesFormat.resetTime(newYear.addingTimeInterval(7200), now: newYear)
+        let message = L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            "Limite di Claude raggiunto, riprova " + NotesFormat.resetTime(newYear.addingTimeInterval(7200), now: newYear)
+        }
         #expect(NotesRunner.restoredReset(message, ended: newYear) == newYear.addingTimeInterval(7200))
     }
 }

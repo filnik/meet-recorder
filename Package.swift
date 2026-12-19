@@ -6,6 +6,7 @@ let notes = Target.Dependency.product(name: "MeetRecorderNotes", package: "notes
 
 let package = Package(
     name: "MeetRecorder",
+    defaultLocalization: "en",
     platforms: [.macOS(.v15)],
     products: [
         .executable(name: "MeetRecorder", targets: ["MeetRecorder"])
@@ -16,12 +17,13 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
     targets: [
-        .target(name: "MeetRecorderCore"),
-        .target(name: "MeetRecorderIntegration", dependencies: ["MeetRecorderCore", ui, notes]),
+        .target(name: "MeetRecorderCore", resources: [.process("Resources")]),
+        .target(name: "MeetRecorderIntegration", dependencies: ["MeetRecorderCore", ui, notes], resources: [.process("Resources")]),
         .executableTarget(
             name: "MeetRecorder",
             dependencies: ["MeetRecorderCore", "MeetRecorderIntegration", ui, notes,
                            .product(name: "Sparkle", package: "Sparkle")],
+            resources: [.process("Resources")],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(name: "MeetRecorderCoreTests", dependencies: ["MeetRecorderCore"]),

@@ -11,24 +11,24 @@ Follow a fictional pilot review at Fablefen Works, from the recording prompt to 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.png">
-  <img alt="Call rilevata for Foldfin pilot review, with the Registra button" src="docs/images/ask-light.png" width="600">
+  <img alt="Call detected for Foldfin pilot review, with the Record button" src="docs/images/ask-light.png" width="600">
 </picture>
 
-**Start recording.** Meet Recorder detects the call in Chrome. Choose **Registra**.
+**Start recording.** Meet Recorder detects the call in Chrome. Choose **Record**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pill-end-dark.png">
-  <img alt="La call sembra finita with a countdown and buttons to continue recording or close now" src="docs/images/pill-end-light.png" width="600">
+  <img alt="Has the call ended? with a countdown and buttons to continue recording or close now" src="docs/images/pill-end-light.png" width="600">
 </picture>
 
-**Close the recording.** Choose **Chiudi ora** when the call ends.
+**Close the recording.** Choose **Close now** when the call ends.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/recap-dark.png">
-  <img alt="Foldfin recap with the selected project, questions about the pilot size and shipping criteria, and the Fai le note button" src="docs/images/recap-light.png" width="450">
+  <img alt="Foldfin recap with the selected project, questions about the pilot size and shipping criteria, and the Make notes button" src="docs/images/recap-light.png" width="450">
 </picture>
 
-**Ask for notes.** Add your questions in the recap and choose **Fai le note**.
+**Ask for notes.** Add your questions in the recap and choose **Make notes**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-minutes-dark.png">
@@ -64,20 +64,20 @@ Open `dist/Meet Recorder.app` from Finder. See the [install guide](docs/guide/in
 
 ## First steps
 
-Setup opens on first launch. It walks through **Schermo**, **Microfono**, **Notifiche**, **Prepara le note**, **Progetti** and **Preferenze**. Choose **Solo registrazione, le note dopo** to skip the two notes screens. Reopen setup from **Impostazioni… → Generali → Riapri configurazione**.
+Setup opens on first launch. It walks through **Screen & System Audio Recording**, **Microphone**, **Notifications**, **Set up notes**, **Projects** and **Preferences**. Choose **Record only for now** to skip the two notes screens. Reopen setup from **Settings… → General → Reopen setup**.
 
-**Apri all'avvio del Mac** is selected by default in first-time setup. **Fine** registers the app as a macOS login item if selected. Automatic update checks are on by default in release builds. The **Generali** pane has both switches, and local builds show that update checks are unavailable.
+**Open at Login** is selected by default in first-time setup. **Done** registers the app as a macOS login item if selected. Automatic update checks are on by default in release builds. The **General** pane has both switches, and local builds show that update checks are unavailable.
 
-Join a call in Chrome and choose **Registra** when **Call rilevata** appears. The app's interface is in Italian. The [user guide](docs/README.md) explains the labels and walks through each screen.
+Join a call in Chrome and choose **Record** when **Call detected** appears. Meet Recorder follows your preferred language in macOS and supports English and Italian. The [user guide](docs/README.md) walks through each screen.
 
 ## Features
 
-- **Chiedi ogni volta** asks before recording. Choose **Automatico** in Settings to start automatically.
-- **Normale** shows the timer and recording alerts. **Discreta** uses compact menu bar marks and suppresses recording alerts and the recording pill. Both modes show the recording prompts when they apply. Choose a default, switch per call or remember a meeting's mode.
+- **Ask every time** asks before recording. Choose **Automatic** in Settings to start automatically.
+- **Normal** shows the timer and recording alerts. **Discreet** uses compact menu bar marks and suppresses recording alerts and the recording pill. Both modes show the recording prompts when they apply. Choose a default, switch per call or remember a meeting's mode.
 - Record the Meet window to HEVC with separate call and microphone audio tracks. Optionally capture keyframes of the screen you present.
 - Mark moments from the optional recording pill or with <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>.
-- When the call looks over, choose whether to close or keep recording. Afterward, use **Salva…** in the recap to keep the MP4. Unsaved recordings stay in quarantine for seven days by default.
-- Choose Claude Code or Codex CLI per project. **Fai le note** starts the run. **Apri le note** and **Trascrizione** open the result and the searchable transcript. Resume the session with **Continua in Claude** or **Continua in Codex**.
+- When the call looks over, choose whether to close or keep recording. Afterward, use **Save…** in the recap to keep the MP4. Unsaved recordings stay in quarantine for seven days by default.
+- Choose Claude Code or Codex CLI per project. **Make notes** starts the run. **Open notes** and **Transcript** open the result and the searchable transcript. Resume the session with **Continue in Claude** or **Continue in Codex**.
 
 ## Permissions
 
@@ -94,15 +94,15 @@ Setup explains the first three. macOS asks for Automation when the app first ope
 
 ### Nothing was recorded
 
-Check that Meet is open in Chrome and that **System Settings → Privacy & Security → Screen & System Audio Recording** allows Meet Recorder. In the default mode, press **Registra** when prompted. [More causes](docs/FAQ.md#nothing-was-recorded)
+Check that Meet is open in Chrome and that **System Settings → Privacy & Security → Screen & System Audio Recording** allows Meet Recorder. In the default mode, press **Record** when prompted. [More causes](docs/FAQ.md#nothing-was-recorded)
 
 ### Where are my recordings?
 
-Choose **Apri cartella delle call** in the popover for `~/Movies/Meet/`. Saved MP4s are in the folder you chose under **Salva…**. [Files and folders](docs/guide/files.md)
+Choose **Open calls folder** in the popover for `~/Movies/Meet/`. Saved MP4s are in the folder you chose under **Save…**. [Files and folders](docs/guide/files.md)
 
-### Why is Fai le note disabled?
+### Why is Make notes disabled?
 
-Add a project and choose its engine and account under **Impostazioni… → Progetti**. [Notes setup and errors](docs/guide/notes.md)
+Add a project and choose its engine and account under **Settings… → Projects**. [Notes setup and errors](docs/guide/notes.md)
 
 See the [full FAQ](docs/FAQ.md) for login, permissions, updates, recording and notes.
 

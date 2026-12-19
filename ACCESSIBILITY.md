@@ -1,7 +1,7 @@
 # Accessibility
 
-The Italian interface provides accessibility labels for menu bar states, recording controls, setup progress,
-audio levels, transcript playback and several icon-only buttons. **Normale** shows a timer. In **Discreta**
+The English and Italian interfaces provide accessibility labels for menu bar states, recording controls, setup progress,
+audio levels, transcript playback and several icon-only buttons. **Normal** shows a timer. In **Discreet**
 the menu bar shows a minus while idle and a plus while recording.
 
 The recording shortcuts and their corresponding controls are listed in the [recording guide](docs/guide/recording.md).

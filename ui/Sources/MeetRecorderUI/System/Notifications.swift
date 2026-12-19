@@ -17,10 +17,10 @@ public enum MeetNotifications {
 
     /// Register once with `UNUserNotificationCenter.current().setNotificationCategories(_:)`.
     public static func categories() -> Set<UNNotificationCategory> {
-        let stop = UNNotificationAction(identifier: stopAction, title: "Ferma", options: [])
-        let discard = UNNotificationAction(identifier: stopAndDiscardAction, title: "Ferma e scarta", options: [.destructive])
-        let record = UNNotificationAction(identifier: recordAction, title: "Registra", options: [])
-        let dontRecord = UNNotificationAction(identifier: dontRecordAction, title: "Non registrare", options: [])
+        let stop = UNNotificationAction(identifier: stopAction, title: L10n.text("stop"), options: [])
+        let discard = UNNotificationAction(identifier: stopAndDiscardAction, title: L10n.text("stop_and_discard"), options: [.destructive])
+        let record = UNNotificationAction(identifier: recordAction, title: L10n.text("record"), options: [])
+        let dontRecord = UNNotificationAction(identifier: dontRecordAction, title: L10n.text("dont_record"), options: [])
         return [
             UNNotificationCategory(identifier: recordingStartedCategory, actions: [stop, discard], intentIdentifiers: []),
             UNNotificationCategory(identifier: notesReadyCategory, actions: [], intentIdentifiers: []),
@@ -40,7 +40,7 @@ public enum MeetNotifications {
     }
 
     public static func callDetectedText(_ header: CallHeader) -> (title: String, body: String) {
-        ("Call rilevata", "\(header.displayName) · registro solo se premi Registra")
+        (L10n.text("call_detected"), L10n.format("recording_starts_when_you_choose_record", header.displayName))
     }
 
     /// "Registrazione avviata" / "Orbit Daily · solo la finestra di Meet", with Ferma and Ferma e scarta.
@@ -58,22 +58,22 @@ public enum MeetNotifications {
     }
 
     public static func recordingStartedText(_ header: CallHeader) -> (title: String, body: String) {
-        ("Registrazione avviata", "\(header.displayName) · solo la finestra di Meet")
+        (L10n.text("recording_started"), L10n.format("meet_window_only", header.displayName))
     }
 
     public static func notesReadyText(
         _ header: CallHeader, decisions: Int, actions: Int, proposals: Int
     ) -> (title: String, body: String) {
         let parts = [
-            count(decisions, "decisione", "decisioni"),
-            count(actions, "azione", "azioni"),
-            count(proposals, "proposta", "proposte"),
+            count(decisions, "decision_count"),
+            count(actions, "action_count"),
+            count(proposals, "proposal_count"),
         ].compactMap { $0 }
-        return ("Note pronte · \(header.displayName)", parts.isEmpty ? "Nessuna decisione presa" : parts.joined(separator: " · "))
+        return (L10n.format("notes_ready", header.displayName), parts.isEmpty ? L10n.text("no_decisions_made") : parts.joined(separator: " · "))
     }
 
-    private static func count(_ n: Int, _ one: String, _ many: String) -> String? {
-        n <= 0 ? nil : "\(n) \(n == 1 ? one : many)"
+    private static func count(_ n: Int, _ key: String) -> String? {
+        n <= 0 ? nil : L10n.format(key, n)
     }
 
     private static func content(

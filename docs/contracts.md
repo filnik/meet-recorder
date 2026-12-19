@@ -31,8 +31,8 @@ no agent edits another part's files. In all packages: macOS 15, Swift 6, no thir
 | `voice-activity.json` | `{"version":1,"bleed_gain_db":num\|null,"segments":[{"start_s":num,"end_s":num,"who":"me"\|"others"\|"both"}]}` |
 | `markers.json` | `{"version":1,"markers":[{"t_s":num,"note":str\|null}]}` |
 | `audio-16k.wav` | mono PCM s16le 16 kHz: call + mic gated by "me" |
-| `frames/`, `sheets/`, `frames-manifest.json` | `{"video":"call.mp4","duration_s":num,"source_resolution":str\|null,"has_audio":bool,"mode":"live","tier":1,"frame_count":int,"max_frames":int,"truncated":bool,"frames":[{"file":"frames/…","t_s":int,"source"?:"display"}],"sheets":[{"file":"sheets/sheet_001.jpg","layout":"4x4","reading_order":"left-to-right, top-to-bottom","tile_size":"480x270","timestamps_s":[int]}]}`; display frames from "schermo che presento" carry `"source":"display"` |
-| `notes-request.json` | written by the app when "Fai le note" is pressed: `{"version":1,"questions":[str],"project_root":abs path,"account_config_dir":abs path\|null,"created":ISO8601}` |
+| `frames/`, `sheets/`, `frames-manifest.json` | `{"video":"call.mp4","duration_s":num,"source_resolution":str\|null,"has_audio":bool,"mode":"live","tier":1,"frame_count":int,"max_frames":int,"truncated":bool,"frames":[{"file":"frames/…","t_s":int,"source"?:"display"}],"sheets":[{"file":"sheets/sheet_001.jpg","layout":"4x4","reading_order":"left-to-right, top-to-bottom","tile_size":"480x270","timestamps_s":[int]}]}`; display frames from **Also capture the screen I present** carry `"source":"display"` |
+| `notes-request.json` | written by the app when "Make notes" is pressed: `{"version":1,"questions":[str],"project_root":abs path,"account_config_dir":abs path\|null,"created":ISO8601}` |
 | `transcript/` + `prepared.json` | written by `prepare.py` (below) |
 | `notes.json` | written by the app: the `structured_output` of the call-notes run, after the app's own checks |
 | `notes-run.json` | written by the app: `{"session_id":str,"project_root":str,"account_config_dir":str\|null,"started":ISO8601,"ended":ISO8601\|null,"state":"running"\|"done"\|"partial"\|"failed","error":str\|null,"log":abs path}` |
@@ -43,7 +43,7 @@ The runner uses the project's engine and account. The selected engine and accoun
 request and reused for that run's retry and resume. The steps below describe the shared pipeline and the
 Claude writing step. The [Codex pipeline](#codex-pipeline) uses the same local preparation and placement.
 
-1. **Trascrivo.** The app runs `python3 <skill>/scripts/prepare.py <call folder>`.
+1. **Transcribing audio.** The app runs `python3 <skill>/scripts/prepare.py <call folder>`.
    - What it does:
      - transcribes with whisper.cpp `large-v3-turbo-q5_0` on Metal, with `--vad`;
      - checks coverage against `levels.json`; on a loop it re-runs with `-mc 0`; the minutes before the first
@@ -59,9 +59,9 @@ Claude writing step. The [Codex pipeline](#codex-pipeline) uses the same local p
    - Errors: exit ≠ 0, with `{"error":str}` as the last line.
    - Idempotent: work already done is skipped, except that `<call folder>/notes-draft/` is emptied (the folder stays)
      at every run, so a draft of an earlier run is never placed by this one. The app empties it again before every
-     model run of step 2, which "Riprova la minuta" starts without `prepare.py`; a retry that only checks and places
+     model run of step 2, which "Retry minutes" starts without `prepare.py`; a retry that only checks and places
      the drafts of the last run keeps them.
-2. **Scrivo le note.** With Claude, the app runs `claude -p "/call-notes <call folder>"`. With Codex it runs the pipeline below.
+2. **Writing minutes.** With Claude, the app runs `claude -p "/call-notes <call folder>"`. With Codex it runs the pipeline below.
    - Run configuration:
      - cwd = `project_root`;
      - env `CLAUDE_CONFIG_DIR` = `account_config_dir` when set;
@@ -85,15 +85,15 @@ Claude writing step. The [Codex pipeline](#codex-pipeline) uses the same local p
      call folder root, where `notes-placed.json` lives, and the model must not be able to forge that file.
    - The run is done when the process exits, not at the first `result` event. The last `result` event carries
      `structured_output` and `session_id`.
-3. **Controllo e posa.** The app, not the model:
+3. **Checking quotes and saving minutes.** The app, not the model:
    - runs `python3 <skill>/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
      on the drafts in `notes-draft/` against `<call folder>/transcript/transcript.srt`. Any failed quote ends the run as
-     `partial` with **Minuta scritta, ma le citazioni non tornano.** at the step **Verifico le citazioni**, and nothing
+     `partial` with **Minutes written. Some quotes couldn’t be verified.** at the step **Checking quotes**, and nothing
      is placed;
    - then runs `python3 <skill>/scripts/place_notes.py <call folder>` as its own child process, with
      cwd = `project_root` and `MEET_RECORDER_CALL_FOLDER` set. A failure ends the run as `partial` with
-     **Minuta scritta, non ancora nel progetto.** and the script's reason, at the step **Metto la minuta nel progetto**;
-     **Riprova** then runs only this step again on the same drafts, when the last run's answer is in `notes-run.log`
+     **Minutes written. Saving to the project failed.** and the script's reason, at the step **Saving minutes to the project**;
+     **Retry** then runs only this step again on the same drafts, when the last run's answer is in `notes-run.log`
      and the drafts still pass the check.
    - `place_notes.py` refuses a folder other than `MEET_RECORDER_CALL_FOLDER` (by real path) when the variable is set, and
      always refuses a folder inside a `notes-draft` folder or without the app's `meta.json` (`start` and `video_state`),
@@ -144,7 +144,7 @@ ambiguities: int
 ```
 
 Speakers without evidence for a name are labelled `Speaker N`. `is_me` comes from `me` turns: the microphone
-track. The UI shows the label "Tu" for it.
+track. The UI shows the label "You" for it.
 
 Where the files go in the project:
 - the minute: `<project>/<meetings dir>/meeting-<yyyy-MM-dd-HHmm>-<slug>.md`;
@@ -154,8 +154,8 @@ Where the files go in the project:
 The meetings dir and media dir come from the project's `.claude/config/project.json` when present; otherwise
 `meetings/` and `media/`.
 
-## Copy
-Italian UI. Project names in screenshots and fixtures are the fake ones (helios-product, fieldnote-crm, Orbit Daily).
+## Interface language
+The app follows the preferred macOS language and supports English and Italian. Screenshots show the English interface with fictional call and project names.
 
 ## Codex pipeline
 

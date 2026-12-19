@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func showSettings() {
         loginItem.refresh()
         let window = settingsWindow ?? makeWindow(
-            title: "Impostazioni", sizing: [],
+            title: L10n.text("settings"), sizing: [],
             content: SettingsView(model: coordinator.settings, loginItem: loginItem, onAction: coordinator.sink))
         settingsWindow = window
         window.setContentSize(SettingsView.idealSize)

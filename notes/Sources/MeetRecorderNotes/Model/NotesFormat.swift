@@ -1,6 +1,6 @@
 import Foundation
 
-/// Italian formats of the canvas: `12:41`, `0:42:10`, `46 min`, `3:02:15`, `Oggi 09:45–10:31`.
+/// Time and duration formats of the canvas: `12:41`, `0:42:10`, `46 min`, `3:02:15`, `Oggi 09:45–10:31`.
 public enum NotesFormat {
     static let italian = Locale(identifier: "it_IT")
 
@@ -16,41 +16,47 @@ public enum NotesFormat {
     public static func duration(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded()))
         if total >= 3600 { return String(format: "%ld:%02ld:%02ld", total / 3600, total / 60 % 60, total % 60) }
-        return "\(max(1, Int((Double(total) / 60).rounded()))) min"
+        return L10n.format("minutes_short", max(1, Int((Double(total) / 60).rounded())))
     }
 
     /// Talk time of a speaker: `17 min`, `1 h 05 min`.
     public static func talk(_ seconds: Double) -> String {
         let minutes = max(1, Int((seconds / 60).rounded()))
-        return minutes >= 60 ? String(format: "%ld h %02ld min", minutes / 60, minutes % 60) : "\(minutes) min"
+        return minutes >= 60 ? L10n.format("hours_minutes_short", minutes / 60, minutes % 60) : L10n.format("minutes_short", minutes)
     }
 
     /// `Oggi 09:45–10:31`, `Ieri 14:00–15:10`, `ven 4 dic 14:00–17:02`.
     public static func dayAndRange(start: Date, end: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let time = formatter("HH:mm", calendar)
+        let time = displayFormatter("HH:mm", calendar, template: "jmm")
         let day: String
         if calendar.isDate(start, inSameDayAs: now) {
-            day = "Oggi"
+            day = L10n.text("today")
         } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
             calendar.isDate(start, inSameDayAs: yesterday)
         {
-            day = "Ieri"
+            day = L10n.text("yesterday")
         } else {
-            day = formatter("EEE d MMM", calendar).string(from: start)
+            day = displayFormatter("EEE d MMM", calendar, template: "EEE MMM d").string(from: start)
         }
         return "\(day) \(time.string(from: start))–\(time.string(from: end))"
     }
 
     /// "riprova alle 15:00", or with the day when the reset is not today.
     public static func resetTime(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let time = formatter("HH:mm", calendar).string(from: date)
-        if calendar.isDate(date, inSameDayAs: now) { return "alle \(time)" }
-        return "\(formatter("EEE d MMM", calendar).string(from: date)) alle \(time)"
+        let time = displayFormatter("HH:mm", calendar, template: "jmm").string(from: date)
+        if calendar.isDate(date, inSameDayAs: now) { return L10n.format("at", time) }
+        return L10n.format("at_2", displayFormatter("EEE d MMM", calendar, template: "EEE MMM d").string(from: date), time)
     }
 
-    static func formatter(_ format: String, _ calendar: Calendar) -> DateFormatter {
+    private static func displayFormatter(_ format: String, _ calendar: Calendar, template: String) -> DateFormatter {
+        let formatter = formatter(format, calendar, locale: L10n.locale)
+        if L10n.language != "it" { formatter.setLocalizedDateFormatFromTemplate(template) }
+        return formatter
+    }
+
+    static func formatter(_ format: String, _ calendar: Calendar, locale: Locale) -> DateFormatter {
         let formatter = DateFormatter()
-        formatter.locale = italian
+        formatter.locale = locale
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = format
@@ -76,5 +82,4 @@ public enum NotesFormat {
         return labels
     }
 
-    static func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
 }

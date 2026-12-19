@@ -1,9 +1,14 @@
 import AppKit
-import MeetRecorderUI
+@_spi(Rendering) import MeetRecorderUI
 import SwiftUI
 
-// Renders every screen and state of MeetRecorderUI to PNG, light and dark: `swift run render [output dir]`.
+// Renders light and dark PNGs. Set MEET_RECORDER_RENDER_LANGUAGE to en or it.
 
+let language = ProcessInfo.processInfo.environment["MEET_RECORDER_RENDER_LANGUAGE"] ?? "en"
+guard ["en", "it"].contains(language) else {
+    FileHandle.standardError.write(Data("Use MEET_RECORDER_RENDER_LANGUAGE=en or it.\n".utf8))
+    exit(2)
+}
 let outputDir = URL(
     fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "renders", isDirectory: true
 )
@@ -12,10 +17,19 @@ _ = NSApplication.shared
 var written = 0
 
 @MainActor func render<V: View>(_ name: String, commandMenuOpen: Bool = false, @ViewBuilder _ make: () -> V) {
+    withUIRenderLanguage(language) {
+        L10n.$bundle.withValue(L10n.resources(for: language)) {
+            renderVariants(name, commandMenuOpen: commandMenuOpen, make)
+        }
+    }
+}
+
+@MainActor private func renderVariants<V: View>(_ name: String, commandMenuOpen: Bool, _ make: () -> V) {
     for dark in [false, true] {
         let view = make()
             .environment(\.renderOptions, RenderOptions(isStatic: true, commandMenuOpen: commandMenuOpen))
             .environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\.locale, L10n.locale)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         let file = outputDir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
@@ -178,13 +192,13 @@ render("docs-call-recap") {
 
 render("menubar-states") {
     let states: [(String, MenuBarState)] = [
-        ("In attesa di Meet", MenuBarState(activity: .idle)),
-        ("Registrazione", MenuBarState(activity: .recording(elapsed: 768))),
-        ("Call rilevata, registrare?", MenuBarState(activity: .asking)),
-        ("Salvo gli ultimi file…", MenuBarState(activity: .saving)),
-        ("Registrazione 9:59:59", MenuBarState(activity: .recording(elapsed: 35999))),
-        ("Discreta, in attesa", MenuBarState(activity: .idle, mode: .discreet)),
-        ("Discreta, registrazione", MenuBarState(activity: .recording(elapsed: 768), mode: .discreet)),
+        (L10n.text("waiting_for_meet"), MenuBarState(activity: .idle)),
+        (L10n.text("recording"), MenuBarState(activity: .recording(elapsed: 768))),
+        (L10n.text("call_detected_record"), MenuBarState(activity: .asking)),
+        (L10n.text("saving_final_files"), MenuBarState(activity: .saving)),
+        (L10n.text("recording_9_59_59"), MenuBarState(activity: .recording(elapsed: 35999))),
+        (L10n.text("discreet_waiting"), MenuBarState(activity: .idle, mode: .discreet)),
+        (L10n.text("discreet_recording"), MenuBarState(activity: .recording(elapsed: 768), mode: .discreet)),
     ]
     VStack(alignment: .leading, spacing: 10) {
         ForEach(states, id: \.0) { caption, state in
@@ -206,10 +220,10 @@ render("menubar-states") {
 struct MenuBarMarks: View {
     var body: some View {
         let states: [(String, MenuBarState)] = [
-            ("In attesa", MenuBarState(activity: .idle)),
-            ("Call rilevata", MenuBarState(activity: .asking)),
-            ("Registrazione", MenuBarState(activity: .recording(elapsed: 754))),
-            ("Salvataggio", MenuBarState(activity: .saving)),
+            (L10n.text("waiting"), MenuBarState(activity: .idle)),
+            (L10n.text("call_detected"), MenuBarState(activity: .asking)),
+            (L10n.text("recording"), MenuBarState(activity: .recording(elapsed: 754))),
+            (L10n.text("saving"), MenuBarState(activity: .saving)),
         ]
         HStack(spacing: 0) {
             ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
@@ -239,13 +253,13 @@ render("menubar-marks") { MenuBarMarks() }
 struct MenuBarModes: View {
     var body: some View {
         let states: [(String, MenuBarState.Activity)] = [
-            ("In attesa", .idle), ("Call rilevata", .asking), ("Registrazione", .recording(elapsed: 768)), ("Salvataggio", .saving),
+            (L10n.text("waiting"), .idle), (L10n.text("call_detected"), .asking), (L10n.text("recording"), .recording(elapsed: 768)), (L10n.text("saving"), .saving),
         ]
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
             GridRow {
                 Color.clear.frame(width: 1, height: 1)
-                Text("Normale").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                Text("Discreta").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Text(L10n.text("normal")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Text(L10n.text("discreet")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
             }
             ForEach(states, id: \.0) { caption, activity in
                 GridRow {
@@ -319,8 +333,8 @@ render("popover-rec-notitle") {
 render("popover-notes-slot") {
     popover(MockData.menu(session: .idle, recaps: [MockData.recap(video: .saved(MockData.savedVideo), notes: .started)]))
         .environment(\.notesSlots, NotesSlots(
-            row: { _ in AnyView(Text("[slot del pacchetto notes: fasi e Interrompi]").font(.system(size: 12)).foregroundStyle(.secondary)) },
-            status: { AnyView(Text("[slot di stato del pacchetto notes]").font(.system(size: 12)).foregroundStyle(.secondary)) }
+            row: { _ in AnyView(Text(L10n.text("notes_package_progress_and_stop")).font(.system(size: 12)).foregroundStyle(.secondary)) },
+            status: { AnyView(Text(L10n.text("notes_package_status")).font(.system(size: 12)).foregroundStyle(.secondary)) }
         ))
 }
 
@@ -390,14 +404,14 @@ render("pill-marker") {
 
 // MARK: Windows
 
-render("settings") { WindowScene(title: "Impostazioni") { SettingsView(model: MockData.settings(), onAction: ignore) } }
+render("settings") { WindowScene(title: L10n.text("settings")) { SettingsView(model: MockData.settings(), onAction: ignore) } }
 render("settings-discreet") {
-    WindowScene(title: "Impostazioni") {
+    WindowScene(title: L10n.text("settings")) {
         SettingsView(model: MockData.settings(recordingMode: .discreet, autoClose: false, rememberedMeetings: []), onAction: ignore)
     }
 }
 render("settings-13-inch") {
-    WindowScene(title: "Impostazioni") {
+    WindowScene(title: L10n.text("settings")) {
         SettingsView(model: MockData.settings(), loginItem: LoginItemModel(service: RenderLoginItem(.enabled)), onAction: ignore)
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: SettingsView.idealSize.width, height: 740, alignment: .top)
@@ -405,9 +419,9 @@ render("settings-13-inch") {
     }
 }
 render("settings-remembered-many") {
-    WindowScene(title: "Impostazioni") {
+    WindowScene(title: L10n.text("settings")) {
         let meetings = (1...15).map { index in
-            RememberedMeetingRow(id: "example-\(index)", name: "Riunione di prova \(index)", code: nil,
+            RememberedMeetingRow(id: "example-\(index)", name: L10n.format("sample_meeting", index), code: nil,
                                  mode: index.isMultiple(of: 2) ? .normal : .discreet)
         }
         let model = SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: "/tmp/video-di-prova",
@@ -445,7 +459,8 @@ render("settings-remembered-many") {
             let settings = MockData.settings()
             let loginItem = LoginItemModel(service: RenderLoginItem(login, fails: loginError))
             if loginError { loginItem.setEnabled(true) }
-            settings.projects = [ProjectSetting(name: "progetto-esempio", path: "~/Documents/projects/progetto-esempio",
+            let projectName = L10n.text("sample_project_slug")
+            settings.projects = [ProjectSetting(name: projectName, path: "~/Documents/projects/\(projectName)",
                                                 accountConfigDir: "~/.claude-demo")]
             settings.accountChoices = [nil, "~/.claude-demo"]
             settings.hasUpdater = hasUpdater
@@ -556,7 +571,7 @@ setupFrame("preferences", .preferences)
 for (label, hasUpdater) in [("local", false), ("release", true)] {
     setupFrame("prefs-first-\(label)", .preferences, login: .disabled, loginItemChoice: true, hasUpdater: hasUpdater)
     render("settings-\(label)") {
-        WindowScene(title: "Impostazioni") {
+        WindowScene(title: L10n.text("settings")) {
             let settings = MockData.settings()
             settings.hasUpdater = hasUpdater
             return SettingsView(model: settings, loginItem: LoginItemModel(service: RenderLoginItem(.enabled)), onAction: ignore)
@@ -575,7 +590,7 @@ setupFrame("prefs-automatico", .preferences) { _, settings in
     settings.recordingStart = .automatic
 }
 render("setup-settings-reopen") {
-    WindowScene(title: "Impostazioni") {
+    WindowScene(title: L10n.text("settings")) {
         SettingsView(model: MockData.settings(), loginItem: LoginItemModel(service: RenderLoginItem(.enabled)), onAction: ignore)
     }
 }

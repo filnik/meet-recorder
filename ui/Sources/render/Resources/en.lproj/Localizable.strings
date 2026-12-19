@@ -1,0 +1,17 @@
+"call_detected" = "Call detected";
+"call_detected_record" = "Call detected. Record?";
+"discreet" = "Discreet";
+"discreet_recording" = "Discreet, recording";
+"discreet_waiting" = "Discreet, waiting";
+"normal" = "Normal";
+"notes_package_progress_and_stop" = "[Notes package: progress and Stop]";
+"notes_package_status" = "[Notes package: status]";
+"recording" = "Recording";
+"recording_9_59_59" = "Recording 9:59:59";
+"sample_meeting" = "Sample meeting %ld";
+"sample_project_slug" = "sample-project";
+"saving" = "Saving";
+"saving_final_files" = "Saving final files…";
+"settings" = "Settings";
+"waiting" = "Waiting";
+"waiting_for_meet" = "Waiting for Meet";

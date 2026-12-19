@@ -6,11 +6,11 @@ public enum NotesPhase: Int, CaseIterable, Comparable, Sendable {
 
     public var title: String {
         switch self {
-        case .transcribe: "Trascrivo l’audio"
-        case .speakers: "Riconosco chi parla"
-        case .write: "Scrivo la minuta"
-        case .verify: "Verifico le citazioni"
-        case .place: "Metto la minuta nel progetto"
+        case .transcribe: L10n.text("transcribing_audio")
+        case .speakers: L10n.text("identifying_speakers")
+        case .write: L10n.text("writing_minutes")
+        case .verify: L10n.text("checking_quotes")
+        case .place: L10n.text("saving_minutes_to_the_project")
         }
     }
 

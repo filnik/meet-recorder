@@ -34,6 +34,16 @@ public enum RecorderError: Error, Equatable, Sendable, CustomStringConvertible {
         }
     }
 
+    /// User-facing text. The diagnostic description is also written to files.
+    var displayDescription: String {
+        switch self {
+        case .permissionDenied(let detail): L10n.format("permission_denied", detail)
+        case .streamStopped(let detail): L10n.format("capture_stopped", detail)
+        case .diskFull: L10n.text("disk_full")
+        case .writerFailed(let detail): L10n.format("writer_failed", detail)
+        }
+    }
+
     static func from(_ error: Error) -> RecorderError {
         let e = error as NSError
         let detail = "\(e.domain) \(e.code): \(e.localizedDescription)"

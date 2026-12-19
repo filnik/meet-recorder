@@ -52,7 +52,7 @@ Version, build number, bundle id, minimum macOS and team are variables at the to
 | Entitlement | Why |
 |---|---|
 | `com.apple.security.device.audio-input` | The hardened runtime blocks the microphone without it. |
-| `com.apple.security.automation.apple-events` | Opening iTerm2 tabs for **Apri in iTerm** and **Continua in Claude** or **Continua in Codex**. |
+| `com.apple.security.automation.apple-events` | Opening iTerm2 tabs for **Open in iTerm** and **Continue in Claude** or **Continue in Codex**. |
 
 The app is not sandboxed. Screen recording needs no entitlement; it is a TCC permission granted by the user.
 
@@ -70,6 +70,27 @@ The app is not sandboxed. Screen recording needs no entitlement; it is a TCC per
 
 `scripts/release.sh` builds the Developer ID-signed Apple Silicon DMG and handles notarization, stapling and Sparkle signing. Use `scripts/release.sh --adhoc` to create a local DMG without opening windows. See the [release guide](releasing.md).
 
+## Localization
+
+English is the SwiftPM development language. Each target that owns interface copy has localized
+`Resources/en.lproj` and `Resources/it.lproj` directories. Look up a key with the target’s `L10n.text`
+or `L10n.format` helper, which uses `Bundle.module`. Menu bar text, AppKit controls, notifications,
+and SwiftUI views all use those resources.
+
+- For new copy, add a stable key and its value to both `Localizable.strings` files in the owning target.
+  Change the values under the same key when editing existing copy. Interpolated formats use `%@`
+  for strings and `%ld` for Swift `Int` values. Use positional formats such as `%2$@` if a translation
+  reorders arguments.
+- Put plural forms in each language’s `Localizable.stringsdict`. Pass the count to `L10n.format`.
+  Edit the app target’s `InfoPlist.strings` for microphone and Automation permission explanations.
+- To add a language, add its `<language>.lproj` tables to each localized target, extend `CFBundleLocalizations`
+  and the `InfoPlist.strings` copy in `scripts/bundle.sh`, and update the render language options and
+  localization tests. The bundle script copies the SwiftPM bundles into the app’s Resources directory.
+- Keep the skill, prompts, filenames, persisted error messages, and generated meeting content in their
+  existing formats. The interface around those files uses the selected language.
+
+`swift test --disable-sandbox` at the root checks that both language tables have matching keys with a value in each language. The UI and notes packages also exercise Italian formatting and copy explicitly.
+
 ## Screenshots
 
 Regenerate every documentation image and the README icon from the repository root:
@@ -82,4 +103,9 @@ The script draws the UI and notes views offscreen from mock data, in light and d
 `render` executables and the same icon source as the bundle. It stages the selected images before copying
 them into `docs/images/`. Review both appearances and use those files as `<picture>` pairs with descriptive
 alt text. For other states, run `swift run --package-path ui render` or `swift run --package-path notes render`
-from the root and pass an output directory if needed.
+from the root and pass an output directory if needed. Both tools default to English. To render Italian:
+
+```sh
+MEET_RECORDER_RENDER_LANGUAGE=it swift run --build-system native --package-path ui render /tmp/meet-ui-it
+MEET_RECORDER_RENDER_LANGUAGE=it swift run --build-system native --package-path notes render /tmp/meet-notes-it
+```

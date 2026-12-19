@@ -198,8 +198,8 @@ struct CodexTests {
                                    created: .now, engine: engine)
         let model = NotesWindowModel(preview: URL(fileURLWithPath: "/call"), notes: nil, request: request, meta: nil)
         let text = try #require(model.proposalsResumeText)
-        #expect(text.contains("«\(model.resumeTitle)»"))
-        #expect(text.contains("\(engine.name) te le propone"))
+        #expect(text.contains(model.resumeTitle))
+        #expect(text.components(separatedBy: engine.name).count == 3)
     }
 
     private func temporary() throws -> URL {

@@ -36,9 +36,9 @@ public enum SaveVideoPanel {
         above popover: NSWindow? = nil
     ) async -> URL? {
         let panel = NSSavePanel()
-        panel.title = "Salva il video"
-        panel.nameFieldLabel = "Salva come:"
-        panel.prompt = "Salva"
+        panel.title = L10n.text("save_video")
+        panel.nameFieldLabel = L10n.text("save_as")
+        panel.prompt = L10n.text("save")
         panel.nameFieldStringValue = defaultName
         panel.directoryURL = memory.initialFolder(fallback: fallbackFolder)
         panel.allowedContentTypes = [.mpeg4Movie]

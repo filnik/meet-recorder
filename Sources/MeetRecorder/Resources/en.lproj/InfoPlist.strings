@@ -1,0 +1,2 @@
+"NSAppleEventsUsageDescription" = "Meet Recorder opens an iTerm tab to continue your notes session with Claude or Codex.";
+"NSMicrophoneUsageDescription" = "Meet Recorder records your voice on a separate audio track in Meet calls.";

@@ -225,15 +225,24 @@ public enum PlaceOutput {
         return files
     }
 
-    /// The reason for the card: a file it will not overwrite is said in Italian, anything else as the script said it.
+    private static let conflictPrefix = "Nel progetto c'è già "
+    private static let conflictSuffix = ", diverso dalla bozza e modificato dopo l'ultima copia: non lo sovrascrivo."
+
+    /// The reason as written to the run log. Script diagnostics retain their original wording.
     public static func reason(_ stderr: String) -> String {
         let lines = stderr.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if let at = lines.firstIndex(where: { $0.contains("not overwriting files") }), at + 1 < lines.count {
             let name = (lines[at + 1] as NSString).lastPathComponent
-            return "Nel progetto c'è già \(name), diverso dalla bozza e modificato dopo l'ultima copia: non lo sovrascrivo."
+            return conflictPrefix + name + conflictSuffix
         }
         let last = lines.last ?? ""
         return last.hasPrefix("place_notes: ") ? String(last.dropFirst("place_notes: ".count)) : last
+    }
+
+    static func displayReason(_ reason: String) -> String {
+        guard reason.hasPrefix(conflictPrefix), reason.hasSuffix(conflictSuffix) else { return reason }
+        let name = String(reason.dropFirst(conflictPrefix.count).dropLast(conflictSuffix.count))
+        return L10n.format("edited_file_conflict", name)
     }
 }
 

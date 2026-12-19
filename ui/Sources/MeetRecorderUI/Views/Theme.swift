@@ -388,7 +388,7 @@ struct ModeSegments: View {
         .background(dark ? Color.white.opacity(0.08) : .black.opacity(0.06), in: .rect(cornerRadius: 7))
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Modalità")
+        .accessibilityLabel(L10n.text("mode"))
     }
 }
 
@@ -519,7 +519,7 @@ struct FrameThumb: View {
                             .font(.system(size: height * 0.3))
                             .foregroundStyle(p.sec)
                     }
-                    .accessibilityLabel("Nessun fotogramma: la finestra di Meet non è mai stata visibile")
+                    .accessibilityLabel(L10n.text("no_frames_the_meet_window_was"))
             case .placeholder:
                 tiles
             case .image(let url):
@@ -534,7 +534,7 @@ struct FrameThumb: View {
         }
         .frame(width: width, height: height)
         .accessibilityElement()
-        .accessibilityLabel(preview == .none ? "Nessun fotogramma: la finestra di Meet non è mai stata visibile" : "Fotogramma di anteprima della call")
+        .accessibilityLabel(preview == .none ? L10n.text("no_frames_the_meet_window_was") : L10n.text("call_preview_frame"))
     }
 
     private var tiles: some View {

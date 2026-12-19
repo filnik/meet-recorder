@@ -54,7 +54,7 @@ public struct NotesWindowView: View {
             SegmentedTabs(selection: $model.tab)
             if model.sessionId != nil || model.notes != nil {
                 if model.commandCopied {
-                    Text("Comando copiato").font(.system(size: 11)).foregroundStyle(theme.secondary)
+                    Text(L10n.text("command_copied")).font(.system(size: 11)).foregroundStyle(theme.secondary)
                 }
                 Button(model.resumeTitle, action: model.continueInTerminal)
                     .buttonStyle(PillButtonStyle(primary: (model.notes?.proposalCount ?? 0) > 0))
@@ -69,9 +69,9 @@ public struct NotesWindowView: View {
     private func footer(_ theme: NotesTheme) -> some View {
         HStack(spacing: 8) {
             Spacer()
-            Button("Mostra nel Finder", action: model.showInFinder).buttonStyle(PillButtonStyle())
-            Button("Copia riassunto", action: model.copySummary).buttonStyle(PillButtonStyle())
-            Button("Apri minuta", action: model.openMinute).buttonStyle(PillButtonStyle())
+            Button(L10n.text("show_in_finder"), action: model.showInFinder).buttonStyle(PillButtonStyle())
+            Button(L10n.text("copy_summary"), action: model.copySummary).buttonStyle(PillButtonStyle())
+            Button(L10n.text("open_minutes"), action: model.openMinute).buttonStyle(PillButtonStyle())
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
@@ -86,8 +86,8 @@ struct SegmentedTabs: View {
     var body: some View {
         let theme = NotesTheme(scheme)
         HStack(spacing: 0) {
-            item("Note", .notes, theme)
-            item("Trascrizione", .transcript, theme)
+            item(L10n.text("notes"), .notes, theme)
+            item(L10n.text("transcript"), .transcript, theme)
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.track))
@@ -153,8 +153,14 @@ struct NotesDocumentBody: View {
             NotesRunBody(state: runner.state, accountName: model.accountName, actions: actions, fixedNow: fixedNow)
                 .frame(maxWidth: 380, alignment: .leading)
         } else if let record = model.runRecord, record.state == .partial || record.state == .failed {
-            ErrorBox(message: record.error ?? NotesFailure.Kind.minuteFailedMessage, detail: nil, onShowLog: model.showLog) {
-                Button("Apri trascrizione") { model.tab = .transcript }.buttonStyle(PillButtonStyle(height: 24))
+            let message = if let error = record.error {
+                L10n.language == "it" ? error : NotesRunner.restoredFailure(record, in: model.callFolder)
+                    .message(accountName: model.accountName, now: fixedNow ?? Date())
+            } else {
+                L10n.text("minutes_failed")
+            }
+            ErrorBox(message: message, detail: nil, onShowLog: model.showLog) {
+                Button(L10n.text("open_transcript")) { model.tab = .transcript }.buttonStyle(PillButtonStyle(height: 24))
             }
         }
         if !model.speakerChips.isEmpty { speakers(theme, unnamedNote: false) }
@@ -168,7 +174,7 @@ struct NotesDocumentBody: View {
         let styles = model.speakerStyles
 
         if !notes.answers.isEmpty {
-            SectionBlock(title: "Le tue domande") {
+            SectionBlock(title: L10n.text("your_questions")) {
                 ForEach(Array(notes.answers.enumerated()), id: \.offset) { _, answer in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(answer.question).font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.secondary)
@@ -177,7 +183,7 @@ struct NotesDocumentBody: View {
                         ForEach(Array(answer.quotes.enumerated()), id: \.offset) { _, quote in
                             let style = styles[quote.speaker]
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text("«\(quote.text)»").italic()
+                                Text(L10n.format("quotation", quote.text)).italic()
                                 HStack(spacing: 6) {
                                     Dot(color: style?.color ?? theme.secondary, size: 7)
                                     Text(style?.name ?? quote.speaker)
@@ -200,15 +206,15 @@ struct NotesDocumentBody: View {
         }
 
         if !notes.summary.isEmpty {
-            SectionBlock(title: "In breve") {
+            SectionBlock(title: L10n.text("summary")) {
                 Text(notes.summary.joined(separator: " ")).font(.system(size: 14)).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
 
-        SectionBlock(title: "Decisioni", count: notes.decisions.isEmpty ? nil : notes.decisions.count) {
+        SectionBlock(title: L10n.text("decisions"), count: notes.decisions.isEmpty ? nil : notes.decisions.count) {
             if notes.decisions.isEmpty {
-                Text("Nessuna decisione presa").foregroundStyle(theme.secondary)
+                Text(L10n.text("no_decisions_made")).foregroundStyle(theme.secondary)
             }
             ForEach(Array(notes.decisions.enumerated()), id: \.offset) { index, decision in
                 row(decision.text, at: decision.atS, duration: duration, playable: playable) {
@@ -218,7 +224,7 @@ struct NotesDocumentBody: View {
         }
 
         if !notes.actions.isEmpty {
-            SectionBlock(title: "Azioni", count: notes.actions.count) {
+            SectionBlock(title: L10n.text("actions"), count: notes.actions.count) {
                 ForEach(Array(notes.actions.enumerated()), id: \.offset) { _, action in
                     row(action.text, at: action.atS, duration: duration, playable: playable) {
                         if let owner = action.owner {
@@ -232,7 +238,7 @@ struct NotesDocumentBody: View {
                             .background(Capsule().fill(theme.chip))
                             .fixedSize()
                         } else {
-                            Text("Senza responsabile").font(.system(size: 11)).italic().foregroundStyle(theme.secondary)
+                            Text(L10n.text("unassigned")).font(.system(size: 11)).italic().foregroundStyle(theme.secondary)
                                 .fixedSize()
                         }
                     }
@@ -241,7 +247,7 @@ struct NotesDocumentBody: View {
         }
 
         if !notes.openQuestions.isEmpty {
-            SectionBlock(title: "Domande aperte", count: notes.openQuestions.count) {
+            SectionBlock(title: L10n.text("open_questions"), count: notes.openQuestions.count) {
                 ForEach(Array(notes.openQuestions.enumerated()), id: \.offset) { _, question in
                     row(question.text, at: question.atS, duration: duration, playable: playable) {
                         Text("?").fontWeight(.bold).foregroundStyle(theme.secondary)
@@ -270,23 +276,23 @@ struct NotesDocumentBody: View {
 
     private func speakers(_ theme: NotesTheme, unnamedNote: Bool) -> some View {
         let chips = model.speakerChips
-        return SectionBlock(title: "Chi ha parlato", count: chips.count > 4 ? chips.count : nil) {
+        return SectionBlock(title: L10n.text("speakers"), count: chips.count > 4 ? chips.count : nil) {
             FlowLayout {
                 ForEach(chips, id: \.name) { style in
                     SpeakerChip(name: style.name, color: style.color, time: NotesFormat.talk(style.talkS))
                 }
             }
             if unnamedNote {
-                Text("«Tu» viene dal microfono; gli altri hanno un nome solo se lo dicono nella call.")
+                Text(L10n.text("you_is_your_microphone_other_speakers"))
                     .font(.system(size: 11)).foregroundStyle(theme.secondary)
             }
         }
     }
 
     private func proposals(_ notes: NotesDocument, _ theme: NotesTheme) -> some View {
-        SectionBlock(title: "Proposte", count: notes.proposalCount > 0 ? notes.proposalCount : nil) {
+        SectionBlock(title: L10n.text("proposals"), count: notes.proposalCount > 0 ? notes.proposalCount : nil) {
             if notes.proposalCount == 0 {
-                Text("Nessuna proposta.").foregroundStyle(theme.secondary)
+                Text(L10n.text("no_proposals")).foregroundStyle(theme.secondary)
             } else {
                 ForEach(Array(notes.kbProposals.enumerated()), id: \.offset) { _, proposal in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -315,9 +321,9 @@ struct NotesDocumentBody: View {
     static func proposalText(_ proposal: NotesDocument.KBProposal) -> AttributedString {
         let name: String =
             switch proposal.impact {
-            case .contradicts: "Contraddice"
-            case .new: "Nuovo"
-            case .enriches: "Arricchisce"
+            case .contradicts: L10n.text("contradicts")
+            case .new: L10n.text("new")
+            case .enriches: L10n.text("adds_to")
             }
         var label = AttributedString(name)
         label.font = Font.system(size: 13, weight: .semibold)
@@ -327,12 +333,12 @@ struct NotesDocumentBody: View {
     }
 
     static func ticketText(_ tickets: NotesDocument.Tickets) -> AttributedString {
-        var label = AttributedString("Ticket")
+        var label = AttributedString(L10n.text("tickets"))
         label.font = .system(size: 13, weight: .semibold)
         let counts = [
-            (tickets.create, "da creare"), (tickets.update, "da aggiornare"), (tickets.comment, "da commentare"),
-        ].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
-        let titles = tickets.items.map { "«\($0.title)»" }
+            (tickets.create, "ticket_create"), (tickets.update, "ticket_update"), (tickets.comment, "ticket_comment"),
+        ].filter { $0.0 > 0 }.map { L10n.format($0.1, $0.0) }
+        let titles = tickets.items.map { L10n.format("quotation", $0.title) }
         return label + AttributedString(": " + (counts + titles).joined(separator: " · "))
     }
 
@@ -340,14 +346,14 @@ struct NotesDocumentBody: View {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let tilde = { (path: String) in path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path }
         var rows: [(String, String, String?)] = []
-        if let request = model.request { rows.append(("Progetto", tilde(request.projectRoot), nil)) }
-        rows.append(("Minuta", notes.files.minute, nil))
+        if let request = model.request { rows.append((L10n.text("project"), tilde(request.projectRoot), nil)) }
+        rows.append((L10n.text("minutes"), notes.files.minute, nil))
         rows.append(
-            ("Trascrizione", notes.files.transcriptSrt, " · " + (notes.files.transcriptTxt as NSString).lastPathComponent))
-        rows.append(("Provenienza", notes.files.provenance, nil))
-        if let proposals = notes.files.proposals { rows.append(("Proposte", proposals, nil)) }
-        if let tickets = notes.files.tickets { rows.append(("Ticket", tickets, nil)) }
-        return SectionBlock(title: "File") {
+            (L10n.text("transcript"), notes.files.transcriptSrt, " · " + (notes.files.transcriptTxt as NSString).lastPathComponent))
+        rows.append((L10n.text("provenance"), notes.files.provenance, nil))
+        if let proposals = notes.files.proposals { rows.append((L10n.text("proposals"), proposals, nil)) }
+        if let tickets = notes.files.tickets { rows.append((L10n.text("tickets"), tickets, nil)) }
+        return SectionBlock(title: L10n.text("files")) {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(rows, id: \.0) { label, path, extra in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

@@ -1,10 +1,10 @@
 import AppKit
 import ImageIO
-import MeetRecorderNotes
+@_spi(Rendering) import MeetRecorderNotes
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Renders every state of the notes window and of the notes row to PNG, light and dark: `swift run render [folder]`.
+/// Renders light and dark PNGs. Set MEET_RECORDER_RENDER_LANGUAGE to en or it.
 @MainActor
 enum Renderer {
     static func run(into folder: URL) throws {
@@ -110,6 +110,7 @@ enum Renderer {
             .frame(height: height, alignment: .top)
             .clipped()
             .environment(\.colorScheme, scheme)
+            .environment(\.locale, Locale(identifier: language))
             .environment(\.notesSnapshot, true)
             .environment(\.notesNow, now)
         let renderer = ImageRenderer(content: content)
@@ -139,9 +140,16 @@ struct RowCard<Content: View>: View {
     }
 }
 
+let language = ProcessInfo.processInfo.environment["MEET_RECORDER_RENDER_LANGUAGE"] ?? "en"
+guard ["en", "it"].contains(language) else {
+    FileHandle.standardError.write(Data("Use MEET_RECORDER_RENDER_LANGUAGE=en or it.\n".utf8))
+    exit(2)
+}
 let output = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "renders")
 do {
-    try MainActor.assumeIsolated { try Renderer.run(into: output) }
+    try MainActor.assumeIsolated {
+        try withNotesRenderLanguage(language) { try Renderer.run(into: output) }
+    }
 } catch {
     FileHandle.standardError.write(Data("render: \(error)\n".utf8))
     exit(1)

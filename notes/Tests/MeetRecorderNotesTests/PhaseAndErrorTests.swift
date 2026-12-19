@@ -104,22 +104,24 @@ struct ErrorClassificationTests {
     }
 
     @Test func messagesFollowTheCanvas() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Rome")!
-        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10, minute: 39))!
-        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 15))!
-        let friday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 9, minute: 5))!
-        #expect(NotesFormat.resetTime(today, now: now, calendar: calendar) == "alle 15:00")
-        #expect(NotesFormat.resetTime(friday, now: now, calendar: calendar) == "ven 11 dic alle 09:05")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "Europe/Rome")!
+            let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10, minute: 39))!
+            let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 15))!
+            let friday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 9, minute: 5))!
+            #expect(NotesFormat.resetTime(today, now: now, calendar: calendar) == "alle 15:00")
+            #expect(NotesFormat.resetTime(friday, now: now, calendar: calendar) == "ven 11 dic alle 09:05")
 
-        let log = URL(fileURLWithPath: "/tmp/notes-run.log")
-        let interrupted = NotesFailure(kind: .interrupted, phase: .write, transcriptReady: true, logURL: log)
-        #expect(interrupted.message(accountName: "claude-work") == "Note interrotte durante «Scrivo la minuta». La trascrizione è salvata.")
-        let early = NotesFailure(kind: .interrupted, phase: .transcribe, transcriptReady: false, logURL: log)
-        #expect(early.message(accountName: "claude-work") == "Note interrotte durante «Trascrivo l’audio».")
-        let notFound = NotesFailure(kind: .claudeNotFound, phase: .write, transcriptReady: true, logURL: log)
-        #expect(notFound.detail(accountName: "claude-work")?.contains("claude-work non ha fatto l'accesso") == true)
-        let unknownReset = NotesFailure(kind: .usageLimit(resetsAt: nil), phase: .write, transcriptReady: true, logURL: log)
-        #expect(unknownReset.message(accountName: "claude") == "Limite di Claude raggiunto")
+            let log = URL(fileURLWithPath: "/tmp/notes-run.log")
+            let interrupted = NotesFailure(kind: .interrupted, phase: .write, transcriptReady: true, logURL: log)
+            #expect(interrupted.message(accountName: "claude-work") == "Note interrotte durante «Scrivo la minuta». La trascrizione è salvata.")
+            let early = NotesFailure(kind: .interrupted, phase: .transcribe, transcriptReady: false, logURL: log)
+            #expect(early.message(accountName: "claude-work") == "Note interrotte durante «Trascrivo l’audio».")
+            let notFound = NotesFailure(kind: .claudeNotFound, phase: .write, transcriptReady: true, logURL: log)
+            #expect(notFound.detail(accountName: "claude-work")?.contains("claude-work non ha fatto l'accesso") == true)
+            let unknownReset = NotesFailure(kind: .usageLimit(resetsAt: nil), phase: .write, transcriptReady: true, logURL: log)
+            #expect(unknownReset.message(accountName: "claude") == "Limite di Claude raggiunto")
+        }
     }
 }

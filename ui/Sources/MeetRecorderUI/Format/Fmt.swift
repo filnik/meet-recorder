@@ -1,8 +1,9 @@
 import Foundation
 
-/// Every Italian text the UI computes from numbers and dates. Pure functions: calendar and clock come in.
+/// Formatting of dates, times, sizes and counts for the UI.
 public enum Fmt {
-    public static let locale = Locale(identifier: "it_IT")
+    public static var locale: Locale { L10n.locale }
+    private static var italian: Bool { L10n.language == "it" }
 
     // MARK: Time
 
@@ -16,40 +17,40 @@ public enum Fmt {
     /// Length of a finished call: `0:42` under a minute, `46 min`, `2:58:13` from an hour.
     public static func duration(_ seconds: TimeInterval) -> String {
         if seconds < 60 || seconds >= 3600 { return elapsed(seconds) }
-        return "\(Int((seconds / 60).rounded())) min"
+        return L10n.format("minutes_short", Int((seconds / 60).rounded()))
     }
 
     /// `Oggi`, `Ieri`, otherwise `gio 3 dic`.
     public static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return "Oggi" }
+        if calendar.isDate(date, inSameDayAs: now) { return L10n.text("today") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return "Ieri"
+            return L10n.text("yesterday")
         }
-        return format(date, "EEE d MMM", calendar)
+        return format(date, "EEE d MMM", calendar, template: italian ? nil : "EEE MMM d")
     }
 
     /// `Oggi 09:45–10:31 · 46 min`.
     public static func callSpan(start: Date, end: Date, now: Date, calendar: Calendar = .current) -> String {
-        let span = "\(format(start, "HH:mm", calendar))–\(format(end, "HH:mm", calendar))"
+        let span = "\(format(start, "HH:mm", calendar, template: italian ? nil : "jmm"))–\(format(end, "HH:mm", calendar, template: italian ? nil : "jmm"))"
         return "\(day(start, now: now, calendar: calendar)) \(span) · \(duration(end.timeIntervalSince(start)))"
     }
 
     /// `14 dic`.
     public static func shortDate(_ date: Date, calendar: Calendar = .current) -> String {
-        format(date, "d MMM", calendar)
+        format(date, "d MMM", calendar, template: italian ? nil : "MMM d")
     }
 
     /// `al 14 dic`, `all'8 dic`: the article elides before uno, otto, undici.
     public static func untilDay(_ date: Date, calendar: Calendar = .current) -> String {
         let dayNumber = calendar.component(.day, from: date)
-        let article = [1, 8, 11].contains(dayNumber) ? "all'" : "al "
-        return article + shortDate(date, calendar: calendar)
+        let key = [1, 8, 11].contains(dayNumber) ? "until_elision" : "until_date"
+        return L10n.format(key, shortDate(date, calendar: calendar))
     }
 
     /// `alle 10:12`, `all'1:05`.
     public static func atTime(_ date: Date, calendar: Calendar = .current) -> String {
         let hour = calendar.component(.hour, from: date)
-        return (hour == 1 ? "all'" : "alle ") + format(date, "H:mm", calendar)
+        return L10n.format(hour == 1 ? "at_elision" : "at_time", format(date, "H:mm", calendar, template: italian ? nil : "jmm"))
     }
 
     // MARK: Sizes and counts
@@ -67,7 +68,7 @@ public enum Fmt {
 
     /// `87 frame`, `1.024 frame`.
     public static func frames(_ count: Int) -> String {
-        "\(grouped(count)) frame"
+        L10n.format(count == 1 ? "frame_one" : "frame_many", grouped(count))
     }
 
     /// `23 frame · 148 MB`.
@@ -77,7 +78,7 @@ public enum Fmt {
 
     /// `Video 380 MB · Audio 42 MB · 87 frame`.
     public static func recapSizes(video: Int64, audio: Int64, frames count: Int) -> String {
-        "Video \(bytes(video)) · Audio \(bytes(audio)) · \(frames(count))"
+        L10n.format("video_audio", bytes(video), bytes(audio), frames(count))
     }
 
     // MARK: Recap and recent texts
@@ -85,31 +86,31 @@ public enum Fmt {
     /// `Non salvato: si cancella il 14 dic`, `… l'8 dic`: the row of a video not saved.
     public static func notSaved(until date: Date, calendar: Calendar = .current) -> String {
         let dayNumber = calendar.component(.day, from: date)
-        let article = [1, 8, 11].contains(dayNumber) ? "l'" : "il "
-        return "Non salvato: si cancella \(article)\(shortDate(date, calendar: calendar))"
+        let key = [1, 8, 11].contains(dayNumber) ? "date_elision" : "date_article"
+        return L10n.format("video_unsaved", L10n.format(key, shortDate(date, calendar: calendar)))
     }
 
     public static func quarantineAfterError(until date: Date, calendar: Calendar = .current) -> String {
-        "Il video resta in quarantena fino \(untilDay(date, calendar: calendar))."
+        L10n.format("the_video_stays_in_quarantine_until", untilDay(date, calendar: calendar))
     }
 
     public static func interrupted(at date: Date, calendar: Calendar = .current) -> String {
-        "Registrazione interrotta \(atTime(date, calendar: calendar)) — il file è leggibile fino a lì"
+        L10n.format("recording_stopped_the_file_is_playable", atTime(date, calendar: calendar))
     }
 
     public static func moveFailure(_ failure: MoveFailure, home: String = NSHomeDirectory()) -> String {
-        "Non sono riuscito a spostare il video: \(reason(failure, home: home))."
+        L10n.format("couldnt_move_the_video", reason(failure, home: home))
     }
 
     /// "Non salvare" could not bring the video back into the call folder.
     public static func restoreFailure(_ failure: MoveFailure, home: String = NSHomeDirectory()) -> String {
-        "Non sono riuscito a rimettere il video nella cartella della call: \(reason(failure, home: home))."
+        L10n.format("couldnt_return_the_video_to_the", reason(failure, home: home))
     }
 
     private static func reason(_ failure: MoveFailure, home: String) -> String {
         switch failure {
-        case .diskFull: "il disco è pieno"
-        case .folderGone(let url): "la cartella \(tildePath(url.path, home: home)) non esiste più"
+        case .diskFull: L10n.text("the_disk_is_full")
+        case .folderGone(let url): L10n.format("the_folder_no_longer_exists", tildePath(url.path, home: home))
         case .other(let message): message
         }
     }
@@ -120,9 +121,9 @@ public enum Fmt {
             [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: deleteAfter)
         ).day ?? 0
         switch days {
-        case ...0: return "si cancella oggi"
-        case 1: return "si cancella domani"
-        default: return "si cancella tra \(days) giorni"
+        case ...0: return L10n.text("deletes_today")
+        case 1: return L10n.text("deletes_tomorrow")
+        default: return L10n.format("deletes_in_days", days)
         }
     }
 
@@ -132,7 +133,7 @@ public enum Fmt {
     }
 
     public static func moving(_ progress: Double) -> String {
-        "Sposto il video… \(Int((min(max(progress, 0), 1) * 100).rounded()))%"
+        L10n.format("moving_video", Int((min(max(progress, 0), 1) * 100).rounded()))
     }
 
     // MARK: Names and paths
@@ -183,6 +184,7 @@ public enum Fmt {
 
     /// `1.024`: Italian groups thousands with a dot, also in four-digit numbers (ICU leaves those ungrouped).
     static func grouped(_ number: Int) -> String {
+        guard italian else { return number.formatted(.number.locale(locale)) }
         var digits = String(number.magnitude)
         var groups: [Substring] = []
         while digits.count > 3 {
@@ -193,12 +195,13 @@ public enum Fmt {
         return (number < 0 ? "-" : "") + groups.joined(separator: ".")
     }
 
-    private static func format(_ date: Date, _ pattern: String, _ calendar: Calendar) -> String {
+    private static func format(_ date: Date, _ pattern: String, _ calendar: Calendar, template: String? = nil) -> String {
         let formatter = DateFormatter()
-        formatter.locale = locale
+        formatter.locale = pattern == "yyyy-MM-dd HHmm" ? Locale(identifier: "it_IT") : locale
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = pattern
+        if let template { formatter.setLocalizedDateFormatFromTemplate(template) }
+        else { formatter.dateFormat = pattern }
         return formatter.string(from: date)
     }
 }

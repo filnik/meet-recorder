@@ -37,14 +37,14 @@ struct TranscriptView: View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(theme.secondary)
             if snapshot {
-                Text(model.search.isEmpty ? "Cerca nella trascrizione" : model.search)
+                Text(model.search.isEmpty ? L10n.text("search_transcript") : model.search)
                     .foregroundStyle(model.search.isEmpty ? theme.secondary : theme.fg)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                TextField("Cerca nella trascrizione", text: $model.search).textFieldStyle(.plain)
+                TextField(L10n.text("search_transcript"), text: $model.search).textFieldStyle(.plain)
             }
             if !query.isEmpty {
-                Text(total == 0 ? "Nessun risultato" : total == 1 ? "1 risultato" : "\(total) risultati")
+                Text(total == 0 ? L10n.text("no_results") : L10n.format("search_results", total))
                     .font(.system(size: 11)).foregroundStyle(theme.secondary)
             }
         }

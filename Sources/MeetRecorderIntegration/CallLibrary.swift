@@ -67,7 +67,7 @@ public enum CallLibrary {
     /// The command line of the "…" menu; with no project, where to add one.
     public static func command(project: ProjectOption?, callFolder: String) -> String {
         guard let project else {
-            return "Nessun progetto: aggiungilo in Impostazioni… o in \(Fmt.tildePath(MeetRecorderCore.Settings.projectsFile.path))"
+            return L10n.format("no_project_add_one_in_settings", Fmt.tildePath(MeetRecorderCore.Settings.projectsFile.path))
         }
         return manualCommand(project: project, callFolder: callFolder)
     }

@@ -68,7 +68,7 @@ sign_with_runtime() {
 }
 
 build_bundle() {
-  local app="$1" mode="$2" bin_dir framework nested
+  local app="$1" mode="$2" bin_dir framework nested bundle language
   local build=(swift build -c release --package-path "$PROJECT_DIR")
   if [[ "$mode" == release ]]; then require_update_key; fi
   if [[ "$mode" != development ]]; then build+=(--arch arm64); fi
@@ -78,6 +78,17 @@ build_bundle() {
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
   cp "$bin_dir/MeetRecorder" "$app/Contents/MacOS/MeetRecorder"
+  # Bundle.module searches the app's Resources directory for each SwiftPM resource bundle.
+  for bundle in MeetRecorder_MeetRecorder MeetRecorder_MeetRecorderCore MeetRecorder_MeetRecorderIntegration \
+                MeetRecorderUI_MeetRecorderUI MeetRecorderNotes_MeetRecorderNotes; do
+    [[ -d "$bin_dir/$bundle.bundle" ]] || fail "missing SwiftPM resource bundle: $bundle"
+    ditto "$bin_dir/$bundle.bundle" "$app/Contents/Resources/$bundle.bundle"
+  done
+  for language in en it; do
+    mkdir -p "$app/Contents/Resources/$language.lproj"
+    cp "$PROJECT_DIR/Sources/MeetRecorder/Resources/$language.lproj/InfoPlist.strings" \
+      "$app/Contents/Resources/$language.lproj/"
+  done
   cp "$PROJECT_DIR/LICENSE" "$PROJECT_DIR/THIRD-PARTY-NOTICES.txt" "$app/Contents/Resources/"
   "$PROJECT_DIR/scripts/icon.sh" icns "$app/Contents/Resources/AppIcon.icns"
   # Copy the shipped skill files. Local overrides and Python caches stay in the checkout.
@@ -97,7 +108,8 @@ build_bundle() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDevelopmentRegion</key><string>it</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>it</string></array>
 	<key>CFBundleExecutable</key><string>MeetRecorder</string>
 	<key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
 	<key>CFBundleName</key><string>Meet Recorder</string>
@@ -109,8 +121,8 @@ build_bundle() {
 	<key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSAppleEventsUsageDescription</key><string>Meet Recorder apre una scheda di iTerm per continuare le note con Claude o Codex.</string>
-	<key>NSMicrophoneUsageDescription</key><string>Meet Recorder registra la tua voce nelle call di Meet, in una traccia separata da quella degli altri.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Meet Recorder opens an iTerm tab to continue your notes session with Claude or Codex.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Meet Recorder records your voice on a separate audio track in Meet calls.</string>
 	<key>SUFeedURL</key><string>$UPDATE_FEED</string>
 	<key>SUEnableAutomaticChecks</key><true/>
 	<key>SUAllowsAutomaticUpdates</key><false/>

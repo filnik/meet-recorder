@@ -54,7 +54,7 @@ public final class LoginItemModel {
             refresh()
             // macOS may report an error while putting the item in the approval state.
             if enabled != isOn {
-                errorMessage = enabled ? "Impossibile attivare l’avvio automatico." : "Impossibile disattivare l’avvio automatico."
+                errorMessage = enabled ? L10n.text("couldnt_enable_open_at_login") : L10n.text("couldnt_disable_open_at_login")
             }
         }
     }

@@ -1,0 +1,10 @@
+"cannot_create_recording_folder" = "Couldn’t create the folder in %@.";
+"capture_stopped" = "capture stopped (%@)";
+"disk_full" = "disk full";
+"microphone_permission_needed" = "Microphone access is off. Your track will be silent.";
+"permission_denied" = "permission denied (%@)";
+"recording_did_not_start" = "Recording didn’t start: %@.";
+"recording_interrupted" = "Recording stopped at %@: %@.";
+"screen_permission_missing" = "Meet Recorder needs Screen & System Audio Recording to see windows.";
+"screen_permission_needed" = "Allow Screen & System Audio Recording in System Settings → Privacy & Security, then reopen the app.";
+"writer_failed" = "writer failed (%@)";

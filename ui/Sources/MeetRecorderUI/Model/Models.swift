@@ -149,8 +149,8 @@ public enum RecordingStartChoice: String, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .ask: "Chiedi ogni volta"
-        case .automatic: "Automatico"
+        case .ask: L10n.text("ask_every_time")
+        case .automatic: L10n.text("automatic")
         }
     }
 }
@@ -162,16 +162,16 @@ public enum RecordingModeChoice: String, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .normal: "Normale"
-        case .discreet: "Discreta"
+        case .normal: L10n.text("normal")
+        case .discreet: L10n.text("discreet")
         }
     }
 
     /// The line under "Modalità".
     public var summary: String {
         switch self {
-        case .normal: "Pallino rosso e tempo nella barra dei menu"
-        case .discreet: "Solo − e + nella barra, niente tempo, pannelli né notifiche. macOS mostra comunque il suo indicatore di registrazione"
+        case .normal: L10n.text("red_dot_and_timer_in_the")
+        case .discreet: L10n.text("only_and_in_the_menu_bar")
         }
     }
 

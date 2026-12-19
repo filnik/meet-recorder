@@ -146,7 +146,7 @@ struct CallLibraryTests {
         #expect(recap.command.hasSuffix("'/call-notes \(folder.url.path)'"))
         let without = CallLibrary.recap(call, projects: [], selectedProject: nil)
         #expect(without.selectedProjectPath == nil)
-        #expect(without.command.hasPrefix("Nessun progetto: aggiungilo in Impostazioni… o in "))
+        #expect(without.command.contains(Fmt.tildePath(MeetRecorderCore.Settings.projectsFile.path)))
     }
 
     @Test func anOldFolderInQuarantineWithoutAChoiceReadsAsNotSavedAndIsNotRewritten() throws {
@@ -232,7 +232,7 @@ struct CoordinatorTests {
         #expect(meta.videoDeclined)
         #expect(recap.video == .notSaved)
         #expect(recap.quarantineUntil == meta.deleteAfter)
-        #expect(Fmt.notSaved(until: recap.quarantineUntil).hasPrefix("Non salvato: si cancella "))
+        #expect(Fmt.notSaved(until: recap.quarantineUntil).contains(Fmt.shortDate(recap.quarantineUntil)))
         #expect(coordinator.recap(call.url.path) != nil)
 
         let destination = root.appendingPathComponent("saved/Orbit Daily.mp4")

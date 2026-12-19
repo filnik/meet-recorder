@@ -72,34 +72,40 @@ struct NotesDocumentTests {
     }
 
     @Test func formatsFollowTheCanvas() {
-        #expect(NotesFormat.clock(761, callDuration: 2760) == "12:41")
-        #expect(NotesFormat.clock(2530, callDuration: 10935) == "0:42:10")
-        #expect(NotesFormat.duration(2760) == "46 min")
-        #expect(NotesFormat.duration(10935) == "3:02:15")
-        #expect(NotesFormat.talk(1020) == "17 min")
-        #expect(NotesFormat.talk(20) == "1 min")
-        #expect(NotesFormat.axisLabels(duration: 2760) == ["0:00", "10:00", "20:00", "30:00", "40:00", "46:00"])
-        #expect(NotesFormat.axisLabels(duration: 10935) == ["0:00", "0:30", "1:00", "1:30", "2:00", "2:30", "3:02"])
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(NotesFormat.clock(761, callDuration: 2760) == "12:41")
+            #expect(NotesFormat.clock(2530, callDuration: 10935) == "0:42:10")
+            #expect(NotesFormat.duration(2760) == "46 min")
+            #expect(NotesFormat.duration(10935) == "3:02:15")
+            #expect(NotesFormat.talk(1020) == "17 min")
+            #expect(NotesFormat.talk(20) == "1 min")
+            #expect(NotesFormat.axisLabels(duration: 2760) == ["0:00", "10:00", "20:00", "30:00", "40:00", "46:00"])
+            #expect(NotesFormat.axisLabels(duration: 10935) == ["0:00", "0:30", "1:00", "1:30", "2:00", "2:30", "3:02"])
+        }
     }
 
     @Test func notificationCountsAgreeInNumber() {
-        #expect(NotesSummary(title: "Orbit Daily", decisions: 3, actions: 5, proposals: 2).notificationBody
-            == "3 decisioni · 5 azioni · 2 proposte")
-        #expect(NotesSummary(title: "Orbit Daily", decisions: 1, actions: 1, proposals: 0).notificationBody
-            == "1 decisione · 1 azione · 0 proposte")
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(NotesSummary(title: "Orbit Daily", decisions: 3, actions: 5, proposals: 2).notificationBody
+                == "3 decisioni · 5 azioni · 2 proposte")
+            #expect(NotesSummary(title: "Orbit Daily", decisions: 1, actions: 1, proposals: 0).notificationBody
+                == "1 decisione · 1 azione · 0 proposte")
+        }
     }
 
     @Test func copiedSummaryListsDecisionsActionsAndQuestions() throws {
-        let notes = try NotesDocument.decode(Data(contentsOf: Fixture.url("notes-sample.json")))
-        let text = notes.summaryText(
-            title: "Orbit Daily", date: "Oggi 09:45–10:31",
-            speakers: ["Speaker 1": SpeakerStyle(name: "Tu", color: .blue, talkS: 540)])
-        #expect(text.hasPrefix("Orbit Daily · Oggi 09:45–10:31\n\nIn breve\n"))
-        #expect(text.contains("1. Rilascio di Fern Lantern giovedì 17 dicembre, se i test di martedì passano [12:41]"))
-        #expect(text.contains("2. Un solo canale per il rilascio al posto dei thread sparsi\n"))
-        #expect(text.contains("- Tu: Preparare la checklist di rilascio [13:04]"))
-        #expect(text.contains("- Senza responsabile: Scrivere il piano di rollback [31:10]"))
-        #expect(text.hasSuffix("Domande aperte\n- Il rollback richiede una finestra di manutenzione? [31:30]"))
+        try L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            let notes = try NotesDocument.decode(Data(contentsOf: Fixture.url("notes-sample.json")))
+            let text = notes.summaryText(
+                title: "Orbit Daily", date: "Oggi 09:45–10:31",
+                speakers: ["Speaker 1": SpeakerStyle(name: "Tu", color: .blue, talkS: 540)])
+            #expect(text.hasPrefix("Orbit Daily · Oggi 09:45–10:31\n\nIn breve\n"))
+            #expect(text.contains("1. Rilascio di Fern Lantern giovedì 17 dicembre, se i test di martedì passano [12:41]"))
+            #expect(text.contains("2. Un solo canale per il rilascio al posto dei thread sparsi\n"))
+            #expect(text.contains("- Tu: Preparare la checklist di rilascio [13:04]"))
+            #expect(text.contains("- Senza responsabile: Scrivere il piano di rollback [31:10]"))
+            #expect(text.hasSuffix("Domande aperte\n- Il rollback richiede una finestra di manutenzione? [31:30]"))
+        }
     }
 
     @Test func keyframesAreSpreadOverTheCall() {

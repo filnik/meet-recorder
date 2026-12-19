@@ -28,9 +28,11 @@ CI runs the same four commands on every push and pull request.
 - New logic with a branch, a loop or a parser comes with a small test.
 - The skill's Python uses the standard library only.
 
-## The interface is in Italian
+## Interface copy
 
-The app's labels are in Italian on purpose, and there is no localisation. Keep new labels in Italian and in the same tone. The docs are in English and quote each label as it appears, with a translation the first time.
+Meet Recorder follows your preferred language in macOS and supports English and Italian. Add or edit
+interface strings in both languages and use the English labels in the documentation. See the
+[localization guide](docs/developer/building.md#localization).
 
 ## Screenshots
 

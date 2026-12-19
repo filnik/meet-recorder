@@ -98,9 +98,9 @@ public enum SetupTool: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .claude: "Claude Code"
-        case .account: "Accesso a Claude"
+        case .account: L10n.text("claude_sign_in")
         case .codex: "Codex CLI"
-        case .codexAccount: "Accesso a Codex"
+        case .codexAccount: L10n.text("codex_sign_in")
         case .whisper: "whisper.cpp"
         case .python: "Python 3"
         }

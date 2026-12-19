@@ -113,9 +113,9 @@ public final class RecordingController {
             ])
             if !screen {
                 if requestPermissions { _ = CGRequestScreenCaptureAccess() }
-                notice = "Serve il permesso Registrazione schermo: Impostazioni > Privacy e sicurezza, poi riapri l'app."
+                notice = L10n.text("screen_permission_needed")
             } else if mic != .authorized {
-                notice = "Microfono non consentito: la traccia mic resterà vuota."
+                notice = L10n.text("microphone_permission_needed")
             }
         }
         loop = Task { [weak self] in
@@ -164,7 +164,7 @@ public final class RecordingController {
             if !screenErrorLogged {
                 screenErrorLogged = true
                 log.emit("error", ["where": "SCShareableContent"].merging(error.logInfo) { a, _ in a })
-                notice = "Non posso vedere le finestre: manca il permesso Registrazione schermo per Meet Recorder."
+                notice = L10n.text("screen_permission_missing")
             }
             return
         }
@@ -266,7 +266,7 @@ public final class RecordingController {
                 mode: mode)
         } catch {
             log.emit("error", ["where": "create call folder"].merging(error.logInfo) { a, _ in a })
-            notice = "Non riesco a creare la cartella in \(root.path)."
+            notice = L10n.format("cannot_create_recording_folder", root.path)
             detector.recordingFailed(retry: false)
             return
         }
@@ -286,7 +286,7 @@ public final class RecordingController {
             log.emit("start_failed", ["folder": folder.url.lastPathComponent, "error": failure.description, "retry": failure.retry])
             try? folder.discard(root: root)
             detector.recordingFailed(retry: failure.retry)
-            notice = "Registrazione non partita: \(failure.description)."
+            notice = L10n.format("recording_did_not_start", failure.displayDescription)
             lastFailure = (failure, Date())
             return
         }
@@ -503,7 +503,7 @@ public final class RecordingController {
         if let failure = Self.interruption(result.failure, captureEnded: captureEnded) {
             meta.interruptedAtS = result.durationS.rounded(1)
             lastFailure = (failure, start.addingTimeInterval(result.durationS))
-            notice = "Registrazione interrotta alle \(CallFolder.clock(start.addingTimeInterval(result.durationS))): \(failure.description)."
+            notice = L10n.format("recording_interrupted", CallFolder.clock(start.addingTimeInterval(result.durationS)), failure.displayDescription)
         }
         do { try folder.write(meta) } catch { log.emit("error", ["where": "meta.json"].merging(error.logInfo) { a, _ in a }) }
         await Self.writeOutputs(recorder: recorder, folder: folder, result: result, log: log)

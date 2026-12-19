@@ -40,7 +40,7 @@ struct TimelineBlock: View {
                     }
                     .buttonStyle(.plain)
                     .padding(8)
-                    .accessibilityLabel("Chiudi")
+                    .accessibilityLabel(L10n.text("close"))
                 }
                 .padding(.bottom, 4)
             }
@@ -52,7 +52,7 @@ struct TimelineBlock: View {
                     }
                 }
                 .frame(height: 36)
-                .accessibilityLabel("Fotogrammi della call")
+                .accessibilityLabel(L10n.text("call_frames"))
             }
             if !model.markers.isEmpty {
                 GeometryReader { proxy in
@@ -61,13 +61,13 @@ struct TimelineBlock: View {
                             .frame(width: 10, height: 12)
                             .position(x: proxy.size.width * marker.tS / duration - 1 + 5, y: 6)
                             .help(
-                                ["Segno \(NotesFormat.clock(marker.tS, callDuration: duration))", marker.note]
+                                [L10n.format("marker", NotesFormat.clock(marker.tS, callDuration: duration)), marker.note]
                                     .compactMap { $0 }.joined(separator: " · "))
                             .onTapGesture { if playable { model.play(at: marker.tS) } }
                     }
                 }
                 .frame(height: 14)
-                .accessibilityLabel("Segni")
+                .accessibilityLabel(L10n.text("markers"))
             }
             band(duration: duration, theme: theme, playable: playable)
             HStack {
@@ -79,7 +79,7 @@ struct TimelineBlock: View {
             .font(.mono(10))
             .foregroundStyle(theme.secondary)
             if !playable {
-                Text("Video non disponibile").font(.system(size: 11)).foregroundStyle(theme.secondary)
+                Text(L10n.text("video_unavailable")).font(.system(size: 11)).foregroundStyle(theme.secondary)
             }
         }
         .padding(.horizontal, 20)
@@ -130,6 +130,6 @@ struct TimelineBlock: View {
             }
         }
         .frame(height: 12)
-        .accessibilityLabel("Chi parla lungo la call")
+        .accessibilityLabel(L10n.text("speaker_timeline"))
     }
 }

@@ -37,48 +37,49 @@ public struct NotesFailure: Sendable, Equatable {
     public func message(accountName: String, now: Date = Date()) -> String {
         switch kind {
         case .usageLimit(let resetsAt):
-            guard let resetsAt else { return "Limite di \(engine.name) raggiunto" }
-            return "Limite di \(engine.name) raggiunto, riprova " + NotesFormat.resetTime(resetsAt, now: now)
+            guard let resetsAt else { return L10n.format("limit_reached", engine.name) }
+            return L10n.format("retry_after_limit", engine.name, NotesFormat.resetTime(resetsAt, now: now))
         case .claudeNotFound:
-            return "Claude Code non trovato"
+            return L10n.text("claude_code_not_found")
         case .codexNotFound:
-            return "Codex CLI non trovato"
+            return L10n.text("codex_cli_not_found")
         case .codexLogin:
-            return "Accesso a Codex richiesto"
+            return L10n.text("codex_sign_in_required")
         case .codexIsolation:
-            return "Isolamento di Codex non disponibile"
+            return L10n.text("codex_isolation_unavailable")
         case .minuteFailed:
-            return Kind.minuteFailedMessage
+            return L10n.text("minutes_failed")
         case .quotesFailed:
-            return Kind.quotesFailedMessage
+            return L10n.text("quotes_failed")
         case .placementFailed:
-            return Kind.placementFailedMessage
+            return L10n.text("placement_failed")
         case .interrupted:
-            let saved = transcriptReady ? " La trascrizione è salvata." : ""
-            return "Note interrotte durante «\(phase.title)».\(saved)"
+            let saved = transcriptReady ? L10n.text("the_transcript_is_saved") : ""
+            return L10n.format("notes_interrupted_during", phase.title, saved)
         case .transcriptionFailed:
-            return "La trascrizione non è riuscita."
+            return L10n.text("transcription_failed")
         case .projectFolderMissing:
-            return "Cartella del progetto non trovata"
+            return L10n.text("project_folder_not_found")
         }
     }
 
     public func detail(accountName: String) -> String? {
         switch kind {
         case .claudeNotFound:
-            "Manca il comando claude, oppure \(accountName) non ha fatto l'accesso. In iTerm lo sistemi, poi rifai le note."
+            L10n.format("the_claude_command_is_missing_or", accountName)
         case .codexNotFound:
-            "Installa Codex CLI per questo progetto."
+            L10n.text("install_codex_cli_for_this_project")
         case .codexLogin:
-            "Accedi all’account \(accountName) in iTerm, poi riprova."
+            L10n.format("sign_in_to_in_iterm_then", accountName)
         case .transcriptionFailed(let reason):
-            reason.isEmpty ? nil : reason
+            if reason == "Manca \(CallFile.request)" { L10n.format("missing_request", CallFile.request) }
+            else { reason.isEmpty ? nil : reason }
         case .projectFolderMissing(let path):
-            "\(path) non c'è più. Sistema il progetto in Impostazioni, poi rifai le note."
+            L10n.format("is_missing_update_the_project_in", path)
         case .quotesFailed(let count):
-            count > 0 ? NotesFormat.count(count, "citazione non trovata", "citazioni non trovate") + " nella trascrizione." : nil
+            count > 0 ? L10n.format("quote_mismatch", count) : nil
         case .placementFailed(let reason):
-            reason.isEmpty ? nil : reason
+            reason.isEmpty ? nil : PlaceOutput.displayReason(reason)
         default:
             nil
         }
@@ -86,7 +87,6 @@ public struct NotesFailure: Sendable, Equatable {
 }
 
 extension NotesFailure.Kind {
-    static let minuteFailedMessage = "Trascrizione pronta, la minuta non è riuscita."
     static let quotesFailedMessage = "Minuta scritta, ma le citazioni non tornano."
     static let placementFailedMessage = "Minuta scritta, non ancora nel progetto."
     /// What a placement failure was called before the app placed the drafts itself, still read back after a relaunch.
