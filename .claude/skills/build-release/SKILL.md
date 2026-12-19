@@ -31,7 +31,7 @@ Follow [the release guide](../../../docs/developer/releasing.md) from the Meet R
 - Run `swift test` in the root, `ui/` and `notes/`. Check the signing identity, `NOTARY_PROFILE`, Sparkle
   public key and immutable-release setting using the release guide. The key setup is a maintainer action.
 - In `~/Documents/projects/homebrew-tap`, verify the remote is `filnik/homebrew-tap` and the working tree is
-  clean and up to date with `origin/main`. Check that Homebrew can run the cask checks.
+  clean and up to date with `origin/main`. Check that Homebrew exposes `style`, `audit` and `livecheck`. Run the cask checks in step 8.
 - Stop for failed preflight checks. Report the exact failure and the setup needed to proceed.
 
 ## 2. Version
@@ -120,15 +120,41 @@ releases, update those two values in the existing cask. Run the following with `
 of the edited file. Expect livecheck to report the new version as current.
 
 ```sh
-HOMEBREW_NO_AUTO_UPDATE=1 brew style --cask "$cask"
-HOMEBREW_NO_AUTO_UPDATE=1 brew audit --cask --strict --online "$cask"
-HOMEBREW_NO_AUTO_UPDATE=1 brew livecheck --cask "$cask"
+(
+  set -eu
+  export HOMEBREW_NO_AUTO_UPDATE=1
+  tap_parent="$(brew --repository)/Library/Taps/local"
+  tap_dir="$tap_parent/homebrew-release-check"
+  created_parent=
+  if mkdir "$tap_parent" 2>/dev/null; then created_parent=1; fi
+  if ! mkdir -m 700 "$tap_dir"; then
+    if [ -n "$created_parent" ]; then rmdir "$tap_parent"; fi
+    exit 1
+  fi
+  cleanup() {
+    rm -rf -- "$tap_dir"
+    if [ -n "$created_parent" ]; then rmdir "$tap_parent"; fi
+  }
+  trap cleanup EXIT
+
+  # Homebrew 7 loads the copy by its qualified name and stores trust only in this temporary tap.
+  mkdir "$tap_dir/Casks" "$tap_dir/config"
+  cp "$cask" "$tap_dir/Casks/meet-recorder.rb"
+  export XDG_CONFIG_HOME="$tap_dir/config"
+  checked_cask=local/release-check/meet-recorder
+  brew trust --cask "$checked_cask"
+  status=0
+  brew style --cask "$checked_cask" || status=1
+  brew audit --cask --strict --online "$checked_cask" || status=1
+  brew livecheck --cask "$checked_cask" || status=1
+  exit "$status"
+)
 ```
 
 ## 9. Report
 
 Give the maintainer the release URL, version, build, download SHA-256 and public verification results.
-Tell users they can choose **Controlla aggiornamenti…** in the popover. List the tap diff and audit results.
+Tell users they can choose **Check for updates…** in the popover. List the tap diff and audit results.
 Give the maintainer these commands with the actual version substituted, then report if the tap is pending.
 
 ```sh
