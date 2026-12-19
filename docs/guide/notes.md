@@ -77,7 +77,7 @@ Each error has **Mostra log** (Show log), which opens `notes-run.log` in the cal
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/notes-dark.png">
-  <img alt="The notes window: title and date, Note and Trascrizione tabs, the Continua in Claude button, a strip of keyframes over a coloured speaker timeline with mark flags, then the answers to your questions, summary, decisions, actions, open questions, speakers, proposals and files" src="../images/notes-light.png" width="450">
+  <img alt="The full Foldfin pilot notes window, with both questions, a thumbnail timeline, timestamped quotes, decisions, action owners, an open question, speaking times and output files" src="../images/notes-light.png" width="720">
 </picture>
 
 The window opens when the notes are ready, from the **Note pronte** notification, or from **Ultimi 7 giorni**.
@@ -91,7 +91,13 @@ The window opens when the notes are ready, from the **Note pronte** notification
 - **File:** the project, the minute, the transcript and the provenance file.
 - **Footer:** **Mostra nel Finder**, **Copia riassunto** (Copy summary: title, summary, decisions, actions and open questions with their times), **Apri minuta** (Open minute).
 
-The **Trascrizione** tab shows the transcript with **Cerca nella trascrizione** (Search the transcript).
+The **Trascrizione** tab highlights matches for **Cerca nella trascrizione** (Search the transcript).
+When the video is available, click a timestamp to play from that line.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/notes-transcript-dark.png">
+  <img alt="Searching the Foldfin transcript for 48 hours highlights Ada Quillfen’s line at 9:12" src="../images/notes-transcript-light.png" width="720">
+</picture>
 
 ### Continua in Claude or Codex
 

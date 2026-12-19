@@ -4,8 +4,12 @@ When a recording ends, the call appears as a recap at the top of the popover. It
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/recap-dark.png">
-  <img alt="A recap in the popover: thumbnail, title, time span and sizes; the Video row saying Non salvato: si cancella il 14 dic, with Salva…; the Note row with a project picker, a question field and the Fai le note button" src="../images/recap-light.png" width="380">
+  <img alt="Foldfin pilot recap showing the video in quarantine, the selected notes project, two questions and the Fai le note button" src="../images/recap-light.png" width="450">
 </picture>
+
+Enter one question per line before choosing **Fai le note**. In the Foldfin example, the
+[notes window](notes.md#the-notes-window) answers the questions about the pilot size and shipping criteria
+with quotes linked to the recording.
 
 ## What the recap shows
 

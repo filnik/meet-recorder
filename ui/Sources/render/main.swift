@@ -82,12 +82,13 @@ struct PopoverScene<Content: View>: View {
 
 /// A recap row alone, on the popover background.
 struct RowScene<Content: View>: View {
+    var width: CGFloat = 360
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         content
-            .frame(width: 360)
+            .frame(width: width)
             .padding(20)
             .background(scheme == .dark ? hex(0x28282C) : hex(0xECECF0))
     }
@@ -148,6 +149,29 @@ let orbit = MockData.orbit
 
 @MainActor func popover(_ model: MenuModel) -> some View {
     PopoverScene(state: model.menuBarState) { PopoverView(model: model, onAction: ignore) }
+}
+
+// MARK: Documentation walkthrough
+
+let pilot = CallHeader(title: "Foldfin pilot review", code: nil)
+let pilotProject = ProjectOption(name: "foldfin-pilot", path: "~/Projects/foldfin-pilot", accountConfigDir: nil)
+
+render("docs-call-detected") {
+    PillScene(width: 600) {
+        PillView(model: PillModel(prompt: CallPrompt(id: "pilot", header: pilot)), onAction: ignore)
+    }
+}
+
+render("docs-call-recap") {
+    let start = MockData.date(7, 9, 45)
+    let recap = RecapModel(
+        id: "foldfin-pilot", header: pilot, start: start, end: start.addingTimeInterval(1_100),
+        videoBytes: 146_000_000, audioBytes: 17_000_000, frames: 6, preview: .placeholder,
+        quarantineUntil: MockData.date(14, 9, 45), selectedProjectPath: pilotProject.path,
+        question: "How many racks are in the pilot?\nWhat has to pass before shipping?")
+    RowScene(width: 410) {
+        RecapRowView(recap: recap, projects: [pilotProject], now: MockData.now)
+    }
 }
 
 // MARK: Menu bar item

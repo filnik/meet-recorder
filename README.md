@@ -3,14 +3,46 @@
 <p align="center">
   <img src="docs/icon.png" width="56" alt="">
 </p>
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/recording-dark.png">
-    <img alt="Meet Recorder in the menu bar, with the recording timer, microphone and call levels, and the Discreta switch in the open popover" src="docs/images/recording-light.png" width="560">
-  </picture>
-</p>
-
 Record Google Meet calls from your macOS menu bar and turn them into notes with Claude Code or Codex CLI.
+
+## From call to minutes
+
+Follow a fictional pilot review at Fablefen Works, from the recording prompt to the searchable transcript.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.png">
+  <img alt="Call rilevata for Foldfin pilot review, with the Registra button" src="docs/images/ask-light.png" width="600">
+</picture>
+
+**Start recording.** Meet Recorder detects the call in Chrome. Choose **Registra**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pill-end-dark.png">
+  <img alt="La call sembra finita with a countdown and buttons to continue recording or close now" src="docs/images/pill-end-light.png" width="600">
+</picture>
+
+**Close the recording.** Choose **Chiudi ora** when the call ends.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/recap-dark.png">
+  <img alt="Foldfin recap with the selected project, questions about the pilot size and shipping criteria, and the Fai le note button" src="docs/images/recap-light.png" width="450">
+</picture>
+
+**Ask for notes.** Add your questions in the recap and choose **Fai le note**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-minutes-dark.png">
+  <img alt="Foldfin minutes answer both questions with timestamped quotes, then list decisions, action owners, an open question and speaking times below the keyframes" src="docs/images/notes-minutes-light.png" width="720">
+</picture>
+
+**Read the minutes.** Review decisions and owners, then click a timestamp to replay the source.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-transcript-dark.png">
+  <img alt="Foldfin transcript with 48 hours highlighted in Ada Quillfen’s line at 9:12" src="docs/images/notes-transcript-light.png" width="720">
+</picture>
+
+**Find the exact words.** Search the transcript for “48 hours” to find the shipping decision.
 
 ## Installation
 

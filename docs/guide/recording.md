@@ -34,12 +34,12 @@ To change what counts as a Meet title, see [Settings](settings.md#title-pattern)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/ask-dark.png">
-  <img alt="The floating question at the top of the screen: Call rilevata: Orbit Daily, with the Non registrare and Registra buttons" src="../images/ask-light.png" width="350">
+  <img alt="The floating question at the top of the screen: Call rilevata: Foldfin pilot review, with the Non registrare and Registra buttons" src="../images/ask-light.png" width="350">
 </picture>
 
 With **Avvio della registrazione** set to **Chiedi ogni volta**, a call found is a question, asked in four places at once:
 
-- a small floating panel at the top of the screen, the same kind as the pill: **Call rilevata: Orbit Daily** (Call detected) with **Non registrare** (Don't record) and **Registra** (Record). It always appears, whatever **Pannello durante la registrazione** says in [Settings](settings.md). It never takes the keyboard from the app you are in, and you can drag it. Its **×** hides it for the rest of the call; **Mostra pannello** in the popover brings it back;
+- a small floating panel at the top of the screen, the same kind as the pill: **Call rilevata: Foldfin pilot review** (Call detected) with **Non registrare** (Don't record) and **Registra** (Record). It always appears, whatever **Pannello durante la registrazione** says in [Settings](settings.md). It never takes the keyboard from the app you are in, and you can drag it. Its **×** hides it for the rest of the call; **Mostra pannello** in the popover brings it back;
 - a notification **Call rilevata** with the same two actions;
 - the popover, which shows the call with the same two buttons;
 - the menu bar icon, which shows a pulsing red ring until you answer (in Discreta it stays a minus).

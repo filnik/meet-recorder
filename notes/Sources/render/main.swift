@@ -14,6 +14,12 @@ enum Renderer {
             for (name, model) in windowStates() {
                 try write(NotesWindowView(model: model), width: 760, scheme: scheme, to: folder, name: "window-\(name)\(suffix)")
             }
+            let pilot = NotesWindowView(model: PilotDemo.window())
+            try write(pilot, width: 720, scheme: scheme, to: folder, name: "pilot-full\(suffix)", now: PilotDemo.now)
+            try write(pilot, width: 720, height: 808, scheme: scheme, to: folder, name: "pilot-minutes\(suffix)",
+                      now: PilotDemo.now)
+            try write(NotesWindowView(model: PilotDemo.window(transcript: true)), width: 720,
+                      scheme: scheme, to: folder, name: "pilot-transcript\(suffix)", now: PilotDemo.now)
             for (name, state) in rowStates() {
                 let runner = NotesRunner(previewState: state, callFolder: Mocks.folder, request: Mocks.request)
                 let row = RowCard {
@@ -94,13 +100,18 @@ enum Renderer {
         ]
     }
 
-    static func write<V: View>(_ view: V, width: CGFloat, scheme: ColorScheme, to folder: URL, name: String) throws {
+    static func write<V: View>(
+        _ view: V, width: CGFloat, height: CGFloat? = nil, scheme: ColorScheme, to folder: URL, name: String,
+        now: Date = Mocks.now
+    ) throws {
         let content = view
             .frame(width: width)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(height: height, alignment: .top)
+            .clipped()
             .environment(\.colorScheme, scheme)
             .environment(\.notesSnapshot, true)
-            .environment(\.notesNow, Mocks.now)
+            .environment(\.notesNow, now)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 2
         guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
