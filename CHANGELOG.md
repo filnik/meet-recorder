@@ -1,8 +1,10 @@
 # Changelog
 
-All notable changes to Meet Recorder are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions will follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once the first release is out.
+All notable changes to Meet Recorder are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## 0.1.0 - 2026-12-19
 
 ### Added
 
@@ -10,10 +12,10 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 - First-launch setup with individual macOS permission steps, optional notes setup, a cancellable model download and per-account installation of the bundled call-notes skill. Resume from Settings or return directly to a revoked permission. The bundle and setup use the new graphite app icon.
 
-- First-time setup selects **Apri all'avvio del Mac** by default and applies it on **Fine**. Settings shows the login item state and links to macOS approval when needed.
-- Sparkle updates for public builds, with **Controlla aggiornamenti…** in the popover and automatic checks on by default. Local builds show that checking is unavailable.
+- First-time setup selects **Open at Login** by default and applies it on **Done**. Settings shows the login item state and links to macOS approval when needed.
+- Sparkle updates for public builds, with **Check for updates…** in the popover and automatic checks on by default. Local builds show that checking is unavailable.
 - Developer ID, notarization and DMG release tooling, with a local ad-hoc rehearsal and a maintainer release skill.
-- Menu bar app that notices when you join a Google Meet call in Chrome, records it and, a few seconds after you leave, asks whether to stop.
+- Menu bar app that detects Google Meet calls in Chrome and asks before recording by default. It asks whether to stop a few seconds after you leave.
 - Video of the Meet window only, in HEVC, with two audio tracks: the call and your microphone.
 - Floating pill with the time, both levels, marks (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>) and stop; optional keyframes of the screen you present (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>).
 - Per-call working files: keyframes, contact sheets, levels, who spoke when and a 16 kHz WAV for transcription.
