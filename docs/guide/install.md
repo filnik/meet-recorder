@@ -1,16 +1,14 @@
 # Install, first launch and uninstall
 
-There is no public release yet. Build from source using the steps below.
-
-For 0.1.0, the planned download is the notarized `Meet-Recorder-0.1.0.dmg` for Apple Silicon and macOS 15 or newer.
-Once it is published on [GitHub Releases](https://github.com/filnik/meet-recorder/releases), open the DMG and drag
-**Meet Recorder** into **Applications**. Once the tap entry is published, Homebrew will install the same DMG:
+The notarized DMG requires Apple Silicon, macOS 15.0 (Sequoia) or newer and Google Chrome. Download it from the
+[latest GitHub release](https://github.com/filnik/meet-recorder/releases/latest), open it and drag **Meet Recorder**
+into **Applications**. Homebrew installs the same DMG:
 
 ```sh
 brew install --cask filnik/tap/meet-recorder
 ```
 
-See the [release guide](../developer/releasing.md) for the distribution plan.
+Open Meet Recorder from **Applications** and follow setup.
 
 ## Build the app
 

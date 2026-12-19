@@ -11,9 +11,9 @@ Answers by symptom. Labels below are from the English interface. Paths, commands
 
 ## Install and updates
 
-### I can't find a download or a Homebrew cask
-There is no release yet. The first release is planned as a notarized Apple Silicon DMG and a Homebrew cask.
-Today, clone the repository and run `scripts/bundle.sh`. The app is in `dist/Meet Recorder.app`. [Install guide](guide/install.md)
+### Where do I download Meet Recorder?
+Download the DMG from the [latest GitHub release](https://github.com/filnik/meet-recorder/releases/latest).
+Homebrew installs the same DMG with `brew install --cask filnik/tap/meet-recorder`. [Install guide](guide/install.md)
 
 ### macOS asks for the permissions again after every build
 Without a Developer ID certificate of the team in `TEAM_ID`, `bundle.sh` signs ad hoc, and macOS treats every build as a new app.

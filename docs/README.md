@@ -4,7 +4,7 @@ Meet Recorder follows your preferred language in macOS and supports English and 
 
 ## User guide
 
-- [Install, first launch and uninstall](guide/install.md): source builds, the planned release, the six setup screens, login, updates and removal.
+- [Install, first launch and uninstall](guide/install.md): DMG, Homebrew, source builds, the six setup screens, login, updates and removal.
 - [Recording a call](guide/recording.md): when recording starts and stops, Normal and Discreet, remembered meetings, the menu bar icon, the popover, the pill, marks and the presented screen.
 - [After the call: the recap](guide/after-the-call.md): saving the video or leaving it in quarantine, the last 7 days.
 - [Meeting notes](guide/notes.md): what the notes need, projects, the five steps, errors, the notes window.

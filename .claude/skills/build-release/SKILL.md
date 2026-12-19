@@ -120,8 +120,9 @@ releases, update those two values in the existing cask. Run the following with `
 of the edited file. Expect livecheck to report the new version as current.
 
 ```sh
-(
+bash -s -- "$cask" <<'SH'
   set -eu
+  cask=$1
   export HOMEBREW_NO_AUTO_UPDATE=1
   tap_parent="$(brew --repository)/Library/Taps/local"
   tap_dir="$tap_parent/homebrew-release-check"
@@ -143,12 +144,12 @@ of the edited file. Expect livecheck to report the new version as current.
   export XDG_CONFIG_HOME="$tap_dir/config"
   checked_cask=local/release-check/meet-recorder
   brew trust --cask "$checked_cask"
-  status=0
-  brew style --cask "$checked_cask" || status=1
-  brew audit --cask --strict --online "$checked_cask" || status=1
-  brew livecheck --cask "$checked_cask" || status=1
-  exit "$status"
-)
+  rc=0
+  brew style --cask "$checked_cask" || rc=1
+  brew audit --cask --strict --online "$checked_cask" || rc=1
+  brew livecheck --cask "$checked_cask" || rc=1
+  exit "$rc"
+SH
 ```
 
 ## 9. Report

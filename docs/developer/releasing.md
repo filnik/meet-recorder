@@ -1,6 +1,6 @@
 # Releasing Meet Recorder
 
-The first public release, 0.1.0, is pending. The release script builds an arm64 DMG for macOS 15 or newer with the stapled app and a link to Applications.
+The release script builds an arm64 DMG for macOS 15 or newer with the stapled app and a link to Applications.
 Publish the DMG and its Sparkle appcast together on [GitHub Releases](https://github.com/filnik/meet-recorder/releases).
 The repository's [build-release skill](../../.claude/skills/build-release/SKILL.md) runs this workflow.
 

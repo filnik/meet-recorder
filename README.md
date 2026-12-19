@@ -46,7 +46,15 @@ Follow a fictional pilot review at Fablefen Works, from the recording prompt to 
 
 ## Installation
 
-**Pre-release.** Build from source today. The first release, 0.1.0, is planned as a notarized Apple Silicon DMG on [GitHub Releases](https://github.com/filnik/meet-recorder/releases), with a Homebrew cask in the maintainer's tap. Both will use the same DMG.
+Download the notarized DMG from the [latest GitHub release](https://github.com/filnik/meet-recorder/releases/latest). Open it and drag **Meet Recorder** to **Applications**. Homebrew installs the same DMG:
+
+```sh
+brew install --cask filnik/tap/meet-recorder
+```
+
+Open Meet Recorder from **Applications** and follow setup.
+
+To build from source:
 
 ```sh
 git clone https://github.com/filnik/meet-recorder.git
@@ -58,7 +66,7 @@ Open `dist/Meet Recorder.app` from Finder. See the [install guide](docs/guide/in
 
 ## Requirements
 
-- macOS 15 or newer and Google Chrome. The planned DMG is arm64. Source builds target the build Mac's architecture.
+- macOS 15.0 (Sequoia) or newer and Google Chrome. The DMG requires Apple Silicon. Source builds target the build Mac's architecture.
 - Xcode 26 or newer (Swift 6.2) to build from source.
 - Optional notes need a signed-in Claude Code or Codex CLI account, whisper.cpp, Python and the bundled `call-notes` skill. See the [notes guide](docs/guide/notes.md) for versions and setup.
 
