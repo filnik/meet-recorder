@@ -184,17 +184,8 @@ private final class OffscreenLoginService: LoginItemService {
     func openApprovalSettings() {}
 }
 
-// Traverse the assembled view to exercise the closures SwiftUI installed on the actual toggle.
 @MainActor
-private func firstStored<T>(_ value: Any, ofType type: T.Type, depth: Int = 0) -> T? {
-    if let match = value as? T { return match }
-    guard depth < 16 else { return nil }
-    return Mirror(reflecting: value).children.lazy
-        .compactMap { firstStored($0.value, ofType: type, depth: depth + 1) }.first
-}
-
-@MainActor
-@Test func updateSwitchBindingUsesTheLiveUpdaterValueAndSendsChanges() throws {
+@Test func updateSwitchBindingUsesTheLiveUpdaterValueAndSendsChanges() {
     let model = MockData.settings()
     model.hasUpdater = true
     model.automaticallyChecksForUpdates = false
@@ -205,13 +196,10 @@ private func firstStored<T>(_ value: Any, ofType type: T.Type, depth: Int = 0) -
             model.automaticallyChecksForUpdates = enabled
         }
     })
-    let body = view.body
-    let get = try #require(firstStored(body, ofType: (() -> Bool).self))
-    let set = try #require(firstStored(body, ofType: ((Bool, Transaction) -> Void).self))
-    #expect(!get())
-    set(true, Transaction())
+    #expect(!view.isOn.wrappedValue)
+    view.isOn.wrappedValue = true
     #expect(writes == [true])
-    #expect(get())
+    #expect(view.isOn.wrappedValue)
     model.automaticallyChecksForUpdates = false
-    #expect(!get())
+    #expect(!view.isOn.wrappedValue)
 }
