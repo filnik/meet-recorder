@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 @testable import MeetRecorderNotes
@@ -55,6 +56,16 @@ struct CodexTests {
         #expect(args.last == "Trusted instructions")
     }
 
+    @Test func profileDeniesProjectSecretsAndEnvFilesButAllowsProjectConfig() {
+        let profile = CodexCommands.profile(cwd: "/tmp/private", call: "/tmp/call", project: "/tmp/orbit-app",
+                                            skill: "/tmp/skill", account: "/tmp/.codex", binary: "/usr/local/bin/codex")
+        #expect(profile.contains(#""/tmp/orbit-app"="read""#))
+        #expect(profile.contains(#""/tmp/orbit-app/.claude/secrets"="deny""#))
+        #expect(profile.contains(#""/tmp/orbit-app/**/.env"="deny""#))
+        #expect(!profile.contains(#""/tmp/orbit-app/.claude"="deny""#))
+        #expect(!profile.contains(#""/tmp/orbit-app/.claude/config/project.json"="deny""#))
+    }
+
     @Test func installedSkillAndSymlinkResolveWithoutReadingCredentials() throws {
         let home = try temporary()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -79,20 +90,41 @@ struct CodexTests {
         #expect(CodexCredentialStore.automatic(account: home.path) == .file)
     }
 
+    private var schema: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("skill/call-notes/notes.schema.json")
+    }
+
+    private func draftAnswer(create: Int = 0, update: Int = 0, comment: Int = 0) throws -> Data {
+        let fixture = Data(try Fixture.lines("notes-sample.json").joined(separator: "\n").utf8)
+        var object = try #require(JSONSerialization.jsonObject(with: fixture) as? [String: Any])
+        object["tickets"] = ["create": create, "update": update, "comment": comment, "items": []] as [String: Any]
+        var files = try #require(object["files"] as? [String: Any])
+        files["tickets"] = NSNull()
+        object["files"] = files
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    @Test(arguments: [(Int.max, 1, 0), (1, -1, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)])
+    func draftRejectsNonzeroTicketCounts(create: Int, update: Int, comment: Int) throws {
+        let root = try temporary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let drafts = CodexDrafts(call: root)
+        try drafts.prepare()
+        let invalid = try draftAnswer(create: create, update: update, comment: comment)
+        try CodexDrafts.validate(invalid, schema: schema.path)
+        try invalid.write(to: drafts.result)
+        #expect(throws: CocoaError(.fileReadCorruptFile)) {
+            try drafts.accept(schema: schema.path, id: "session")
+        }
+    }
+
     @Test func draftCheckpointRejectsStaleOrChangedFiles() throws {
         let root = try temporary()
         defer { try? FileManager.default.removeItem(at: root) }
         let drafts = CodexDrafts(call: root)
         try drafts.prepare()
-        let schema = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("skill/call-notes/notes.schema.json")
-        let fixture = Data(try Fixture.lines("notes-sample.json").joined(separator: "\n").utf8)
-        var object = try #require(JSONSerialization.jsonObject(with: fixture) as? [String: Any])
-        object["tickets"] = ["create": 0, "update": 0, "comment": 0, "items": []] as [String: Any]
-        var files = try #require(object["files"] as? [String: Any])
-        files["tickets"] = NSNull()
-        object["files"] = files
-        let answer = try JSONSerialization.data(withJSONObject: object)
+        let answer = try draftAnswer()
         try answer.write(to: drafts.result)
         let minute = drafts.directory.appendingPathComponent("minute.md")
         try Data("minute".utf8).write(to: minute)
@@ -134,8 +166,6 @@ struct CodexTests {
         defer { setup.remove() }
         var paths = setup.paths
         paths.codex = setup.scripts.appendingPathComponent("codex").path
-        let schema = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("skill/call-notes/notes.schema.json")
         try Data(contentsOf: schema).write(to: URL(fileURLWithPath: paths.schema))
         try "# Call notes".write(to: setup.scripts.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
         let account = setup.root.appendingPathComponent("codex-account")
@@ -143,12 +173,7 @@ struct CodexTests {
         try NotesRequest(questions: [], projectRoot: setup.project.path, accountConfigDir: account.path,
                          created: .now, engine: .codex, codexCredentialStore: .file)
             .write(to: setup.folder.appendingPathComponent(CallFile.request))
-        let fixture = Data(try Fixture.lines("notes-sample.json").joined(separator: "\n").utf8)
-        var object = try #require(JSONSerialization.jsonObject(with: fixture) as? [String: Any])
-        object["tickets"] = ["create": 0, "update": 0, "comment": 0, "items": []] as [String: Any]
-        var files = try #require(object["files"] as? [String: Any])
-        files["tickets"] = NSNull()
-        object["files"] = files
+        var object = try #require(JSONSerialization.jsonObject(with: draftAnswer()) as? [String: Any])
         object["status"] = "partial"
         var coverage = try #require(object["coverage"] as? [String: Any])
         coverage["note"] = "testo riservato della copertura"
@@ -182,6 +207,197 @@ struct CodexTests {
         #expect(log.contains("exit 2"))
         #expect(!log.contains("testo riservato della copertura"))
         #expect(!log.contains("estratto riservato"))
+    }
+
+    @Test func manualCommandRequiresPreparedDraftsAndUsesStoredQuestionsAndResolvedBinary() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        var paths = try configureCodex(setup)
+        let binary = setup.scripts.appendingPathComponent("codex 'helios'").path
+        let stub = URL(fileURLWithPath: paths.codex)
+        try setup.script(stub.lastPathComponent, #"""
+            [ "$1" = exec ] && [ "$2" = --cd ] || exit 64
+            [ "$3" = "$HOME" ] && [ "$3" = "$(/bin/pwd -P)" ] || exit 65
+            printf '%s\n' "$@"
+            """#)
+        try FileManager.default.copyItem(at: stub, to: URL(fileURLWithPath: binary))
+        paths.codex = binary
+        let request = try #require(CallFolderReader.decode(NotesRequest.self, setup.folder.appendingPathComponent(CallFile.request)))
+        let drafts = CodexDrafts(call: setup.folder)
+        #expect(CodexCommands.manual(request: request, callFolder: setup.folder.path, binary: binary, skill: setup.scripts.path) == nil)
+        try drafts.prepare()
+        let prepared = ["questions": ["Qual è la prossima tappa?"], "outputs": [
+            "minute": setup.minute.path,
+            "drafts": ["minute": drafts.directory.appendingPathComponent("minute.md").path,
+                       "provenance": drafts.directory.appendingPathComponent("PROVENANCE.md").path,
+                       "proposals": drafts.directory.appendingPathComponent("product-updates.md").path],
+        ]] as [String: Any]
+        try JSONSerialization.data(withJSONObject: prepared).write(to: setup.folder.appendingPathComponent(CallFile.prepared))
+        let command = try #require(CodexCommands.manual(request: request, callFolder: setup.folder.path,
+                                                       binary: binary, skill: setup.scripts.path))
+        #expect(command.contains(ClaudeCommands.quote(binary)))
+        let argv = try await NotesExecutables.runProbe("/bin/sh", ["-c", command], ["PATH": "/usr/bin:/bin"])
+        let lines = argv.split(separator: "\n").map(String.init)
+        #expect(lines.first == "exec")
+        for flag in ["--ignore-user-config", "--ignore-rules", "--strict-config", "--skip-git-repo-check", "--output-schema"] {
+            #expect(lines.dropFirst().contains(flag))
+        }
+        #expect(!lines.contains("--json"))
+        #expect(!lines.contains("--no-daemon"))
+        let workspace = try #require(lines.dropFirst(2).first)
+        #expect(workspace.hasPrefix("/private/tmp/meet-recorder-"))
+        #expect(argv.contains(CodexCommands.quoted(workspace) + #"="read""#))
+        #expect(!FileManager.default.fileExists(atPath: workspace))
+        #expect(argv.contains(#"default_permissions="meet_notes""#))
+        #expect(argv.contains("network={enabled=false}"))
+        #expect(argv.contains(#"["Qual è la prossima tappa?"]"#))
+        #expect(argv.hasSuffix("Last line of the skill\n"))
+        #expect(argv.contains(#"/notes-draft/minute.md"="write""#))
+        #expect(!argv.contains("--sandbox"))
+        let preparation = setup.folder.appendingPathComponent(CallFile.prepared)
+        let previous = try Data(contentsOf: preparation)
+        try Data("{}".utf8).write(to: preparation)
+        await #expect(throws: (any Error).self) {
+            _ = try await NotesExecutables.runProbe("/bin/sh", ["-c", command], ["PATH": "/usr/bin:/bin"])
+        }
+        try previous.write(to: preparation)
+        let fd = open(setup.folder.path, O_RDONLY | O_CLOEXEC)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        try #require(flock(fd, LOCK_EX | LOCK_NB) == 0)
+        await #expect(throws: (any Error).self) {
+            _ = try await NotesExecutables.runProbe("/bin/sh", ["-c", command], ["PATH": "/usr/bin:/bin"])
+        }
+        try FileManager.default.removeItem(at: drafts.directory.appendingPathComponent("minute.md"))
+        #expect(CodexCommands.manual(request: request, callFolder: setup.folder.path, binary: binary, skill: setup.scripts.path) == nil)
+        #expect(CodexCommands.login(request: request, binary: binary).contains(ClaudeCommands.quote(binary) + " login "))
+        #expect(CodexCommands.login(request: request).contains(" codex login "))
+        #expect(CodexCommands.resume(request: request, id: session, binary: binary)?
+            .contains(ClaudeCommands.quote(binary) + " resume ") == true)
+    }
+
+    @MainActor
+    @Test(arguments: ["0.178.0", "0.177.0", "missing-output"])
+    func codexUsesOutputArgumentAndOnlyResumesSuccessfullyPlacedNotes(scenario: String) async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        let paths = try configureCodex(setup, version: scenario == "missing-output" ? "0.178.0" : scenario,
+                                       writeOutput: scenario != "missing-output")
+        let runner = NotesRunner(callFolder: setup.folder, paths: paths)
+        await runner.run(.minuteOnly)
+        if scenario == "0.178.0" {
+            guard case .done = runner.state else {
+                Issue.record("Expected Codex to place its notes, got \(runner.state)")
+                return
+            }
+            #expect(setup.calls == ["codex", "place"])
+            #expect(try String(contentsOf: setup.minute, encoding: .utf8) == "# Orbit Daily\n")
+            let restored = NotesWindowModel(callFolder: setup.folder,
+                                            runner: NotesRunner.restored(callFolder: setup.folder, paths: paths))
+            #expect(restored.notes?.status == .ok)
+            #expect(restored.sessionId == session)
+            let command = try #require(restored.resumeCommand)
+            #expect(command.contains(ClaudeCommands.word(paths.codex) + " resume "))
+            #expect(command.contains(session))
+            #expect(command.contains(#"cli_auth_credentials_store="file""#))
+        } else {
+            guard case .failed(let failure) = runner.state else {
+                Issue.record("Expected failure for \(scenario)")
+                return
+            }
+            #expect(failure.kind == (scenario == "missing-output" ? .minuteFailed : .codexIsolation))
+            #expect(setup.calls == (scenario == "missing-output" ? ["codex"] : []))
+            #expect(!FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent(CallFile.notes).path))
+        }
+    }
+
+    @MainActor
+    @Test(arguments: [false, true])
+    func restoredRetryOnlyRerunsCodexWhenDraftsChanged(edited: Bool) async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        let paths = try configureCodex(setup)
+        try setup.placeScript("exit 1")
+        let first = NotesRunner(callFolder: setup.folder, paths: paths)
+        await first.run(.minuteOnly)
+        guard case .failed(let failure) = first.state, case .placementFailed = failure.kind else {
+            Issue.record("Expected placement failure")
+            return
+        }
+        #expect(first.sessionId == session)
+        if edited {
+            try Data("# Helios\n".utf8).write(to: setup.folder.appendingPathComponent("notes-draft/minute.md"))
+        }
+        try setup.placeScript()
+        let restored = try #require(NotesRunner.restored(callFolder: setup.folder, paths: paths))
+        restored.retry()
+        try await waitUntil { if case .done = restored.state { true } else { false } }
+        #expect(setup.calls == (edited ? ["codex", "place", "codex", "place"] : ["codex", "place", "place"]))
+        #expect(restored.sessionId == session)
+    }
+
+    @MainActor
+    @Test func retryFailingBeforeSessionStartsDoesNotOfferTheOldSession() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        let paths = try configureCodex(setup)
+        try setup.placeScript("exit 1")
+        let first = NotesRunner(callFolder: setup.folder, paths: paths)
+        await first.run(.minuteOnly)
+        let restored = try #require(NotesRunner.restored(callFolder: setup.folder, paths: paths))
+        let model = NotesWindowModel(callFolder: setup.folder, runner: restored)
+        #expect(model.sessionId == session)
+        #expect(model.resumeCommand != nil)
+        let drafts = CodexDrafts(call: setup.folder)
+        try Data("# Helios\n".utf8).write(to: drafts.directory.appendingPathComponent("minute.md"))
+        try FileManager.default.removeItem(atPath: paths.codex)
+        await restored.run(.resume)
+        #expect(model.runRecord?.sessionId == session)
+        #expect(model.sessionId == nil)
+        #expect(model.resumeCommand == nil)
+        let withoutRunner = NotesWindowModel(callFolder: setup.folder)
+        #expect(withoutRunner.sessionId == nil)
+    }
+
+    private var session: String { "12345678-4321-4321-4321-123456789abc" }
+
+    private func configureCodex(_ setup: FakeSetup, version: String = "0.178.0",
+                                writeOutput: Bool = true) throws -> NotesPaths {
+        var paths = setup.paths
+        paths.codex = setup.scripts.appendingPathComponent("codex").path
+        try Data(contentsOf: schema).write(to: URL(fileURLWithPath: paths.schema))
+        try "# Call notes\nLast line of the skill".write(to: setup.scripts.appendingPathComponent("SKILL.md"),
+                                                            atomically: true, encoding: .utf8)
+        let transcript = setup.folder.appendingPathComponent(CallFile.transcriptSrt)
+        try FileManager.default.createDirectory(at: transcript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("1\n00:00:00,000 --> 00:00:01,000\nOrbit\n".utf8).write(to: transcript)
+        let account = setup.root.appendingPathComponent("helios")
+        try FileManager.default.createDirectory(at: account, withIntermediateDirectories: false)
+        try NotesRequest(questions: ["Orbit?"], projectRoot: setup.project.path, accountConfigDir: account.path,
+                         created: .now, engine: .codex, codexCredentialStore: .file)
+            .write(to: setup.folder.appendingPathComponent(CallFile.request))
+        let answer = setup.scripts.appendingPathComponent("answer.json")
+        try draftAnswer().write(to: answer)
+        let saveAnswer = writeOutput ? "/bin/cat \(ClaudeCommands.quote(answer.path)) > \"$output\"" : ""
+        try setup.script("codex", """
+            if [ "$1" = --version ]; then printf 'codex-cli \(version)\n'; exit 0; fi
+            [ "$1" = exec ] || exit 1
+            while [ "$#" -gt 0 ]; do
+                case "$1" in
+                    --output-last-message) output="$2"; shift ;;
+                    --output-schema) [ -s "$2" ] || exit 1; shift ;;
+                esac
+                shift
+            done
+            [ -n "$output" ] || exit 1
+            printf 'codex\n' >> '\(setup.scripts.path)/calls.txt'
+            drafts=${output%/*}
+            printf '# Orbit Daily\n' > "$drafts/minute.md"
+            printf 'Provenance\n' > "$drafts/PROVENANCE.md"
+            \(saveAnswer)
+            /bin/cat '\(Fixture.url("codex-events.jsonl").path)'
+            """)
+        return paths
     }
 
     @Test func statusSeparatesSignedOutFromProbeFailure() {

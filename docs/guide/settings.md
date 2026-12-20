@@ -21,7 +21,7 @@ Open the popover and choose **Settings…**. The window opens like a menu of the
 
 ## Projects
 
-"Il comando delle note parte nella cartella del progetto, con il suo account." The notes command starts in the project's folder, with its account.
+Both engines use the project's account. Claude Code and manual commands start in the project folder. **Make notes** runs Codex CLI in a temporary folder with read access to the project.
 
 | Column | What it holds | Default |
 |---|---|---|
@@ -41,12 +41,12 @@ The list is stored in `~/Library/Application Support/MeetRecorder/projects.json`
 
 ```json
 [
-  {"name": "seed-library", "path": "/demo-home/recorder/Projects/seed-library", "account_config_dir": "/demo-home/recorder/.claude-demo"},
-  {"name": "side-notes", "path": "/demo-home/recorder/Projects/side-notes", "engine": "codex", "account_config_dir": null}
+  {"name": "progetto-esempio", "path": "/demo-home/recorder/Projects/progetto-esempio", "account_config_dir": "/demo-home/recorder/.claude-demo"},
+  {"name": "orbit-app", "path": "/demo-home/recorder/Projects/orbit-app", "notes_engine": "codex", "account_config_dir": null}
 ]
 ```
 
-With `account_config_dir: null`, the engine uses its default directory (`~/.claude` or `~/.codex`). An omitted engine means Claude. Without the file the list is empty and **Make notes** is disabled.
+With `account_config_dir: null`, the engine uses its default directory (`~/.claude` or `~/.codex`). An omitted `notes_engine` means Claude. Without the file the list is empty and **Make notes** is disabled.
 
 <a id="recording-start"></a>
 

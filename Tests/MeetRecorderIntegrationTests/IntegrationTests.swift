@@ -142,11 +142,33 @@ struct CallLibraryTests {
         #expect(recap.interruptedAt == call.meta.start.addingTimeInterval(40 * 60))
         #expect(recap.video == .notSaved)
         #expect(recap.selectedProjectPath == project.path)
-        #expect(recap.command.hasPrefix("cd '/p/helios-product' && CLAUDE_CONFIG_DIR='/u/.claude-work' "))
-        #expect(recap.command.hasSuffix("'/call-notes \(folder.url.path)'"))
+        let copied = try #require(CallLibrary.manualCommand(project: project, callFolder: folder.url.path))
+        #expect(copied == "cd '/p/helios-product' && CLAUDE_CONFIG_DIR='/u/.claude-work' ~/.local/bin/claude '/call-notes \(folder.url.path)'")
+        #expect(recap.commandPreview == "cd '/p/helios-product' && ~/.local/bin/claude …")
         let without = CallLibrary.recap(call, projects: [], selectedProject: nil)
         #expect(without.selectedProjectPath == nil)
-        #expect(without.command.contains(Fmt.tildePath(MeetRecorderCore.Settings.projectsFile.path)))
+        let path = Fmt.tildePath(MeetRecorderCore.Settings.projectsFile.path)
+        let expected = Bundle.module.preferredLocalizations.first == "it"
+            ? "Nessun progetto: aggiungilo in Impostazioni… o in \(path)"
+            : "No project. Add one in Settings… or in \(path)"
+        #expect(without.commandPreview == expected)
+        let englishPath = try #require(Bundle.module.path(forResource: "en", ofType: "lproj"))
+        let english = try #require(Bundle(path: englishPath))
+        #expect(english.localizedString(forKey: "no_project_add_one_in_settings", value: nil, table: nil)
+            == "No project. Add one in Settings… or in %@")
+    }
+
+    @Test func unpreparedCodexRecapOffersNoManualCommand() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = try makeCall(root: root, start: .now)
+        let project = ProjectOption(name: "orbit-app", path: root.appendingPathComponent("orbit-app").path,
+                                    accountConfigDir: root.appendingPathComponent("helios").path,
+                                    engine: .codex, codexStore: "file")
+        let call = try #require(CallLibrary.read(folder.url))
+        let recap = CallLibrary.recap(call, projects: [project], selectedProject: nil)
+        #expect(!recap.manualCommandAvailable)
+        #expect(CallLibrary.manualCommand(project: project, callFolder: folder.url.path) == nil)
     }
 
     @Test func anOldFolderInQuarantineWithoutAChoiceReadsAsNotSavedAndIsNotRewritten() throws {
@@ -241,7 +263,7 @@ struct CoordinatorTests {
         #expect(try !call.readMeta().videoDeclined)
     }
 
-    @Test func makingNotesWritesTheRequestOfTheChosenProjectAndStartsTheRun() throws {
+    @Test func makingNotesWritesTheRequestOfTheChosenProjectAndStartsTheRun() async throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let projectsFile = root.appendingPathComponent("projects.json")
@@ -258,7 +280,7 @@ struct CoordinatorTests {
         let id = call.url.path
 
         coordinator.handle(.selectProject(id, projectPath: "/p/b"))
-        #expect(coordinator.recap(id)?.command.contains("CLAUDE_CONFIG_DIR='/u/.claude-work'") == true)
+        #expect(await coordinator.manualNotesCommand(for: try #require(coordinator.recap(id)))?.contains("CLAUDE_CONFIG_DIR='/u/.claude-work'") == true)
         coordinator.handle(.makeNotes(id, projectPath: "/p/b", questions: ["Data del rilascio?"]))
 
         let url = call.url.appendingPathComponent(CallFile.request)
@@ -270,6 +292,39 @@ struct CoordinatorTests {
         #expect(coordinator.recap(id)?.notes == .started)
         #expect(started == [call.url])
         #expect(coordinator.slots.row?(id) != nil)
+    }
+
+    @Test func savedCodexProjectRestoresItsAccountModelEffortAndStoreIntoTheRun() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("projects.json")
+        let defaults = freshDefaults()
+        let account = root.appendingPathComponent("claude-demo")
+        let alias = root.appendingPathComponent("helios")
+        try FileManager.default.createDirectory(at: account, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: account)
+        let project = root.appendingPathComponent("orbit-app")
+        let initial = AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: file)
+        initial.settings.projects = [.init(name: "orbit-app", path: project.path, accountConfigDir: alias.path,
+                                           engine: .codex, codexModel: "gpt-5.4", codexEffort: "high")]
+        initial.settings.codexDirectories = [alias.path]
+        initial.settings.codexStores[account.resolvingSymlinksInPath().path] = "file"
+        initial.handle(.settingsChanged)
+
+        let restored = AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: file)
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        var request: NotesRequest?
+        restored.startRunner = { request = $0.request }
+        restored.addRecap(call.url)
+        restored.handle(.makeNotes(call.url.path, projectPath: project.path, questions: ["Qual è la prossima tappa?"]))
+        let started = try #require(request)
+        #expect(started.engine == .codex)
+        #expect(started.accountConfigDir == account.resolvingSymlinksInPath().path)
+        #expect(started.projectRoot == project.path)
+        #expect(started.codexModel == "gpt-5.4")
+        #expect(started.codexEffort == "high")
+        #expect(started.codexCredentialStore == .file)
+        #expect(started.questions == ["Qual è la prossima tappa?"])
     }
 
     @Test func savingMovesTheVideoAndMarksItSaved() async throws {
@@ -342,17 +397,79 @@ struct CoordinatorTests {
         #expect(started == 1)
     }
 
-    @Test func claudeNotFoundAndTheNotesWindowAlsoGoBackToTheProjectChoice() throws {
+    @Test func projectEngineIgnoresCaseAndSurroundingWhitespaceAndDefaultsToClaude() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("projects.json")
+        try Settings.setProjects([
+            NotesProject(name: "helios", path: "/p/helios", accountConfigDir: nil, notesEngine: "Codex"),
+            NotesProject(name: "orbit-app", path: "/p/orbit-app", accountConfigDir: nil, notesEngine: " codex \n"),
+            NotesProject(name: "progetto-esempio", path: "/p/progetto-esempio", accountConfigDir: nil),
+        ], file: file)
+        let settings = AppCoordinator.settingsModel(freshDefaults(), projectsFile: file)
+        #expect(settings.projects.map(\.engine) == [.codex, .codex, .claude])
+    }
+
+    @Test func retryRefreshesTheSelectedProjectsCommandAndFallsBackWhenRemoved() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("projects.json")
+        try Settings.setProjects([
+            NotesProject(name: "helios", path: "/p/helios", accountConfigDir: nil),
+            NotesProject(name: "orbit-app", path: "/p/orbit-app", accountConfigDir: nil),
+        ], file: file)
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        let id = call.url.path
+        try NotesRunRecord(sessionId: "", projectRoot: "/p/orbit-app", accountConfigDir: nil,
+                           started: .now, ended: .now, state: .failed, error: "Claude Code non trovato", log: "")
+            .write(to: call.url.appendingPathComponent(CallFile.run))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: file)
+        coordinator.addRecap(call.url)
+        let recap = try #require(coordinator.recap(id))
+        coordinator.handle(.selectProject(id, projectPath: "/p/orbit-app"))
+        recap.notes = .started
+        coordinator.settings.projects[1].engine = .codex
+        coordinator.settings.projects[1].accountConfigDir = root.path
+        coordinator.handle(.settingsChanged)
+        #expect(recap.commandPreview.contains("claude"))
+        coordinator.retryNotes(id)
+        #expect(recap.notes == .choosing)
+        #expect(recap.selectedProjectPath == "/p/orbit-app")
+        #expect(recap.commandPreview.hasPrefix("codex "))
+        #expect(!recap.manualCommandAvailable)
+
+        recap.notes = .started
+        coordinator.settings.projects.removeLast()
+        coordinator.handle(.settingsChanged)
+        coordinator.retryNotes(id)
+        #expect(recap.selectedProjectPath == "/p/helios")
+        #expect(recap.commandPreview == "cd '/p/helios' && ~/.local/bin/claude …")
+        coordinator.settings.projects.removeAll()
+        coordinator.handle(.settingsChanged)
+        #expect(recap.selectedProjectPath == nil)
+        #expect(!recap.manualCommandAvailable)
+    }
+
+    @Test(arguments: [NotesFailure.Kind.codexLogin, .usageLimit(resetsAt: nil)])
+    func codexAccountRetriesKeepTheRequest(kind: NotesFailure.Kind) {
+        let failure = NotesFailure(kind: kind, phase: .write, transcriptReady: true,
+                                   logURL: URL(fileURLWithPath: "/dev/null"), engine: .codex)
+        #expect(!AppCoordinator.needsNewRequest(.failed(failure)))
+    }
+
+    @Test(arguments: [nil, "codex_binary", "codex_isolation"] as [String?])
+    func unavailableEngineReturnsToProjectChoiceFromRowAndWindow(code: String?) throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let projectsFile = root.appendingPathComponent("projects.json")
-        try Settings.setProjects([NotesProject(name: "a", path: "/p/a", accountConfigDir: nil)], file: projectsFile)
+        let project = NotesProject(name: "helios", path: "/p/helios", accountConfigDir: "/tmp/.claude-demo")
+        try Settings.setProjects([project], file: projectsFile)
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
-        let record: [String: Any] = [
-            "session_id": "", "project_root": "/p/a", "account_config_dir": NSNull(), "started": "2026-12-07T10:32:00+01:00",
-            "ended": NSNull(), "state": "failed", "error": "Claude Code non trovato", "log": "/dev/null",
-        ]
-        try JSONSerialization.data(withJSONObject: record).write(to: call.url.appendingPathComponent(CallFile.run))
+        try NotesRunRecord(sessionId: "", projectRoot: project.path, accountConfigDir: nil,
+                           started: .now, ended: .now, state: .failed,
+                           error: code == nil ? "Claude Code non trovato" : nil, log: "",
+                           engine: code == nil ? .claude : .codex, failureCode: code)
+            .write(to: call.url.appendingPathComponent(CallFile.run))
         let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: projectsFile)
         let shell = RecordingShell()
         coordinator.shell = shell
@@ -361,8 +478,10 @@ struct CoordinatorTests {
         coordinator.addRecap(call.url)
         let id = call.url.path
 
+        #expect(coordinator.recap(id)?.notes == .choosing)
         coordinator.recap(id)?.notes = .started
-        coordinator.retryNotes(id)
+        let runner = try #require(coordinator.runners[id])
+        coordinator.rowActions(id, runner: runner).retry()
         #expect(coordinator.recap(id)?.notes == .choosing)
         #expect(shell.popovers == 0)
 
@@ -374,6 +493,13 @@ struct CoordinatorTests {
         #expect(coordinator.recap(id)?.notes == .choosing)
         #expect(shell.popovers == 1)
         #expect(started == 0)
+
+        coordinator.handle(.makeNotes(id, projectPath: project.path, questions: []))
+        let data = try Data(contentsOf: call.url.appendingPathComponent(CallFile.request))
+        let request = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(request["account_config_dir"] as? String == project.accountConfigDir)
+        #expect(request["notes_engine"] == nil)
+        #expect(started == 1)
     }
 
     @Test func quittingTakesDownTheStartNotification() async {
@@ -1246,7 +1372,8 @@ final class RecordingShell: AppShell {
     }
     func showSettings() {}
     func checkForUpdates() {}
-    func setAutomaticUpdateChecks(_ enabled: Bool) {}
+    var updateChecks: [Bool] = []
+    func setAutomaticUpdateChecks(_ enabled: Bool) { updateChecks.append(enabled) }
     func showSetup() { setups += 1 }
     func closeSetup() { closedSetups += 1 }
     func showNotes(_ model: NotesWindowModel) { notes.append(model) }

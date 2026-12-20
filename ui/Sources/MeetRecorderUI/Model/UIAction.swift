@@ -43,9 +43,10 @@ public enum UIAction: Equatable, Sendable {
     case retryMove(CallID)
     /// "Scegli un'altra cartella…": like `saveVideo`, after a failed move.
     case chooseAnotherFolder(CallID)
-    /// The app rebuilds `RecapModel.command` for the new project.
+    /// The app updates manual command availability for the new project.
     case selectProject(CallID, projectPath: String)
     case makeNotes(CallID, projectPath: String, questions: [String])
+    case copyNotesCommand(CallID)
     case openInITerm(CallID)
     case showInFinder(CallID)
     /// "Minimizza" on the row: the row goes to "Ultimi 7 giorni", the video stays where it is.

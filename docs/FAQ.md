@@ -207,22 +207,27 @@ If transcription finished, the app can reuse it.
 ### "Transcript ready. Minutes couldn’t be written."
 The transcript is done, but the notes engine did not return notes in the expected shape or did not write the minute.
 
-**Solution:** click **Retry minutes**. When the last run left an answer and drafts that pass the quote check, the app only checks them and puts them in the project, without a new engine run; otherwise the minute is written again. **Open transcript** opens the transcript meanwhile.
+**Solution:** click **Retry minutes**. If the app can reuse the saved answer and verify the drafts, it copies them into the project. Otherwise the engine writes the minute again. **Open transcript** opens the transcript meanwhile.
 
 ### "Minutes written. Some quotes couldn’t be verified."
-The app checked the drafts against the transcript and some quotes are not in it. Nothing was put in the project.
+Some quotes did not match the transcript, or the quote check failed to run or return a valid result. The app shows a mismatch count when available. Nothing was put in the project.
 
 **Solution:** click **Retry minutes** to write the minute again.
 
 ### "Minutes written. Saving to the project failed."
 The drafts passed the quote check, but `place_notes.py` could not copy them into the project, and nothing in the project changed. The detail says why, for example a message from the skill explaining that it kept your edited `PROVENANCE.md` when you edited a notes file after the last run.
 
-**Solution:** fix the cause (move or rename your file), then click **Retry**: it copies the same drafts, without a new engine run. They stay in `notes-draft/` in the call folder.
+**Solution:** fix the cause (move or rename your file), then click **Retry**. The app rechecks the drafts in `notes-draft/` before copying them. It runs the engine again if the saved answer or drafts are missing, the check fails or the Codex drafts no longer match the saved session.
 
 ### "Project folder not found"
 The project folder was moved or deleted after you started the notes.
 
 **Solution:** fix the folder in **Settings…** → **Projects**, then click **Make notes again**.
+
+### Copy command is missing for a Codex project
+
+Use **Make notes** to prepare the call first. The terminal command becomes available when the
+prepared draft files are present and there is no active notes run for the call.
 
 ### "iTerm is unavailable" or "Command copied"
 iTerm2 is not installed, or macOS did not allow Meet Recorder to control it.
@@ -237,7 +242,7 @@ The video was deleted at the end of the quarantine, or the app cannot find it wh
 ### The notes take a long time
 Transcription runs on your Mac. The selected engine writes the minute. The app says "usually 10–20 min for an hour-long call".
 
-**Solution:** close the popover and wait for the **Notes pronte** notification; the notes window opens on its own.
+**Solution:** close the popover and wait for the **Notes ready** notification. The notes window opens on its own.
 
 ## Privacy and data
 

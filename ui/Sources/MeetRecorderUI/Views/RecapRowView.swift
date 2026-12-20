@@ -212,7 +212,7 @@ public struct RecapRowView: View {
                     )
                     .accessibilityLabel(L10n.text("what_do_you_want_to_know"))
                 }
-                if recap.notesFeedback == .itermUnavailable {
+                if recap.manualCommandAvailable && recap.notesFeedback == .itermUnavailable {
                     HStack(alignment: .top, spacing: 8) {
                         StatusIcon(kind: .error).padding(.top, 1)
                         Text(L10n.text("iterm_is_unavailable_copy_the_command"))
@@ -235,13 +235,22 @@ public struct RecapRowView: View {
                     }
                     .buttonStyle(WideButtonStyle())
                     .disabled(project == nil)
-                    commandMenu(p)
+                    if recap.manualCommandAvailable { commandMenu(p) }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if renderMenuOpen { CommandMenuLook(command: recap.command).offset(y: -34) }
+                    if renderMenuOpen && recap.manualCommandAvailable { CommandMenuLook(command: recap.commandPreview).offset(y: -34) }
                 }
                 .zIndex(1)
-                if recap.notesFeedback == .commandCopied {
+                if project == nil {
+                    Text(recap.commandPreview)
+                        .font(.system(size: 11)).foregroundStyle(p.sec)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if project?.engine == .codex && !recap.manualCommandAvailable {
+                    Text(L10n.text("terminal_command_after_prepare"))
+                        .font(.system(size: 11)).foregroundStyle(p.sec)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if recap.manualCommandAvailable && recap.notesFeedback == .commandCopied {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
                         Text(L10n.text("command_copied"))
@@ -289,8 +298,8 @@ public struct RecapRowView: View {
                     .action(L10n.text("open_in_iterm")) { send(.openInITerm(recap.id)) },
                     .separator,
                     .view(AnyView(
-                        Text(recap.command).font(.mono(10.5)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(recap.commandPreview).font(.mono(10.5)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.tail)
                             .padding(.horizontal, 14).padding(.vertical, 4)
                     ), width: 296),
                 ]
@@ -302,13 +311,7 @@ public struct RecapRowView: View {
         .accessibilityLabel(L10n.text("more_actions"))
     }
 
-    /// Without a project the command line is only the hint where to add one: nothing to copy.
-    private func copyCommand() {
-        guard !projects.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(recap.command, forType: .string)
-        recap.notesFeedback = .commandCopied
-    }
+    private func copyCommand() { send(.copyNotesCommand(recap.id)) }
 }
 
 /// The "…" menu drawn open, for renders only (the live app shows a real NSMenu).

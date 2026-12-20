@@ -11,9 +11,8 @@ final class SetupFlow {
     private let findTools: () async -> NotesExecutables
     private let readPermissions: @MainActor (UserDefaults) async -> [PermissionKind: PermissionStatus]
     private let cache: SetupModelCache
-    private let skill = SetupSkill(
-        source: Bundle.main.resourceURL?.appendingPathComponent("call-notes", isDirectory: true),
-        home: FileManager.default.homeDirectoryForCurrentUser)
+    private let skill: SetupSkill
+    private let screenGranted: @MainActor () -> Bool
     private var downloadTask: Task<Void, Never>?
     private var toolsTask: Task<Void, Never>?
     private var toolsGeneration = 0
@@ -22,11 +21,17 @@ final class SetupFlow {
 
     init(defaults: UserDefaults, loginItem: LoginItemModel? = nil, cache: SetupModelCache = SetupModelCache(),
          readPermissions: @escaping @MainActor (UserDefaults) async -> [PermissionKind: PermissionStatus] = SystemPermissions.statuses,
+         screenGranted: @escaping @MainActor () -> Bool = SystemPermissions.screenGranted,
+         skill: SetupSkill = SetupSkill(
+             source: Bundle.main.resourceURL?.appendingPathComponent("call-notes", isDirectory: true),
+             home: FileManager.default.homeDirectoryForCurrentUser),
          findTools: @escaping () async -> NotesExecutables = { await NotesExecutables.find() }) {
         self.defaults = defaults
         self.loginItem = loginItem
         self.cache = cache
         self.readPermissions = readPermissions
+        self.screenGranted = screenGranted
+        self.skill = skill
         self.findTools = findTools
         var state = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(SetupState.self, from: $0) }
             ?? SetupState(loginItemChoice: defaults.object(forKey: Self.key) == nil ? true : nil)
@@ -132,7 +137,8 @@ final class SetupFlow {
             model.state.loginItemChoice = enabled
             persist()
         case .copyCommand(let tool, let account):
-            if let command = tool.installationCommand ?? model.loginCommand(account, engine: tool == .codexAccount ? .codex : .claude) {
+            if let command = model.installationCommand(for: tool)
+                ?? model.loginCommand(account, engine: tool == .codexAccount ? .codex : .claude) {
                 ClaudeCommands.copy(command)
             }
         case .screenEnabled:
@@ -184,12 +190,20 @@ final class SetupFlow {
             guard toolsTask == nil, !model.copyingSkill else { return }
             checkProjectsAndSkills(settings)
             guard model.skillsReady, settings.projects.contains(where: model.projectReady) else { return }
+        case .preferences:
+            guard screenGranted() else {
+                refreshGeneration += 1
+                model.permissions[.screenRecording] = .denied
+                model.state.returnToScreenPermission()
+                moved(settings)
+                return
+            }
         default: break
         }
         let loginItemChoice = step == .preferences ? model.state.loginItemChoice : nil
         model.state.advance()
         moved(settings)
-        guard model.state.completed else { return }
+        guard step == .preferences else { return }
         if let loginItemChoice, let loginItem {
             loginItem.setEnabled(loginItemChoice)
             if loginItem.errorMessage != nil || loginItem.status == .requiresApproval { return }
@@ -211,29 +225,35 @@ final class SetupFlow {
         model.claudeLoginCommands = Dictionary(uniqueKeysWithValues: claudeAccounts.map { dir in
             (dir ?? "", dir.map { "CLAUDE_CONFIG_DIR=\(ClaudeCommands.configDirectoryShellValue($0)) claude" } ?? "claude")
         })
-        model.codexLoginCommands = Dictionary(uniqueKeysWithValues: codexAccounts.map { dir in
-            let path = CodexCommands.account(dir)
-            let store = stores[path].flatMap(CodexCredentialStore.init(rawValue:)) ?? .automatic(account: path)
-            return (dir ?? "", CodexCommands.login(account: path, store: store))
-        })
+        model.codexLoginCommands = [:]
         toolsTask = Task {
             let findings = await findTools()
-            let codexBinary: String?
-            if let binary = findings.codex, await CodexCommands.supportsCLI(binary) {
-                codexBinary = binary
+            let codexCheck: SetupCheck
+            if let binary = findings.codex {
+                codexCheck = switch await CodexCommands.cliSupport(binary) {
+                case .supported: .ready
+                case .outdated: .outdated
+                case .unavailable: .failed
+                }
             } else {
-                codexBinary = nil
+                codexCheck = findings.searchFailed ? .failed : .missing
             }
+            let codexBinary = codexCheck == .ready ? findings.codex : nil
             async let claude = Self.accounts(claudeAccounts, engine: .claude, binary: findings.claude)
             async let codex = Self.accounts(codexAccounts, engine: .codex, binary: codexBinary, stores: stores)
             let checks = await (claude, codex)
             guard generation == toolsGeneration, !Task.isCancelled else { return }
             model.tools[.claude] = check(found: findings.claude, failed: findings.searchFailed)
-            model.tools[.codex] = check(found: codexBinary, failed: findings.searchFailed || findings.codex != nil)
+            model.tools[.codex] = codexCheck
             model.tools[.whisper] = check(found: findings.whisper, failed: findings.searchFailed)
             model.tools[.python] = check(found: findings.python, failed: findings.searchFailed || findings.pythonCheckFailed)
             model.toolDetails = [.claude: findings.claude, .codex: findings.codex,
                                  .whisper: findings.whisper, .python: findings.python].compactMapValues { $0 }
+            model.codexLoginCommands = Dictionary(uniqueKeysWithValues: codexAccounts.map { dir in
+                let path = CodexCommands.account(dir)
+                let store = stores[path].flatMap(CodexCredentialStore.init(rawValue:)) ?? .automatic(account: path)
+                return (dir ?? "", CodexCommands.login(account: path, store: store, binary: findings.codex))
+            })
             model.accountChecks = checks.0
             model.codexAccountChecks = checks.1
             model.tools[.account] = checks.0[""]
@@ -248,7 +268,7 @@ final class SetupFlow {
         await withTaskGroup(of: (String, SetupCheck).self, returning: [String: SetupCheck].self) { group in
             for directory in directories {
                 group.addTask {
-                    guard let binary else { return (directory ?? "", .missing) }
+                    guard let binary else { return (directory ?? "", engine == .codex ? .unverified : .missing) }
                     let store = stores[CodexCommands.account(directory)].flatMap(CodexCredentialStore.init(rawValue:))
                     let status = await NotesLoginStatus.probe(engine: engine, binary: binary, directory: directory, store: store)
                     let check: SetupCheck = switch status {
@@ -271,16 +291,17 @@ final class SetupFlow {
 
     private func checkProjectsAndSkills(_ settings: SettingsModel) {
         model.unavailableProjects = Set(settings.projects.filter { !Self.isDirectory($0.path) }.map(\.id))
-        let claude = settings.projects.filter { $0.engine == .claude && model.account($0.accountConfigDir) == .ready }
-        let codex = settings.projects.contains {
-            $0.engine == .codex && model.account($0.accountConfigDir, engine: .codex) == .ready
-        }
+        let reachable = settings.projects.filter(model.projectReady)
+        let claude = reachable.filter { $0.engine == .claude }
+        let codex = reachable.contains { $0.engine == .codex }
         var destinations = Set(claude.map { skill.destination(account: $0.accountConfigDir).standardizedFileURL })
         if codex {
-            destinations.insert(URL(fileURLWithPath: NotesPaths.codexSkill()))
+            destinations.insert(URL(fileURLWithPath: NotesPaths.codexSkill(home: skill.home.path)))
         }
-        model.skills = destinations.sorted { $0.path < $1.path }.map {
-            SetupSkillLocation(path: $0.path, check: skill.status($0))
+        model.skills = destinations.sorted { $0.path < $1.path }.map { destination in
+            let status = skill.status(destination)
+            let error = status == .missing ? model.skills.first { $0.path == destination.path }?.copyError : nil
+            return SetupSkillLocation(path: destination.path, check: status, copyError: error)
         }
     }
 
@@ -297,12 +318,15 @@ final class SetupFlow {
         model.copyingSkill = true
         let installer = skill
         Task {
-            let results = await Task.detached { missing.map { ($0.path, installer.install($0)) } }.value
+            let results = await Task.detached {
+                missing.map { destination in (destination.path, Result { try installer.install(destination) }) }
+            }.value
             checkProjectsAndSkills(settings)
-            for (path, status) in results {
-                if status == .ready { model.copiedSkillPaths.insert(path) }
-                if status == .failed, let index = model.skills.firstIndex(where: { $0.path == path }) {
-                    model.skills[index].check = .failed
+            for (path, result) in results {
+                if case .success(.ready) = result { model.copiedSkillPaths.insert(path) }
+                if case .failure(let error) = result,
+                   let index = model.skills.firstIndex(where: { $0.path == path && $0.check == .missing }) {
+                    model.skills[index].copyError = error.localizedDescription
                 }
             }
             model.copyingSkill = false

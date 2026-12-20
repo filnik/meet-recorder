@@ -39,8 +39,9 @@ struct CodexDrafts {
         let answer = try Data(contentsOf: result)
         try Self.validate(answer, schema: schema)
         let document = try NotesDocument.decode(answer)
-        guard document.tickets.total == 0, document.tickets.items.isEmpty, document.files.tickets == nil,
-              !hasTickets else {
+        let tickets = document.tickets
+        guard tickets.create == 0, tickets.update == 0, tickets.comment == 0,
+              tickets.items.isEmpty, document.files.tickets == nil, !hasTickets else {
             throw CocoaError(.fileReadCorruptFile)
         }
         for name in CodexCommands.draftNames {

@@ -35,6 +35,7 @@
 "no_proposals" = "No proposals.";
 "no_results" = "No results";
 "notes" = "Notes";
+"notes_already_being_written" = "Notes are already being written for this call.";
 "notes_for" = "Notes for %@ · %@ · %@";
 "notes_interrupted_during" = "Notes interrupted during “%@”.%@";
 "notes_progress" = "Notes progress";
@@ -76,6 +77,7 @@
 "unassigned" = "Unassigned";
 "usually_10_20_min_for_an" = "%@ · usually 10–20 min for an hour-long call";
 "video_unavailable" = "Video unavailable";
+"wait_for_the_other_notes_run" = "Wait for the other run to finish, for example in a terminal, then click Retry.";
 "writing_minutes" = "Writing minutes";
 "yesterday" = "Yesterday";
 "you" = "You";

@@ -19,8 +19,10 @@ missing tools or sign in. The default models are downloaded to `~/.cache/whisper
 Local preparation can also fetch a missing model on demand.
 
 In **Projects**, select each engine and account and click **Copy skill** for missing copies.
-For Claude, setup copies into the selected account's `skills/call-notes` directory. For Codex, it uses
-`~/Library/Application Support/MeetRecorder/skills/call-notes`. Existing copies and links are preserved.
+For Claude, setup copies into the selected account's `skills/call-notes` directory. Codex first checks
+for a working link at `~/.claude/skills/call-notes`, then the shared copy in
+`~/Library/Application Support/MeetRecorder/skills/call-notes`, then a regular copy in `~/.claude/skills/call-notes`.
+Setup preserves existing copies and links.
 See the [skill's README](../../skill/call-notes/README.md) for a development symlink, model overrides
 and `run.local.json` options.
 
@@ -38,8 +40,13 @@ In the recap of a call:
 
 The button is disabled while no project is set up. The recap also offers **Open notes** and **Transcript** when those results are available. The **…** button next to it offers:
 
-- **Copy command**: copies the command that runs the same notes by hand in a terminal;
+- **Copy command**: copies the full command shown in abbreviated form in the menu;
 - **Open in iTerm**: runs that command in a new iTerm2 tab. Without iTerm2 the row says **iTerm is unavailable. Copy the command and paste it into a terminal.**
+
+For a Codex project, start with **Make notes**. A terminal command is available once the call
+has a valid preparation and the draft files exist, while no notes run is active for that call.
+The command runs `codex exec` with readable terminal output. It uses the questions saved during
+preparation and lets Codex write only those drafts, with tool network access disabled. **Make notes** runs the full workflow, including verification and placement.
 
 ## While the notes run
 
@@ -53,22 +60,23 @@ The recap shows five steps:
 
 The footer shows the time so far and "usually 10–20 min for an hour-long call". A line at the top of the popover shows the same progress. **Stop** stops the run.
 
-You can close the popover. When the notes are ready, a notification says **Notes pronte** with the call's name and the counts of decisions, actions and proposals, and the notes window opens.
+You can close the popover. When the notes are ready, a notification says **Notes ready** with the call's name and the counts of decisions, actions and proposals, and the notes window opens.
 
 ## When the notes fail
 
-Each error has **Show log**, which opens `notes-run.log` in the call folder.
+**Show log** opens `notes-run.log` in the call folder when a run has started.
 
 | Message | Cause | What to click |
 |---|---|---|
 | **Claude Code not found** | Claude Code is missing or the account is not signed in. | **Open in iTerm** to fix the installation or sign-in, then run notes again. |
+| **Notes are already being written for this call.** | Another run holds the call folder, for example in a terminal. | When that run finishes, click **Retry**. |
 | **Codex CLI not found** | Codex is missing. | Install it in **Set up notes**, then try again. |
 | **Codex sign-in required** | The selected account needs sign-in. | **Sign in in iTerm**, then try again. |
 | **Codex isolation unavailable** | The app could not confirm the restrictions needed for the headless run. | Check the log and the [Codex requirements](#codex-isolation). |
-| **Claude limit reached** or **Codex limit reached** | The account hit its usage limit; the reset time when known. | **Retry**, after the reset, or **Open in iTerm**. |
-| **Transcript ready. Minutes couldn’t be written.** | The transcript is done; the notes engine failed, its answer did not match the schema, or it left no minute or provenance draft. | **Retry minutes** or **Open transcript**. When the last run left an answer and drafts that pass the check, only steps 4 and 5 run again; otherwise steps 3 to 5. |
-| **Minutes written. Some quotes couldn’t be verified.** | The app's check found quotes in the drafts that are not in the transcript; the detail says how many. Nothing was put in the project. | **Retry minutes** (steps 3 to 5) or **Open transcript**. |
-| **Minutes written. Saving to the project failed.** | The drafts passed the check, but `place_notes.py` could not copy them; the detail says why, for example a file in the project that differs from the draft and was changed after the last copy. Nothing in the project changed. | Fix the cause, then **Retry**: only step 5 runs again, on the same drafts, without a new engine run. |
+| **Claude limit reached** or **Codex limit reached** | The account hit its usage limit; the reset time when known. | **Retry** after the reset, or **Open in iTerm** when the terminal command is available. |
+| **Transcript ready. Minutes couldn’t be written.** | The transcript is done; the notes engine failed, its answer did not match the schema, or it left no minute or provenance draft. | **Retry minutes** or **Open transcript**. The app repeats steps 4 and 5 if it can reuse the saved answer and verify the drafts. Otherwise it repeats steps 3 to 5. |
+| **Minutes written. Some quotes couldn’t be verified.** | Some quotes did not match the transcript, or the check itself failed. The detail gives a count when available. Nothing was put in the project. | **Retry minutes** (steps 3 to 5) or **Open transcript**. |
+| **Minutes written. Saving to the project failed.** | The drafts passed the check, but `place_notes.py` could not copy them; the detail says why, for example a file in the project that differs from the draft and was changed after the last copy. Nothing in the project changed. | Fix the cause, then click **Retry**. The app rechecks the drafts before copying them. Missing results, changed Codex drafts or a failed check can trigger a new engine run. |
 | **Transcription failed.** | `prepare.py` failed; the detail is its error. | **Retry**. |
 | **Project folder not found** | The project folder was moved or deleted. | Fix the project in **Settings…**, then **Make notes again**. |
 | **Notes interrupted during “…”.** | The run was stopped (**Stop**, or the app quit). | **Make notes again**. |
@@ -80,7 +88,7 @@ Each error has **Show log**, which opens `notes-run.log` in the call folder.
   <img alt="The full Foldfin pilot notes window, with both questions, a thumbnail timeline, timestamped quotes, decisions, action owners, an open question, speaking times and output files" src="../images/notes-light.png" width="720">
 </picture>
 
-The window opens when the notes are ready, from the **Notes pronte** notification, or from **Last 7 days**.
+The window opens when the notes are ready, from the **Notes ready** notification, or from **Last 7 days**.
 
 - **Header:** the call's title, **Call notes** with the day and length, the **Notes** and **Transcript** tabs, and **Continue in Claude** or **Continue in Codex** when a session can be resumed.
 - **Timeline:** keyframes along the call, a bar coloured by who was speaking, and a flag for each mark. Click a moment to play the video from there; when the video is gone it says **Video unavailable**. The video stays above both tabs, and it pauses when you close the window or send it to the Dock; reopening the window does not start it again.

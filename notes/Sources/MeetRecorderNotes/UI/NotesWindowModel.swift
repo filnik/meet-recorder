@@ -117,7 +117,7 @@ public final class NotesWindowModel {
     }
 
     public var sessionId: String? {
-        let id = runner?.sessionId ?? runRecord?.sessionId
+        let id = runner == nil ? runRecord?.sessionId : runner?.sessionId
         return id?.isEmpty == false ? id : nil
     }
 
@@ -217,38 +217,49 @@ public final class NotesWindowModel {
         player = nil
     }
 
-    public var resumeTitle: String { L10n.format("continue_in", request?.engine.name ?? "Claude") }
+    private var terminalRequest: NotesRequest? { runner == nil ? request : runner?.request }
+    public var resumeTitle: String { L10n.format("continue_in", terminalRequest?.engine.name ?? "Claude") }
 
     var proposalsResumeText: String? {
-        guard let request else { return nil }
+        guard let request = terminalRequest else { return nil }
         return L10n.format("reopens_this_read_only_sessions_context", resumeTitle, request.projectName, request.accountName, request.engine.name)
     }
 
-    public var resumeCommand: String? {
-        guard let request, let sessionId else { return nil }
-        if request.engine == .codex { return CodexCommands.resume(request: request, id: sessionId) }
+    public var resumeCommand: String? { resumeCommand(binary: runner?.resolvedCodex) }
+
+    private func resumeCommand(binary: String?) -> String? {
+        guard let request = terminalRequest, let sessionId, !isRunning else { return nil }
+        if request.engine == .codex { return CodexCommands.resume(request: request, id: sessionId, binary: binary) }
         return ClaudeCommands.resume(
             projectRoot: request.projectRoot, accountConfigDir: request.accountConfigDir, sessionId: sessionId)
     }
 
-    public var manualCommand: String? {
-        guard let request else { return nil }
+    public var manualCommand: String? { manualCommand(binary: runner?.resolvedCodex) }
+
+    private func manualCommand(binary: String?) -> String? {
+        guard let request = terminalRequest, !isRunning else { return nil }
         if let runner, case .failed(let failure) = runner.state, failure.kind == .codexLogin {
-            return CodexCommands.login(request: request)
+            return CodexCommands.login(request: request, binary: binary)
         }
-        return request.manualCommand(callFolder: callFolder.path)
+        return request.manualCommand(callFolder: callFolder.path, codexBinary: binary)
     }
 
     /// "Continua in Claude": the same session in a new iTerm tab; without iTerm the command goes to the clipboard.
     public func continueInTerminal() {
-        guard let command = resumeCommand else { return }
-        open(command)
+        openUsingResolvedBinary(resumeCommand(binary:))
     }
 
     /// "Apri in iTerm" of the error states: the manual run, where login or limits can be sorted out.
     public func openManualRun() {
-        guard let command = manualCommand else { return }
-        open(command)
+        openUsingResolvedBinary(manualCommand(binary:))
+    }
+
+    private func openUsingResolvedBinary(_ command: @escaping (String?) -> String?) {
+        Task {
+            let binary = terminalRequest?.engine == .codex
+                ? await NotesExecutables.codexForTerminal(resolved: runner?.resolvedCodex) : nil
+            if let text = command(binary) { open(text) }
+        }
     }
 
     private func open(_ command: String) {

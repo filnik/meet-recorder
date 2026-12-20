@@ -87,14 +87,15 @@ Claude writing step. The [Codex pipeline](#codex-pipeline) uses the same local p
      `structured_output` and `session_id`.
 3. **Checking quotes and saving minutes.** The app, not the model:
    - runs `python3 <skill>/scripts/verify_quotes.py --strict <minute> <srt> <provenance> [<proposals>]`
-     on the drafts in `notes-draft/` against `<call folder>/transcript/transcript.srt`. Any failed quote ends the run as
-     `partial` with **Minutes written. Some quotes couldn’t be verified.** at the step **Checking quotes**, and nothing
-     is placed;
+     on the drafts in `notes-draft/` against `<call folder>/transcript/transcript.srt`. A quote mismatch, nonzero exit
+     or unreadable result ends the run as `partial` with **Minutes written. Some quotes couldn’t be verified.**
+     at **Checking quotes**. Nothing is placed.
    - then runs `python3 <skill>/scripts/place_notes.py <call folder>` as its own child process, with
      cwd = `project_root` and `MEET_RECORDER_CALL_FOLDER` set. A failure ends the run as `partial` with
-     **Minutes written. Saving to the project failed.** and the script's reason, at the step **Saving minutes to the project**;
-     **Retry** then runs only this step again on the same drafts, when the last run's answer is in `notes-run.log`
-     and the drafts still pass the check.
+     **Minutes written. Saving to the project failed.** and the script's reason at **Saving minutes to the project**.
+     **Retry** rechecks the drafts before placement. Claude can reuse a saved answer from `.claude-answer.json`
+     or, for older runs, `notes-run.log`. Codex requires the same thread ID and matching answer and draft hashes.
+     If the answer or drafts are unavailable or fail verification, the app runs the engine again.
    - `place_notes.py` refuses a folder other than `MEET_RECORDER_CALL_FOLDER` (by real path) when the variable is set, and
      always refuses a folder inside a `notes-draft` folder or without the app's `meta.json` (`start` and `video_state`),
      so it can never be aimed at a folder the run wrote. It reads `project_root` from `notes-request.json`, works out the destinations itself (the paths of
@@ -167,7 +168,8 @@ draft quotes. For Codex this verification must succeed independently of the mode
 binds the answer and drafts to the same thread for placement retries. `codex resume <id>` uses the recorded
 `CODEX_HOME` and credential backend. The session persists for this handoff.
 
-Setup supplies the shared skill in `~/Library/Application Support/MeetRecorder/skills/call-notes`.
+Codex prefers a working link at `~/.claude/skills/call-notes`, then the shared skill in
+`~/Library/Application Support/MeetRecorder/skills/call-notes`, then a regular copy at the Claude path.
 The Codex runner uses a temporary working directory and named macOS permission profiles. The CLI
 requests a response from its provider, while tool networking is disabled in this profile.
 See [Codex isolation](guide/notes.md#codex-isolation).

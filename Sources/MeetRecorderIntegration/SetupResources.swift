@@ -31,23 +31,24 @@ struct SetupSkill: Sendable {
         return valid ? .ready : .failed
     }
 
-    func install(_ destination: URL) -> SetupCheck {
+    func install(_ destination: URL) throws -> SetupCheck {
         let initial = status(destination)
         guard initial == .missing else { return initial }
-        guard let source else { return .failed }
+        guard let source else { throw CocoaError(.fileNoSuchFile) }
         let files = FileManager.default
         let parent = destination.deletingLastPathComponent()
         let stage = parent.appendingPathComponent(".call-notes-\(UUID().uuidString)", isDirectory: true)
         defer { try? files.removeItem(at: stage) }
-        do {
-            try files.createDirectory(at: parent, withIntermediateDirectories: true)
-            try files.copyItem(at: source, to: stage)
-            guard status(stage) == .ready else { return .failed }
-            // Exclusive rename preserves even a dangling link created between checking and copying.
-            let result = renamex_np(stage.path, destination.path, UInt32(RENAME_EXCL))
-            if result != 0 { return exists(destination) ? status(destination) : .failed }
-            return status(destination)
-        } catch { return .failed }
+        try files.createDirectory(at: parent, withIntermediateDirectories: true)
+        try files.copyItem(at: source, to: stage)
+        guard status(stage) == .ready else { throw CocoaError(.fileReadCorruptFile) }
+        // Exclusive rename preserves even a dangling link created between checking and copying.
+        if renamex_np(stage.path, destination.path, UInt32(RENAME_EXCL)) != 0 {
+            let error = errno
+            if exists(destination) { return status(destination) }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(error))
+        }
+        return status(destination)
     }
 }
 

@@ -76,6 +76,12 @@ public struct SetupState: Equatable, Codable, Sendable {
         step = .tools
     }
 
+    public mutating func returnToScreenPermission() {
+        step = .screen
+        completed = false
+        restartRequired = false
+    }
+
     public mutating func reopen() { completed = false }
 
     public mutating func requireRestart(_ required: Bool) { restartRequired = required }
@@ -108,7 +114,7 @@ public enum SetupTool: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum SetupCheck: Equatable, Sendable {
-    case checking, ready, missing, unverified, failed
+    case checking, ready, missing, outdated, unverified, failed
 }
 
 struct SetupAccount: Hashable {
@@ -150,11 +156,13 @@ public enum SetupDownloadState: Equatable, Sendable {
 public struct SetupSkillLocation: Identifiable, Equatable, Sendable {
     public var path: String
     public var check: SetupCheck
+    public var copyError: String?
     public var id: String { path }
 
-    public init(path: String, check: SetupCheck) {
+    public init(path: String, check: SetupCheck, copyError: String? = nil) {
         self.path = path
         self.check = check
+        self.copyError = copyError
     }
 }
 
@@ -188,6 +196,11 @@ public final class SetupModel {
     public func permission(_ kind: PermissionKind) -> PermissionStatus { permissions[kind] ?? .notDetermined }
     public func account(_ dir: String?, engine: ProjectNotesEngine = .claude) -> SetupCheck {
         checks(for: engine)[dir ?? ""] ?? .checking
+    }
+
+    public func installationCommand(for tool: SetupTool) -> String? {
+        if tool == .codex, tools[tool] == .outdated { return "brew upgrade --cask codex" }
+        return tool.installationCommand
     }
 
     public func loginCommand(_ dir: String?, engine: ProjectNotesEngine) -> String? {

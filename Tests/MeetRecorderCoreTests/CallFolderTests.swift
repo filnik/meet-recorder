@@ -11,6 +11,11 @@ struct CallFolderTests {
         #expect(name == "2026-12-07 0945 Sprint 12-13- review")
     }
 
+    @Test func folderNameReplacesGlobCharacters() {
+        let name = CallFolder.name(start: start, title: MeetTitle("Meet - [Mobile] Weekly*? {1}"))
+        #expect(name == "2026-12-07 0945 -Mobile- Weekly-- -1-")
+    }
+
     @Test func `the name falls back to the meeting code and then to Meet`() {
         #expect(CallFolder.name(start: start, title: MeetTitle("Meet - abc-defg-hij")) == "2026-12-07 0945 abc-defg-hij")
         #expect(CallFolder.name(start: start, title: MeetTitle("Google Meet")) == "2026-12-07 0945 Meet")

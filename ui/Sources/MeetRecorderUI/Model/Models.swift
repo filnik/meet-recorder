@@ -72,8 +72,8 @@ public final class RecapModel: Identifiable {
     public var saveError: MoveFailure?
     public var selectedProjectPath: String?
     public var question: String
-    /// The manual command for "Copia comando" and "Apri in iTerm", built by the app for the selected project.
-    public var command: String
+    public var commandPreview: String
+    public var manualCommandAvailable = true
     public var notes: NotesState
     public var notesFeedback: NotesFeedback?
 
@@ -81,7 +81,7 @@ public final class RecapModel: Identifiable {
         id: CallID, header: CallHeader, start: Date, end: Date, videoBytes: Int64, audioBytes: Int64, frames: Int,
         preview: PreviewFrame, quarantineUntil: Date, interruptedAt: Date? = nil,
         video: VideoState = .notSaved, videoAvailable: Bool = true, saveError: MoveFailure? = nil, selectedProjectPath: String? = nil,
-        question: String = "", command: String = "", notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil
+        question: String = "", commandPreview: String = "", notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil
     ) {
         self.id = id
         self.header = header
@@ -98,7 +98,7 @@ public final class RecapModel: Identifiable {
         self.saveError = saveError
         self.selectedProjectPath = selectedProjectPath
         self.question = question
-        self.command = command
+        self.commandPreview = commandPreview
         self.notes = notes
         self.notesFeedback = notesFeedback
     }
@@ -246,6 +246,24 @@ public final class SettingsModel {
         return project.id
     }
 
+    public func hasDuplicateFolder(_ project: ProjectSetting) -> Bool {
+        folderInUse(project.path, excluding: project.id)
+    }
+
+    @discardableResult
+    public func updateProjectFolder(_ id: UUID, to path: String) -> Bool {
+        guard let index = projects.firstIndex(where: { $0.id == id }), !folderInUse(path, excluding: id) else {
+            return false
+        }
+        projects[index].path = path
+        return true
+    }
+
+    private func folderInUse(_ path: String, excluding id: UUID) -> Bool {
+        let folder = Self.projectFolder(path)
+        return projects.contains { $0.id != id && Self.projectFolder($0.path) == folder }
+    }
+
     private static func projectFolder(_ path: String) -> String {
         URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
             .resolvingSymlinksInPath().standardizedFileURL.path
@@ -260,6 +278,13 @@ public final class SettingsModel {
     public func codexAccountKey(_ dir: String?) -> String {
         let path = dir.map { ($0 as NSString).expandingTildeInPath } ?? NSHomeDirectory() + "/.codex"
         return URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    func chooseCodexDirectory(_ path: String) -> String? {
+        let canonical = codexAccountKey(path)
+        guard canonical != codexAccountKey(nil) else { return nil }
+        if !codexDirectories.contains(canonical) { codexDirectories.append(canonical) }
+        return canonical
     }
 
     public func choices(for engine: ProjectNotesEngine) -> [String?] {

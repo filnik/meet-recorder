@@ -571,10 +571,15 @@ public final class AppCoordinator {
             defaults.set(path, forKey: Self.lastProjectKey)
         case .makeNotes(let id, let path, let questions):
             makeNotes(id, projectPath: path, questions: questions)
-        case .openInITerm(let id):
-            guard let recap = recap(id), recap.selectedProjectPath != nil else { return }
-            let command = recap.command
+        case .copyNotesCommand(let id):
             Task {
+                guard let recap = recap(id), let command = await manualNotesCommand(for: recap) else { return }
+                ClaudeCommands.copy(command)
+                recap.notesFeedback = .commandCopied
+            }
+        case .openInITerm(let id):
+            Task {
+                guard let recap = recap(id), let command = await manualNotesCommand(for: recap) else { return }
                 do { try await ClaudeCommands.openInITerm(command) } catch { recap.notesFeedback = .itermUnavailable }
             }
         case .showInFinder(let id):
@@ -875,11 +880,32 @@ public final class AppCoordinator {
 
     // MARK: Notes
 
+    func manualNotesCommand(for recap: RecapModel) async -> String? {
+        guard let project = menu.projects.first(where: { $0.path == recap.selectedProjectPath }) else { return nil }
+        let binary = project.engine == .codex
+            ? await NotesExecutables.codexForTerminal(resolved: runners[recap.id]?.resolvedCodex ?? setup.toolDetails[.codex]) : nil
+        guard menu.projects.first(where: { $0.path == recap.selectedProjectPath }) == project else { return nil }
+        return CallLibrary.manualCommand(project: project, callFolder: recap.id,
+                                         running: runners[recap.id]?.isRunning == true, codexBinary: binary)
+    }
+
     private func select(_ path: String, in recap: RecapModel) {
         guard let project = menu.projects.first(where: { $0.path == path }) else { return }
         recap.selectedProjectPath = path
-        recap.command = CallLibrary.manualCommand(project: project, callFolder: recap.id)
+        CallLibrary.updateCommandPreview(in: recap, project: project, running: runners[recap.id]?.isRunning == true)
         recap.notesFeedback = nil
+    }
+
+    private func refreshProject(in recap: RecapModel) {
+        let path = menu.projects.contains { $0.path == recap.selectedProjectPath }
+            ? recap.selectedProjectPath : menu.projects.first?.path
+        if let path {
+            select(path, in: recap)
+        } else {
+            recap.selectedProjectPath = nil
+            CallLibrary.updateCommandPreview(in: recap, project: nil)
+            recap.notesFeedback = nil
+        }
     }
 
     func makeNotes(_ id: CallID, projectPath: String, questions: [String]) {
@@ -895,14 +921,15 @@ public final class AppCoordinator {
         startRunner(runner)
     }
 
-    /// "Rifai le note" in the row or the window: a run that failed on the project or on Claude goes back to the project
-    /// choice of the row (shown from the window), so "Fai le note" writes a new request from the current settings; the
-    /// others retry as they are.
+    /// A missing project, unavailable CLI or Codex isolation failure returns to the row's project choice.
+    /// The window also reveals the row. "Make notes" then writes a new request with the current settings.
+    /// Other failures, including Codex sign-in and usage limits, retry the same request.
     func retryNotes(_ id: CallID, showChoice: Bool = false) {
         guard let runner = runners[id] else { return }
         guard Self.needsNewRequest(runner.state) else { return runner.retry() }
         if recap(id) == nil { addRecap(URL(fileURLWithPath: id)) }
         guard let recap = recap(id) else { return }
+        refreshProject(in: recap)
         recap.notes = .choosing
         if showChoice { shell?.showPopover() }
     }
@@ -910,7 +937,7 @@ public final class AppCoordinator {
     static func needsNewRequest(_ state: NotesRunState) -> Bool {
         guard case .failed(let failure) = state else { return false }
         switch failure.kind {
-        case .projectFolderMissing, .claudeNotFound: return true
+        case .projectFolderMissing, .claudeNotFound, .codexIsolation, .codexNotFound: return true
         default: return false
         }
     }
@@ -946,7 +973,9 @@ public final class AppCoordinator {
     static func settingsModel(_ defaults: UserDefaults, projectsFile: URL) -> SettingsModel {
         let projects = MeetRecorderCore.Settings.projects(file: projectsFile).map {
             ProjectSetting(name: $0.name, path: $0.path, accountConfigDir: $0.accountConfigDir,
-                engine: $0.notesEngine.flatMap(ProjectNotesEngine.init(rawValue:)) ?? .claude,
+                engine: $0.notesEngine.flatMap {
+                    ProjectNotesEngine(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+                } ?? .claude,
                 codexModel: $0.codexModel ?? "", codexEffort: $0.codexEffort ?? "medium")
         }
         let model = SettingsModel(
@@ -1034,14 +1063,7 @@ public final class AppCoordinator {
         updatePill()
         menu.projects = Self.projectOptions(settings.projects, stores: settings.codexStores)
         for recap in menu.recaps where recap.notes == .choosing {
-            let path = menu.projects.contains { $0.path == recap.selectedProjectPath }
-                ? recap.selectedProjectPath : menu.projects.first?.path
-            if let path {
-                select(path, in: recap)
-            } else {
-                recap.selectedProjectPath = nil
-                recap.command = CallLibrary.command(project: nil, callFolder: recap.id)
-            }
+            refreshProject(in: recap)
         }
     }
 }

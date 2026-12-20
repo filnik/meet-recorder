@@ -35,14 +35,18 @@ public struct NotesRunActions {
             cancel: { runner.cancel() }, retry: { runner.retry() }, retryMinute: { runner.retry() },
             showLog: { NSWorkspace.shared.open(runner.logURL) },
             openInITerm: {
-                guard let request = runner.request else { return }
-                let command: String
-                if case .failed(let failure) = runner.state, failure.kind == .codexLogin {
-                    command = CodexCommands.login(request: request)
-                } else {
-                    command = request.manualCommand(callFolder: runner.callFolder.path)
-                }
                 Task {
+                    guard let request = runner.request else { return }
+                    let binary = request.engine == .codex
+                        ? await NotesExecutables.codexForTerminal(resolved: runner.resolvedCodex) : nil
+                    guard !runner.isRunning, runner.request == request else { return }
+                    let command: String?
+                    if case .failed(let failure) = runner.state, failure.kind == .codexLogin {
+                        command = CodexCommands.login(request: request, binary: binary)
+                    } else {
+                        command = request.manualCommand(callFolder: runner.callFolder.path, codexBinary: binary)
+                    }
+                    guard let command else { return }
                     do { try await ClaudeCommands.openInITerm(command) } catch { ClaudeCommands.copy(command) }
                 }
             }, openTranscript: openTranscript, openNotes: openNotes)
@@ -78,7 +82,7 @@ public struct NotesRunSection: View {
             }
             NotesRunBody(
                 state: runner.state, accountName: runner.request?.accountName ?? "claude", actions: actions,
-                fixedNow: fixedNow)
+                manualAvailable: runner.canOfferManualCommand, fixedNow: fixedNow)
         }
     }
 }
@@ -88,6 +92,7 @@ struct NotesRunBody: View {
     var state: NotesRunState
     var accountName: String
     var actions: NotesRunActions
+    var manualAvailable = true
     var fixedNow: Date?
     @Environment(\.colorScheme) private var scheme
 
@@ -117,10 +122,11 @@ struct NotesRunBody: View {
                     DoneButtons(openNotes: openNotes, openTranscript: actions.openTranscript)
                 }
             case .failed(let failure):
-                if failure.kind != .claudeNotFound {
-                    PhaseList(current: failure.phase, failed: true)
+                switch failure.kind {
+                case .claudeNotFound, .alreadyWriting: EmptyView()
+                default: PhaseList(current: failure.phase, failed: true)
                 }
-                FailureBox(failure: failure, accountName: accountName, actions: actions, now: fixedNow ?? Date())
+                FailureBox(failure: failure, accountName: accountName, actions: actions, manualAvailable: manualAvailable, now: fixedNow ?? Date())
             }
         }
     }
@@ -152,22 +158,26 @@ struct FailureBox: View {
     var failure: NotesFailure
     var accountName: String
     var actions: NotesRunActions
+    var manualAvailable = true
     var now: Date
 
     var body: some View {
+        let showLog: (() -> Void)? = if case .alreadyWriting = failure.kind { nil } else { actions.showLog }
         ErrorBox(
             message: failure.message(accountName: accountName, now: now), detail: failure.detail(accountName: accountName),
-            onShowLog: actions.showLog
+            onShowLog: showLog
         ) {
             switch failure.kind {
             case .usageLimit:
-                Button(L10n.text("open_in_iterm"), action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                if manualAvailable {
+                    Button(L10n.text("open_in_iterm"), action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
+                }
                 Button(L10n.text("retry"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .codexLogin:
                 Button(L10n.text("sign_in_in_iterm"), action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
                 Button(L10n.text("retry"), action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
-            case .codexIsolation, .codexNotFound:
-                Button(L10n.text("retry"), action: actions.retryMinute).buttonStyle(PillButtonStyle(primary: true, height: 24))
+            case .codexIsolation, .codexNotFound, .alreadyWriting:
+                Button(L10n.text("retry"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))
             case .claudeNotFound:
                 Button(L10n.text("open_in_iterm"), action: actions.openInITerm).buttonStyle(PillButtonStyle(height: 24))
                 Button(L10n.text("make_notes_again"), action: actions.retry).buttonStyle(PillButtonStyle(primary: true, height: 24))

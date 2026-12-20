@@ -14,6 +14,7 @@ public struct SetupView: View {
     @ScaledMetric(relativeTo: .title2) private var scaledTitleSize = 17.0
     @AccessibilityFocusState private var headingFocused: Bool
     @State private var selectedProject: UUID?
+    @State private var rejectedFolderEdit: UUID?
 
     private enum PreferenceRow: Hashable { case autoClose, login, updates }
 
@@ -226,10 +227,12 @@ public struct SetupView: View {
                     let binary: SetupTool = engine == .codex ? .codex : .claude
                     if model.tools[binary] == .ready {
                         loginHelp(.init(engine: engine, directory: nil), check: check)
+                    } else if model.tools[binary] == .outdated {
+                        detail(L10n.text("update_codex_to_check_account"))
                     }
                 } else {
                     detail(toolHelp(tool, check: check))
-                    if let command = tool.installationCommand { copyCommand(tool, account: nil, command: command) }
+                    if let command = model.installationCommand(for: tool) { copyCommand(tool, account: nil, command: command) }
                 }
             }
         }
@@ -246,6 +249,9 @@ public struct SetupView: View {
     }
 
     private func toolHelp(_ tool: SetupTool, check: SetupCheck) -> String {
+        if check == .outdated {
+            return L10n.text("update_codex_cli_with_homebrew")
+        }
         if check == .failed {
             return L10n.format("check_failed_check_then_choose_check", tool.title)
         }
@@ -360,7 +366,9 @@ public struct SetupView: View {
                         }
                     }
                     .help(location.path)
-                    if location.check == .failed {
+                    if let error = location.copyError {
+                        detail(L10n.format("skill_copy_failed", error)).foregroundStyle(p.deniedText)
+                    } else if location.check == .failed {
                         detail(L10n.format("check_the_skill_in_meet_recorder", Fmt.tildePath(location.path)))
                     } else if location.check == .ready && !model.copiedSkillPaths.contains(location.path) {
                         detail(L10n.text("a_working_copy_or_link_already"))
@@ -481,7 +489,7 @@ public struct SetupView: View {
         let path = project.wrappedValue.path
         return VStack(alignment: .leading, spacing: 5) {
             Button {
-                ProjectFolderPicker.choose(start: path) { project.wrappedValue.path = $0 }
+                chooseProjectFolder(project.wrappedValue)
             } label: {
                 Text(Fmt.tildePath(path)).font(.system(size: detailSize, design: .monospaced))
                     .multilineTextAlignment(.leading).lineLimit(2).truncationMode(.middle)
@@ -489,10 +497,19 @@ public struct SetupView: View {
             .buttonStyle(.plain)
             .help(path)
             .accessibilityLabel(L10n.format("folder_2", path))
+            if rejectedFolderEdit == project.wrappedValue.id || settings.hasDuplicateFolder(project.wrappedValue) {
+                detail(L10n.text("project_folder_already_used")).foregroundStyle(p.deniedText)
+            }
             if model.unavailableProjects.contains(project.wrappedValue.id) {
                 detail(L10n.text("project_folder_not_found")).foregroundStyle(p.deniedText)
-                button(L10n.text("choose")) { ProjectFolderPicker.choose(start: path) { project.wrappedValue.path = $0 } }
+                button(L10n.text("choose")) { chooseProjectFolder(project.wrappedValue) }
             }
+        }
+    }
+
+    private func chooseProjectFolder(_ project: ProjectSetting) {
+        ProjectFolderPicker.choose(start: project.path) { path in
+            rejectedFolderEdit = settings.updateProjectFolder(project.id, to: path) ? nil : project.id
         }
     }
 
@@ -671,6 +688,7 @@ public struct SetupView: View {
         case .checking: L10n.text("checking")
         case .ready: L10n.text("ready")
         case .missing: account ? L10n.text("sign_in_required") : L10n.text("install_required")
+        case .outdated: L10n.text("version_too_old")
         case .unverified: L10n.text("needs_checking")
         case .failed: L10n.text("check_failed")
         }
@@ -678,7 +696,7 @@ public struct SetupView: View {
         case .checking: "hourglass"
         case .ready: "checkmark.circle.fill"
         case .missing: account ? "person.crop.circle.badge.exclamationmark" : "arrow.down.circle.fill"
-        case .unverified, .failed: "exclamationmark.circle.fill"
+        case .outdated, .unverified, .failed: "exclamationmark.circle.fill"
         }
         return Label(title, systemImage: symbol).font(.system(size: detailSize))
             .foregroundStyle(check == .ready ? p.okText : check == .checking ? p.sec : p.warnText)

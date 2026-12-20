@@ -122,6 +122,40 @@ func waitUntil(_ seconds: Double = 10, _ condition: () -> Bool) async throws {
 
 @MainActor
 struct RunnerTests {
+    @Test(arguments: [NotesRunMode.full, .minuteOnly])
+    func aBusyCallExplainsTheConflictAndRetriesTheOriginalMode(mode: NotesRunMode) async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.claude()
+        let prepared = setup.scripts.appendingPathComponent("prepare-called")
+        try setup.script("prepare.sh", ": > \(ClaudeCommands.quote(prepared.path))")
+        let fd = open(setup.folder.path, O_RDONLY | O_CLOEXEC)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        try #require(flock(fd, LOCK_EX | LOCK_NB) == 0)
+
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths)
+        await runner.run(mode)
+        let busyFailure = try #require(failure(runner))
+        #expect(busyFailure.kind == .alreadyWriting(mode))
+        #expect(setup.calls.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: runner.logURL.path))
+        L10n.$bundle.withValue(L10n.resources(for: "en")) {
+            #expect(busyFailure.message(accountName: "claude") == "Notes are already being written for this call.")
+            #expect(busyFailure.detail(accountName: "claude") == "Wait for the other run to finish, for example in a terminal, then click Retry.")
+        }
+        L10n.$bundle.withValue(L10n.resources(for: "it")) {
+            #expect(busyFailure.message(accountName: "claude") == "Le note di questa call sono già in scrittura.")
+            #expect(busyFailure.detail(accountName: "claude") == "Attendi che finisca l’altra esecuzione, per esempio nel terminale, poi fai clic su Riprova.")
+        }
+
+        try #require(flock(fd, LOCK_UN) == 0)
+        NotesRunActions.runner(runner, openTranscript: {}).retry()
+        try await waitUntil { if case .done = runner.state { true } else { false } }
+        #expect(setup.calls == ["claude", "place"])
+        #expect(FileManager.default.fileExists(atPath: prepared.path) == (mode == .full))
+    }
+
     @Test func fullRunEndsAtExitAndWritesNotesAndRun() async throws {
         let setup = try FakeSetup()
         defer { setup.remove() }

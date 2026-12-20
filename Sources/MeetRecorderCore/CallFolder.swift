@@ -180,10 +180,11 @@ public struct CallFolder: Sendable {
         self.url = url
     }
 
-    /// The folder name: start time, then the Meet title, else the meeting code, with "/" and ":" made "-".
+    /// Start time followed by the Meet title or code. Replace "/" and ":" and the glob characters "[]*?{}"
+    /// with dashes so Codex can use the folder as a literal path in its permission rules.
     public static func name(start: Date, title: MeetTitle, calendar: Calendar = .current) -> String {
         let label = title.name ?? title.code ?? "Meet"
-        var cleaned = label.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        var cleaned = label.components(separatedBy: CharacterSet(charactersIn: "/:[]*?{}")).joined(separator: "-")
         cleaned = cleaned.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
         if cleaned.hasPrefix(".") { cleaned = "-" + cleaned.dropFirst() }
         if cleaned.count > 80 { cleaned = String(cleaned.prefix(80)).trimmingCharacters(in: .whitespaces) }

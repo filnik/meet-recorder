@@ -91,8 +91,8 @@ command, run it in a terminal and select **Check again**.
 ### 5. Projects
 
 Add a project folder and choose **Engine** and **Account**. Use **Copy skill** if the selected
-account needs the bundled skill. Setup preserves existing copies and links. Codex uses the shared
-location under `~/Library/Application Support/MeetRecorder/skills/call-notes`.
+account needs the bundled skill. Setup preserves existing copies and links. Codex can reuse
+`~/.claude/skills/call-notes` or use the shared copy in `~/Library/Application Support/MeetRecorder/skills/call-notes`.
 See [Meeting notes](notes.md) for project and engine requirements.
 
 <picture>

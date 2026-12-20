@@ -148,9 +148,9 @@ struct NotesDocumentBody: View {
     @ViewBuilder
     private func pending(_ theme: NotesTheme) -> some View {
         if let failure = model.failure {
-            FailureBox(failure: failure, accountName: model.accountName, actions: actions, now: fixedNow ?? Date())
+            FailureBox(failure: failure, accountName: model.accountName, actions: actions, manualAvailable: model.runner?.canOfferManualCommand == true, now: fixedNow ?? Date())
         } else if let runner = model.runner, runner.state != .idle {
-            NotesRunBody(state: runner.state, accountName: model.accountName, actions: actions, fixedNow: fixedNow)
+            NotesRunBody(state: runner.state, accountName: model.accountName, actions: actions, manualAvailable: runner.canOfferManualCommand, fixedNow: fixedNow)
                 .frame(maxWidth: 380, alignment: .leading)
         } else if let record = model.runRecord, record.state == .partial || record.state == .failed {
             let message = if let error = record.error {

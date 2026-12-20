@@ -46,7 +46,7 @@ public enum CallLibrary {
             quarantineUntil: call.meta.deleteAfter,
             interruptedAt: call.meta.interruptedAtS.map { call.meta.start.addingTimeInterval($0) },
             video: videoState(call.meta), selectedProjectPath: project?.path)
-        recap.command = command(project: project, callFolder: call.folder.path)
+        updateCommandPreview(in: recap, project: project)
         return recap
     }
 
@@ -64,17 +64,34 @@ public enum CallLibrary {
         }
     }
 
-    /// The command line of the "…" menu; with no project, where to add one.
-    public static func command(project: ProjectOption?, callFolder: String) -> String {
+    /// Update the menu without reading the skill or building the full command.
+    @MainActor
+    public static func updateCommandPreview(in recap: RecapModel, project: ProjectOption?, running: Bool = false) {
         guard let project else {
-            return L10n.format("no_project_add_one_in_settings", Fmt.tildePath(MeetRecorderCore.Settings.projectsFile.path))
+            recap.commandPreview = L10n.format("no_project_add_one_in_settings",
+                                               Fmt.tildePath(MeetRecorderCore.Settings.projectsFile.path))
+            recap.manualCommandAvailable = false
+            return
         }
-        return manualCommand(project: project, callFolder: callFolder)
+        if project.engine == .claude {
+            recap.commandPreview = "cd \(ClaudeCommands.quote(expand(project.path))) && \(ClaudeCommands.claudeBinary) …"
+            recap.manualCommandAvailable = true
+        } else {
+            let request = notesRequest(project: project, questions: [], now: .now)
+            recap.manualCommandAvailable = !running && CodexCommands.canRunManually(request: request, callFolder: recap.id)
+            recap.commandPreview = "codex exec …"
+        }
     }
 
-    /// "Copia comando" and "Apri in iTerm": the manual notes run in the project, with its account.
-    public static func manualCommand(project: ProjectOption, callFolder: String) -> String {
-        notesRequest(project: project, questions: [], now: .now).manualCommand(callFolder: callFolder)
+    /// "Copia comando" and "Apri in iTerm" share the complete command.
+    public static func manualCommand(project: ProjectOption, callFolder: String, running: Bool = false,
+                                     codexBinary: String? = nil, codexSkill: String = NotesPaths.codexSkill()) -> String? {
+        let request = notesRequest(project: project, questions: [], now: .now)
+        if request.engine == .codex {
+            guard !running else { return nil }
+            return CodexCommands.manual(request: request, callFolder: callFolder, binary: codexBinary, skill: codexSkill)
+        }
+        return request.manualCommand(callFolder: callFolder)
     }
 
     /// "Ultimi 7 giorni": the calls that started in the last `days` days, newest first, minus `excluding`.

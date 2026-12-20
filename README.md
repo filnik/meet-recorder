@@ -72,7 +72,7 @@ Open `dist/Meet Recorder.app` from Finder. See the [install guide](docs/guide/in
 
 ## First steps
 
-Setup opens on first launch. It walks through **Screen & System Audio Recording**, **Microphone**, **Notifications**, **Set up notes**, **Projects** and **Preferences**. Choose **Record only for now** to skip the two notes screens. Reopen setup from **Settings… → General → Reopen setup**.
+Setup opens on first launch. It walks through **Screen & System Audio Recording**, **Microphone**, **Notifications**, **Set up notes**, **Projects** and **Preferences**. On **Set up notes**, the model download starts automatically. Choose **Record only for now** to cancel it and go straight to **Preferences**. Reopen setup from **Settings… → General → Reopen setup**.
 
 **Open at Login** is selected by default in first-time setup. **Done** registers the app as a macOS login item if selected. Automatic update checks are on by default in release builds. The **General** pane has both switches, and local builds show that update checks are unavailable.
 

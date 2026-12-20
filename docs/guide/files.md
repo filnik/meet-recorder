@@ -25,7 +25,7 @@ The name is the start time and the title from the Meet window, or the meeting co
 | `transcript/`, `prepared.json` | Written by the `call-notes` skill's `prepare.py` | During the notes |
 | `notes-draft/` | The minute, the provenance and the proposals as the notes engine wrote them, before the app checks them and `place_notes.py` copies them into the project; cleared before a fresh writing run | During the notes |
 | `notes-placed.json` | The fingerprints of the files `place_notes.py` put in the project, so a later run may replace them but never a file you edited | During the notes |
-| `notes.json`, `notes-run.json`, `notes-run.log` | The notes, the state of the last run, and the raw log of every run | During and after the notes |
+| `notes.json`, `notes-run.json`, `notes-run.log` | The notes, the state of the last run and a log of each run. New runs omit raw output from the engine and quote checker | During and after the notes |
 
 The keyframes are taken when the picture changes (at most one every 3 seconds) and at least once a minute, up to 240 per source.
 

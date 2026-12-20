@@ -7,6 +7,7 @@ public struct NotesFailure: Sendable, Equatable {
         /// The binary is missing or the account is not logged in.
         case claudeNotFound
         case codexNotFound, codexLogin, codexIsolation
+        case alreadyWriting(NotesRunMode)
         /// The transcript is ready, the minute failed: "Riprova la minuta" re-runs phase 2 only.
         case minuteFailed
         /// The app's own check found quotes of the drafts that are not in the transcript (how many; 0 when unknown).
@@ -47,6 +48,8 @@ public struct NotesFailure: Sendable, Equatable {
             return L10n.text("codex_sign_in_required")
         case .codexIsolation:
             return L10n.text("codex_isolation_unavailable")
+        case .alreadyWriting:
+            return L10n.text("notes_already_being_written")
         case .minuteFailed:
             return L10n.text("minutes_failed")
         case .quotesFailed:
@@ -71,6 +74,8 @@ public struct NotesFailure: Sendable, Equatable {
             L10n.text("install_codex_cli_for_this_project")
         case .codexLogin:
             L10n.format("sign_in_to_in_iterm_then", accountName)
+        case .alreadyWriting:
+            L10n.text("wait_for_the_other_notes_run")
         case .transcriptionFailed(let reason):
             if reason == "Manca \(CallFile.request)" { L10n.format("missing_request", CallFile.request) }
             else { reason.isEmpty ? nil : reason }

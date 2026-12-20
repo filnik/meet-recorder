@@ -69,7 +69,7 @@ public enum MockData {
             header: header, start: start, end: end, videoBytes: sizes.0, audioBytes: sizes.1, frames: sizes.2,
             preview: preview, quarantineUntil: date(14, 9, 45),
             interruptedAt: interrupted ? end : nil, video: video, saveError: saveError,
-            selectedProjectPath: projects[0].path, question: question, command: command(for: header, start: start),
+            selectedProjectPath: projects[0].path, question: question, commandPreview: command(for: header, start: start),
             notes: notes, notesFeedback: feedback
         )
     }

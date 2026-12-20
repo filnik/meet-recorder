@@ -8,6 +8,7 @@ public struct SettingsView: View {
     @Bindable var model: SettingsModel
     let loginItem: LoginItemModel?
     let onAction: ActionSink
+    @State private var rejectedFolderEdit: UUID?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.renderOptions) private var render
 
@@ -316,7 +317,12 @@ public struct SettingsView: View {
             GridRow {
                 InlineField(text: project.name, fontSize: 12).frame(width: 150, alignment: .leading)
                     .accessibilityLabel(L10n.text("project_name"))
-                Button { ProjectFolderPicker.choose(start: project.wrappedValue.path) { project.wrappedValue.path = $0 } } label: {
+                Button {
+                    let current = project.wrappedValue
+                    ProjectFolderPicker.choose(start: current.path) { path in
+                        rejectedFolderEdit = model.updateProjectFolder(current.id, to: path) ? nil : current.id
+                    }
+                } label: {
                     Text(Fmt.tildePath(project.wrappedValue.path))
                         .font(.mono(11)).foregroundStyle(p.ter)
                         .multilineTextAlignment(.leading)
@@ -337,6 +343,12 @@ public struct SettingsView: View {
                 .labelsHidden()
                 .frame(width: 115)
                 accountMenu(project, p).frame(width: 110, alignment: .leading)
+            }
+            if rejectedFolderEdit == project.wrappedValue.id || model.hasDuplicateFolder(project.wrappedValue) {
+                GridRow {
+                    Text(L10n.text("project_folder_already_used")).font(.system(size: 11))
+                        .foregroundStyle(p.errText).gridCellColumns(4)
+                }
             }
             if project.wrappedValue.engine == .codex {
                 GridRow {
@@ -363,9 +375,7 @@ public struct SettingsView: View {
                 guard engine == .codex else { return accounts }
                 return accounts + [.action(L10n.text("choose_directory")) {
                     ProjectFolderPicker.choose(start: current ?? "~/.codex") { path in
-                        let canonical = model.codexAccountKey(path)
-                        if !model.codexDirectories.contains(canonical) { model.codexDirectories.append(canonical) }
-                        project.wrappedValue.accountConfigDir = canonical
+                        project.wrappedValue.accountConfigDir = model.chooseCodexDirectory(path)
                     }
                 }]
             },

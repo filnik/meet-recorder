@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+import Vision
 @testable import MeetRecorderUI
 
 struct SetupStateTests {
@@ -113,4 +114,104 @@ func setupWindowKeepsItsMinimumAndIdealSize(step: SetupStep) {
     #expect(model.projectAccountsNeedingAttention(projects) == [.init(engine: .claude, directory: shared)])
     model.accountChecks[shared] = .ready
     #expect(model.projectAccountsNeedingAttention(projects).isEmpty)
+}
+
+@MainActor
+private func renderedText<V: View>(_ view: V, size: CGSize, language: String) throws -> [(String, CGRect)] {
+    let image = ImageRenderer(content: view
+        .environment(\.renderOptions, RenderOptions(isStatic: true))
+        .frame(width: size.width, height: size.height))
+    image.scale = 2
+    let pixels = try #require(image.cgImage)
+    let request = VNRecognizeTextRequest()
+    request.recognitionLanguages = [language == "it" ? "it-IT" : "en-US"]
+    try VNImageRequestHandler(cgImage: pixels).perform([request])
+    return (request.results ?? []).compactMap { observation in
+        observation.topCandidates(1).first.map { ($0.string, observation.boundingBox) }
+    }
+}
+
+@MainActor
+@Test(arguments: ["en", "it"])
+func deniedScreenSetupShowsTheReasonAndRecoveryAndKeepsTheFooterAtMinimumSize(language: String) throws {
+    try L10n.$bundle.withValue(L10n.resources(for: language)) {
+        let model = SetupModel()
+        model.permissions[.screenRecording] = .denied
+        let view = SetupView(model: model, settings: MockData.settings(), onAction: .ignore)
+        let small = try renderedText(view.environment(\.dynamicTypeSize, .accessibility3),
+                                     size: SetupView.minimumSize, language: language)
+        let full = try renderedText(view, size: SetupView.idealSize, language: language)
+        let words = full.map(\.0).joined(separator: " ")
+        let reason = language == "en" ? "to record calls" : "non può registrare le call"
+        let recovery = language == "en" ? "Open System Settings" : "Apri Impostazioni di Sistema"
+        let next = language == "en" ? "Next" : "Avanti"
+        #expect(words.localizedCaseInsensitiveContains(reason), "\(words)")
+        #expect(words.localizedCaseInsensitiveContains(recovery), "\(words)")
+        let footer = try #require(small.first { $0.0 == next }, "\(small.map(\.0))")
+        #expect(footer.1.minY >= 0)
+        #expect(footer.1.maxY < 0.22)
+    }
+}
+
+@MainActor
+@Test func theSharedUpdateControlIsVisibleInSetupAndSettingsWithAnUpdaterAttached() throws {
+    try L10n.$bundle.withValue(L10n.resources(for: "en")) {
+        let model = MockData.settings()
+        model.hasUpdater = true
+        model.automaticallyChecksForUpdates = false
+        let setup = SetupModel(state: SetupState(step: .preferences))
+        let login = LoginItemModel(service: OffscreenLoginService())
+        let views = HStack(alignment: .top, spacing: 0) {
+            SetupView(model: setup, settings: model, loginItem: login, onAction: .ignore)
+                .frame(width: 720, height: 600)
+            SettingsView(model: model, loginItem: login, onAction: .ignore)
+                .frame(width: 600, height: 600, alignment: .top)
+        }
+        let text = try renderedText(views, size: CGSize(width: 1320, height: 600), language: "en")
+        let controls = text.filter { $0.0.localizedCaseInsensitiveContains("Check for updates automatically") }
+        let inSetup = controls.contains { $0.1.midX < 720.0 / 1320.0 }
+        let inSettings = controls.contains { $0.1.midX > 720.0 / 1320.0 }
+        #expect(inSetup, "\(text.map(\.0))")
+        #expect(inSettings, "\(text.map(\.0))")
+    }
+}
+
+@MainActor
+private final class OffscreenLoginService: LoginItemService {
+    var status: LoginItemStatus { .requiresApproval }
+    func register() throws {}
+    func unregister() throws {}
+    func openApprovalSettings() {}
+}
+
+// Traverse the assembled view to exercise the closures SwiftUI installed on the actual toggle.
+@MainActor
+private func firstStored<T>(_ value: Any, ofType type: T.Type, depth: Int = 0) -> T? {
+    if let match = value as? T { return match }
+    guard depth < 16 else { return nil }
+    return Mirror(reflecting: value).children.lazy
+        .compactMap { firstStored($0.value, ofType: type, depth: depth + 1) }.first
+}
+
+@MainActor
+@Test func updateSwitchBindingUsesTheLiveUpdaterValueAndSendsChanges() throws {
+    let model = MockData.settings()
+    model.hasUpdater = true
+    model.automaticallyChecksForUpdates = false
+    var writes: [Bool] = []
+    let view = AutomaticUpdateChecksToggle(settings: model, onAction: ActionSink { action in
+        if case .setAutomaticUpdateChecks(let enabled) = action {
+            writes.append(enabled)
+            model.automaticallyChecksForUpdates = enabled
+        }
+    })
+    let body = view.body
+    let get = try #require(firstStored(body, ofType: (() -> Bool).self))
+    let set = try #require(firstStored(body, ofType: ((Bool, Transaction) -> Void).self))
+    #expect(!get())
+    set(true, Transaction())
+    #expect(writes == [true])
+    #expect(get())
+    model.automaticallyChecksForUpdates = false
+    #expect(!get())
 }

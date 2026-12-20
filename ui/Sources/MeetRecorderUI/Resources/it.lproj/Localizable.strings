@@ -261,8 +261,11 @@
 "until_date" = "al %@";
 "until_elision" = "all'%@";
 "update_checks_are_unavailable_in_local" = "Le build locali non controllano gli aggiornamenti.";
+"update_codex_cli_with_homebrew" = "Serve Codex CLI 0.178.0 o successivo. Aggiornalo con Homebrew, poi premi «Ricontrolla».";
+"update_codex_to_check_account" = "Aggiorna Codex CLI per verificare questo account.";
 "use_the_official_installer_to_install" = "Installa Claude Code con l’installer ufficiale nel Terminale.";
 "version_0_178_0_or_later" = "Versione 0.178.0 o successiva";
+"version_too_old" = "Versione troppo vecchia";
 "video" = "Video";
 "video_audio" = "Video %@ · Audio %@ · %@";
 "video_unsaved" = "Non salvato: si cancella %@";
@@ -277,3 +280,7 @@
 "yesterday" = "Ieri";
 "you" = "Tu";
 "your_microphone_on_a_separate_track" = "Il tuo microfono, in una traccia a parte";
+
+"project_folder_already_used" = "Un altro progetto usa già questa cartella.";
+"skill_copy_failed" = "Impossibile copiare la skill. %@";
+"terminal_command_after_prepare" = "Il comando per il terminale è disponibile dopo che Fai le note ha preparato la chiamata.";

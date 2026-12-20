@@ -88,6 +88,17 @@ struct MenuModelTests {
         }
     }
 
+    @Test func choosingTheDefaultCodexDirectorySelectsTheDefaultMenuItem() {
+        let settings = MockData.settings()
+        #expect(settings.chooseCodexDirectory("~/.codex/") == nil)
+        #expect(settings.codexDirectories.isEmpty)
+        let path = "/tmp/progetto-esempio"
+        let canonical = settings.codexAccountKey(path)
+        #expect(settings.chooseCodexDirectory(path) == canonical)
+        #expect(settings.chooseCodexDirectory(canonical) == canonical)
+        #expect(settings.codexDirectories == [canonical])
+    }
+
     @Test func addingAnExistingProjectSelectsItsRowAndPreservesItsEngine() {
         let settings = MockData.settings()
         settings.projects = []
@@ -379,4 +390,22 @@ struct EndQuestionTests {
         #expect(SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: "~", quarantineDays: 7).autoClose)
         #expect(PillModel().endPrompt == nil)
     }
+}
+
+
+@MainActor
+@Test func editingAProjectFolderRejectsAnAliasOfAnotherProjectWithoutChangingEitherRow() {
+    let model = MockData.settings()
+    let first = ProjectSetting(name: "orbit-app", path: "/tmp/orbit-app", accountConfigDir: nil)
+    let second = ProjectSetting(name: "helios", path: "/tmp/helios", accountConfigDir: nil, engine: .codex)
+    model.projects = [first, second]
+    #expect(!model.updateProjectFolder(second.id, to: "/tmp/progetto-esempio/../orbit-app"))
+    #expect(model.projects == [first, second])
+    #expect(model.updateProjectFolder(second.id, to: "/tmp/progetto-esempio"))
+    #expect(model.projects.last?.path == "/tmp/progetto-esempio")
+    var duplicate = second
+    duplicate.path = first.path
+    model.projects = [first, duplicate]
+    #expect(model.hasDuplicateFolder(duplicate))
+    #expect(model.hasDuplicateFolder(first))
 }

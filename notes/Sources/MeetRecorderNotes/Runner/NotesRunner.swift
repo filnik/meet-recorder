@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import Observation
 
@@ -66,6 +67,7 @@ public final class NotesRunner {
     public private(set) var request: NotesRequest?
     /// Known from the `init` event on; "Continua in Claude" resumes it.
     public private(set) var sessionId: String?
+    public private(set) var resolvedCodex: String?
 
     public let callFolder: URL
     @ObservationIgnored public private(set) var paths: NotesPaths
@@ -85,6 +87,7 @@ public final class NotesRunner {
         self.callFolder = callFolder
         self.paths = paths ?? .standard
         usesInstalledPaths = paths == nil
+        resolvedCodex = paths?.codex
         self.baseEnvironment = environment
         self.now = now
         request = CallFolderReader.decode(NotesRequest.self, callFolder.appendingPathComponent(CallFile.request))
@@ -201,6 +204,11 @@ public final class NotesRunner {
         return false
     }
 
+    var canOfferManualCommand: Bool {
+        guard !isRunning, let request else { return false }
+        return request.engine == .claude || CodexCommands.canRunManually(request: request, callFolder: callFolder.path)
+    }
+
     public func start(_ mode: NotesRunMode = .full) {
         Task { await run(mode) }
     }
@@ -208,6 +216,16 @@ public final class NotesRunner {
     /// Returns when the run is over; `state` says how it ended. Cancelling the task is the same as `cancel()`.
     public func run(_ mode: NotesRunMode = .full) async {
         guard !isRunning else { return }
+        let fd = open(callFolder.resolvingSymlinksInPath().path, O_RDONLY | O_CLOEXEC | O_DIRECTORY)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            let kind: NotesFailure.Kind = errno == EWOULDBLOCK ? .alreadyWriting(mode) : .minuteFailed
+            sessionId = nil
+            state = .failed(NotesFailure(kind: kind, phase: .write, transcriptReady: mode != .full,
+                                         logURL: logURL, engine: request?.engine ?? .claude))
+            return
+        }
         await withTaskCancellationHandler {
             await perform(mode)
         } onCancel: {
@@ -227,6 +245,7 @@ public final class NotesRunner {
     public func retry() {
         guard case .failed(let failure) = state else { return start(.full) }
         switch failure.kind {
+        case .alreadyWriting(let mode): start(mode)
         case .minuteFailed, .placementFailed: start(failure.transcriptReady ? .resume : .full)
         case .interrupted where failure.transcriptReady && [.verify, .place].contains(failure.phase): start(.resume)
         case .quotesFailed, .usageLimit, .codexLogin, .codexNotFound, .codexIsolation:
@@ -239,6 +258,8 @@ public final class NotesRunner {
 
     private func perform(_ mode: NotesRunMode) async {
         cancelled = false
+        let lastSessionId = sessionId
+        sessionId = nil
         started = now()
         let log = RunLog(url: logURL)
         self.log = log
@@ -263,6 +284,7 @@ public final class NotesRunner {
                 : FileManager.default.fileExists(atPath: installed.prepareScript) ? installed : .standard
             let tools = await NotesExecutables.find(home: home, environment: baseEnvironment, engine: request.engine)
             paths.claude = tools.claude ?? paths.claude
+            resolvedCodex = tools.codex
             paths.codex = tools.codex ?? paths.codex
             paths.python = tools.python ?? paths.python
             if let whisper = tools.whisper, environment["CALL_NOTES_WHISPER"] == nil {
@@ -280,7 +302,7 @@ public final class NotesRunner {
         } else if request.engine == .codex {
             let id = NotesRunRecord.read(callFolder.appendingPathComponent(CallFile.run))?.sessionId
             previous = CodexDrafts(call: callFolder).previous(schema: paths.schema, id: id)
-        } else if let saved = CallFolderReader.decode(ClaudeAnswer.self, claudeCheckpoint), saved.sessionId == sessionId {
+        } else if let saved = CallFolderReader.decode(ClaudeAnswer.self, claudeCheckpoint), saved.sessionId == lastSessionId {
             previous = (saved.answer, saved.sessionId)
         } else {
             previous = Self.lastAnswer(log: logURL, claude: paths.claude)

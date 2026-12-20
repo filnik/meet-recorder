@@ -72,6 +72,11 @@ public struct NotesExecutables: Sendable {
         return result
     }
 
+    public static func codexForTerminal(resolved: String?) async -> String? {
+        if let resolved { return resolved }
+        return await find(engine: .codex).codex
+    }
+
     private static func directories(_ path: String) -> [String] {
         path.split(separator: ":").filter { $0.hasPrefix("/") }.map(String.init)
     }

@@ -6,7 +6,7 @@ import Testing
 @testable import MeetRecorderIntegration
 
 struct SetupResourcesTests {
-    private func inTempDirectory<T>(_ body: (URL) async throws -> T) async throws -> T {
+    private func inTempDirectory<T>(isolation: isolated (any Actor)? = #isolation, _ body: (URL) async throws -> T) async throws -> T {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -37,7 +37,8 @@ struct SetupResourcesTests {
         let cache = SetupModelCache(home: root, environment: [:]) { _, _, _ in
             throw URLError(.notConnectedToInternet)
         }
-        let flow = SetupFlow(defaults: defaults, cache: cache, findTools: {
+        let flow = SetupFlow(defaults: defaults, cache: cache,
+                             skill: SetupSkill(source: nil, home: root), findTools: {
             await NotesExecutables.find(home: root.path, environment: [:], engine: .claude,
                 isExecutable: { $0 == claude.path }, run: { _, _, _ in "" })
         })
@@ -67,6 +68,129 @@ struct SetupResourcesTests {
             #expect(flow.model.projectReady(ready) && !flow.model.projectReady(missing))
         } else {
             #expect(Set(flow.model.accountChecks.keys) == [""])
+        }
+    }
+
+    @MainActor
+    @Test(arguments: ["0.177.0", "0.178.0", "unknown"])
+    func codexVersionControlsAccountCheckAndNext(version: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let binary = root.appendingPathComponent("codex")
+        let login = root.appendingPathComponent("login-checked")
+        try """
+        #!/bin/sh
+        if [ "$1" = --version ]; then echo 'codex-cli \(version)'; exit 0; fi
+        : > '\(login.path)'
+        """.write(to: binary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        let flow = SetupFlow(defaults: defaults, findTools: {
+            await NotesExecutables.find(home: root.path, environment: ["PATH": root.path], engine: .codex,
+                isExecutable: { [binary.path, root.path + "/python3", root.path + "/whisper-cli"].contains($0) },
+                run: { _, _, _ in "3.12" })
+        })
+        let settings = SettingsModel(projects: [], accountChoices: [nil], defaultSaveFolder: root.path, quarantineDays: 7)
+        settings.codexStores[CodexCommands.account(nil)] = "file"
+        flow.model.state = SetupState(step: .tools)
+        flow.model.download = .cached(vadUnavailable: false)
+        flow.handle(.recheck, settings: settings, shell: nil)
+        let deadline = Date().addingTimeInterval(5)
+        while flow.model.tools[.codex] == .checking && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let supported = version == "0.178.0"
+        let check: SetupCheck = supported ? .ready : version == "unknown" ? .failed : .outdated
+        #expect(flow.model.tools[.codex] == check)
+        #expect(flow.model.tools[.codexAccount] == (supported ? .ready : .unverified))
+        #expect(FileManager.default.fileExists(atPath: login.path) == supported)
+        #expect(flow.model.toolsReady(in: settings) == supported)
+        if check == .outdated {
+            #expect(flow.model.installationCommand(for: .codex) == "brew upgrade --cask codex")
+            flow.handle(.next, settings: settings, shell: nil)
+            #expect(flow.model.state.step == .tools)
+        }
+    }
+
+    @MainActor
+    @Test func finishingRechecksScreenPermissionEvenWhenTheLastPollWasGranted() throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shell = RecordingShell()
+        let flow = SetupFlow(defaults: defaults, screenGranted: { false })
+        flow.model.state = SetupState(step: .preferences, loginItemChoice: true)
+        flow.model.permissions[.screenRecording] = .granted
+        flow.handle(.next, settings: MockData.settings(), shell: shell)
+        #expect(flow.model.state.step == .screen)
+        #expect(!flow.model.state.completed)
+        #expect(flow.model.state.loginItemChoice == true)
+        #expect(flow.model.permission(.screenRecording) == .denied)
+        #expect(shell.closedSetups == 0)
+    }
+
+    @MainActor
+    @Test func unreachableClaudeFolderDoesNotBlockAReadyCodexProject() async throws {
+        try await inTempDirectory { root in
+            let suite = "SetupResourcesTests.\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let installer = SetupSkill(source: try makeSkill(in: root), home: root)
+            let codexSkill = URL(fileURLWithPath: NotesPaths.codexSkillDestination(home: root.path))
+            #expect(try installer.install(codexSkill) == .ready)
+            let account = root.appendingPathComponent("claude-demo")
+            let incomplete = installer.destination(account: account.path)
+            try FileManager.default.createDirectory(at: incomplete, withIntermediateDirectories: true)
+            let orbit = root.appendingPathComponent("orbit-app")
+            try FileManager.default.createDirectory(at: orbit, withIntermediateDirectories: false)
+            let settings = SettingsModel(projects: [
+                .init(name: "helios", path: root.appendingPathComponent("helios").path, accountConfigDir: account.path),
+                .init(name: "orbit-app", path: orbit.path, accountConfigDir: nil, engine: .codex),
+            ], accountChoices: [nil], defaultSaveFolder: root.path, quarantineDays: 7)
+            let flow = SetupFlow(defaults: defaults, skill: installer)
+            flow.model.state = SetupState(step: .projects)
+            flow.model.accountChecks[account.path] = .ready
+            flow.model.codexAccountChecks[""] = .ready
+            flow.handle(.next, settings: settings, shell: nil)
+            #expect(flow.model.state.step == .preferences)
+            #expect(flow.model.skills.map(\.path) == [codexSkill.path])
+        }
+    }
+
+    @MainActor
+    @Test func firstSkillCopyFailureLeavesTheDestinationMissingWithAReasonAndCanBeRetried() async throws {
+        try await inTempDirectory { root in
+            let suite = "SetupResourcesTests.\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let installer = SetupSkill(source: try makeSkill(in: root), home: root)
+            let account = root.appendingPathComponent("claude-demo")
+            try Data().write(to: account)
+            let settings = SettingsModel(projects: [
+                .init(name: "orbit-app", path: root.path, accountConfigDir: account.path),
+            ], accountChoices: [nil], defaultSaveFolder: root.path, quarantineDays: 7)
+            let flow = SetupFlow(defaults: defaults, skill: installer)
+            flow.model.state = SetupState(step: .projects)
+            flow.model.accountChecks[account.path] = .ready
+            flow.handle(.next, settings: settings, shell: nil)
+            flow.handle(.copySkill, settings: settings, shell: nil)
+            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+            while flow.model.copyingSkill && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(flow.model.skills.first?.check == .missing)
+            #expect(flow.model.skills.first?.copyError?.isEmpty == false)
+            try FileManager.default.removeItem(at: account)
+            flow.handle(.copySkill, settings: settings, shell: nil)
+            let retryDeadline = ContinuousClock.now.advanced(by: .seconds(5))
+            while flow.model.copyingSkill && ContinuousClock.now < retryDeadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(flow.model.skills.first?.check == .ready)
+            #expect(flow.model.skills.first?.copyError == nil)
         }
     }
 
@@ -115,7 +239,7 @@ struct SetupResourcesTests {
         """.utf8), forKey: "setupCheckpoint")
         let shell = RecordingShell()
         let settings = MockData.settings()
-        let flow = SetupFlow(defaults: defaults, readPermissions: { _ in [.screenRecording: .denied] })
+        let flow = SetupFlow(defaults: defaults, readPermissions: { _ in [.screenRecording: .denied] }, screenGranted: { true })
         await flow.refresh(settings: settings, shell: shell, openAtLaunch: true)
         #expect(shell.setups == 0)
         #expect(flow.model.state.step == .preferences)
@@ -128,7 +252,7 @@ struct SetupResourcesTests {
         if !completed {
             flow.handle(.next, settings: settings, shell: shell)
             #expect(shell.closedSetups == 1)
-            let restarted = SetupFlow(defaults: defaults, readPermissions: { _ in [.screenRecording: .denied] })
+            let restarted = SetupFlow(defaults: defaults, readPermissions: { _ in [.screenRecording: .denied] }, screenGranted: { true })
             await restarted.refresh(settings: settings, shell: shell, openAtLaunch: true)
             #expect(shell.setups == 1)
             #expect(restarted.model.state.completed)
@@ -145,7 +269,7 @@ struct SetupResourcesTests {
         let loginItem = LoginItemModel(service: service)
         let settings = MockData.settings()
         let shell = RecordingShell()
-        let flow = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] })
+        let flow = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] }, screenGranted: { true })
 
         await flow.refresh(settings: settings, shell: shell, openAtLaunch: true)
         #expect(flow.model.state.loginItemChoice == true)
@@ -157,7 +281,7 @@ struct SetupResourcesTests {
         flow.windowClosed()
         #expect(service.registrations == 0)
 
-        let resumed = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] })
+        let resumed = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] }, screenGranted: { true })
         resumed.reopen(settings: settings, shell: shell)
         #expect(resumed.model.state.loginItemChoice == enabled)
         #expect(service.registrations == 0)
@@ -168,7 +292,7 @@ struct SetupResourcesTests {
         #expect(shell.closedSetups == 1)
 
         resumed.setLoginItemFromSettings(false)
-        let restarted = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] })
+        let restarted = SetupFlow(defaults: defaults, loginItem: loginItem, readPermissions: { _ in [:] }, screenGranted: { true })
         await restarted.refresh(settings: settings, shell: shell, openAtLaunch: true)
         #expect(service.registrations == expected)
         restarted.reopen(settings: settings, shell: shell)
@@ -189,7 +313,7 @@ struct SetupResourcesTests {
         let service = SetupLoginItemStub()
         service.registrationFails = true
         let loginItem = LoginItemModel(service: service)
-        let flow = SetupFlow(defaults: defaults, loginItem: loginItem)
+        let flow = SetupFlow(defaults: defaults, loginItem: loginItem, screenGranted: { true })
         let settings = MockData.settings()
         let shell = RecordingShell()
         flow.reopen(settings: settings, shell: shell)
@@ -202,6 +326,58 @@ struct SetupResourcesTests {
         flow.handle(.next, settings: settings, shell: shell)
         #expect(service.registrations == 1)
         #expect(shell.closedSetups == 1)
+    }
+
+    @MainActor
+    @Test(arguments: [true, false])
+    func returningToNotesAfterPendingLoginStillReachesProjects(registrationFails: Bool) throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = SetupLoginItemStub()
+        service.registrationFails = registrationFails
+        service.requiresApproval = !registrationFails
+        let shell = RecordingShell()
+        let settings = MockData.settings()
+        let flow = SetupFlow(defaults: defaults, loginItem: LoginItemModel(service: service), screenGranted: { true }, findTools: {
+            await NotesExecutables.find(environment: [:], isExecutable: { _ in false }, run: { _, _, _ in "" })
+        })
+        flow.model.state = SetupState(step: .preferences, includesNotes: false, loginItemChoice: true)
+        flow.model.download = .cached(vadUnavailable: false)
+        flow.handle(.next, settings: settings, shell: shell)
+        #expect(shell.closedSetups == 0)
+        #expect(service.registrations == 1)
+        flow.handle(.enableNotes, settings: settings, shell: shell)
+        #expect(flow.model.state.step == .tools)
+        flow.model.tools = [.claude: .ready, .whisper: .ready, .python: .ready]
+        flow.model.accountChecks[""] = .ready
+        flow.handle(.next, settings: settings, shell: shell)
+        #expect(flow.model.state.step == .projects)
+        #expect(shell.closedSetups == 0)
+        flow.handle(.skipNotes, settings: settings, shell: shell)
+        flow.handle(.next, settings: settings, shell: shell)
+        #expect(shell.closedSetups == 1)
+        #expect(service.registrations == 1)
+    }
+
+    @MainActor
+    @Test func automaticUpdatesReachAnAttachedUpdaterAndPersistTheSameValue() throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let coordinator = AppCoordinator(log: EventLog(directory: root), root: root, defaults: defaults,
+                                         projectsFile: root.appendingPathComponent("projects.json"))
+        let updater = RecordingShell()
+        coordinator.shell = updater
+        coordinator.settings.hasUpdater = true
+        for enabled in [false, true] {
+            coordinator.handle(.setAutomaticUpdateChecks(enabled))
+            #expect(updater.updateChecks.last == enabled)
+            #expect(coordinator.settings.automaticallyChecksForUpdates == enabled)
+            #expect(defaults.object(forKey: "SUEnableAutomaticChecks") as? Bool == enabled)
+        }
+        #expect(updater.updateChecks == [false, true])
     }
 
     @MainActor
@@ -244,10 +420,10 @@ struct SetupResourcesTests {
             started.yield(())
             try await Task.sleep(for: .seconds(5))
         }
-        let flow = SetupFlow(defaults: defaults, cache: cache, readPermissions: { _ in [.notifications: .granted] }) {
+        let flow = SetupFlow(defaults: defaults, cache: cache, readPermissions: { _ in [.notifications: .granted] }, findTools: {
             await NotesExecutables.find(home: root.path, environment: [:], engine: .claude,
                                         isExecutable: { _ in false }, run: { _, _, _ in "" })
-        }
+        })
         let settings = SettingsModel(projects: [], accountChoices: [], defaultSaveFolder: root.path, quarantineDays: 7)
         settings.codexAccountChoices = []
         let shell = RecordingShell()
@@ -336,15 +512,34 @@ struct SetupResourcesTests {
                 started.yield(())
                 try await Task.sleep(for: .seconds(15))
             }
-            let download = Task { try await cache.download { _ in } }
-            var iterator = events.makeAsyncIterator()
-            _ = await iterator.next()
+            let download = Task {
+                defer { started.finish() }
+                return try await cache.download { _ in }
+            }
+            defer { download.cancel() }
+            let reachedTransfer = await transferStarted(events)
+            try #require(reachedTransfer, "The speech transfer did not start")
             download.cancel()
             await #expect(throws: CancellationError.self) { try await download.value }
             #expect(!cache.speechIsReady)
             let checked1 = try FileManager.default.contentsOfDirectory(atPath: cache.folder.path).isEmpty
             #expect(checked1)
-            started.finish()
+        }
+    }
+
+    private func transferStarted(_ events: AsyncStream<Void>) async -> Bool {
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                var iterator = events.makeAsyncIterator()
+                return await iterator.next() != nil
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(5))
+                return false
+            }
+            let reached = await group.next() ?? false
+            group.cancelAll()
+            return reached
         }
     }
 
@@ -360,15 +555,18 @@ struct SetupResourcesTests {
                     try writeModel(to: local, size: 100_000_000)
                 }
             }
-            let download = Task { try await cache.download { _ in } }
-            var iterator = events.makeAsyncIterator()
-            _ = await iterator.next()
+            let download = Task {
+                defer { started.finish() }
+                return try await cache.download { _ in }
+            }
+            defer { download.cancel() }
+            let reachedTransfer = await transferStarted(events)
+            try #require(reachedTransfer, "The VAD transfer did not start")
             #expect(!cache.speechIsReady)
             download.cancel()
             await #expect(throws: CancellationError.self) { try await download.value }
             let remaining = try FileManager.default.contentsOfDirectory(atPath: cache.folder.path)
             #expect(remaining.isEmpty)
-            started.finish()
         }
     }
 
@@ -418,10 +616,10 @@ struct SetupResourcesTests {
             let destination = skill.destination(account: alternate.path)
             #expect(destination.path == alternate.appendingPathComponent("skills/call-notes").path)
             #expect(skill.status(destination) == .missing)
-            #expect(skill.install(destination) == .ready)
+            #expect(try skill.install(destination) == .ready)
             let marker = destination.appendingPathComponent("SKILL.md")
             try Data("local edit".utf8).write(to: marker)
-            #expect(skill.install(destination) == .ready)
+            #expect(try skill.install(destination) == .ready)
             let checked3 = try String(contentsOf: marker, encoding: .utf8) == "local edit"
             #expect(checked3)
             #expect(skill.status(skill.destination(account: nil)) == .missing)
@@ -440,8 +638,8 @@ struct SetupResourcesTests {
             try files.createSymbolicLink(at: valid, withDestinationURL: source)
             let missing = root.appendingPathComponent("missing")
             try files.createSymbolicLink(at: broken, withDestinationURL: missing)
-            #expect(skill.install(valid) == .ready)
-            #expect(skill.install(broken) == .failed)
+            #expect(try skill.install(valid) == .ready)
+            #expect(try skill.install(broken) == .failed)
             let checked4 = try files.destinationOfSymbolicLink(atPath: valid.path) == source.path
             #expect(checked4)
             let checked5 = try files.destinationOfSymbolicLink(atPath: broken.path) == missing.path
@@ -456,7 +654,7 @@ struct SetupResourcesTests {
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             let invalid = destination.appendingPathComponent("SKILL.md")
             try Data("existing".utf8).write(to: invalid)
-            #expect(skill.install(destination) == .failed)
+            #expect(try skill.install(destination) == .failed)
             let checked6 = try String(contentsOf: invalid, encoding: .utf8) == "existing"
             #expect(checked6)
             let checked7 = try FileManager.default.contentsOfDirectory(atPath: destination.path) == ["SKILL.md"]
@@ -482,11 +680,12 @@ private final class SetupLoginItemStub: LoginItemService {
     var status: LoginItemStatus = .disabled
     var registrations = 0
     var registrationFails = false
+    var requiresApproval = false
 
     func register() throws {
         registrations += 1
         if registrationFails { throw CocoaError(.featureUnsupported) }
-        status = .enabled
+        status = requiresApproval ? .requiresApproval : .enabled
     }
 
     func unregister() { status = .disabled }

@@ -4,13 +4,26 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- A failed placement keeps edits saved during rollback and reports where the previous version was backed up.
+- Setup and Settings reject a project folder already assigned to another project.
+- Codex terminal commands use `codex exec` with readable output, the prepared call’s questions and restricted draft access. They are available after preparation while the call is idle.
+- When another run is writing notes for the call, the app explains the conflict and offers **Retry**.
+- Codex login, manual notes and resume commands use the executable found by the app.
+- A retry that fails before starting a session no longer offers the previous session in the notes window.
+- Unreachable project folders no longer block setup for reachable projects with everything ready.
+- Setup checks screen recording permission again on **Done** and returns to the permission step if it is missing.
+- Setup explains why the first skill copy failed and keeps **Copy skill** available.
+- The recap menu shows a short command preview and copies or opens the complete command.
+
 ## 0.1.0 - 2026-12-19
 
 ### Added
 
 - English and Italian interface copy follows the preferred language in macOS. The documentation and its screenshots use English.
 
-- First-launch setup with individual macOS permission steps, optional notes setup, a cancellable model download and per-account installation of the bundled call-notes skill. Resume from Settings or return directly to a revoked permission. The bundle and setup use the new graphite app icon.
+- First-launch setup with individual macOS permission steps, optional notes setup, a cancellable model download and per-account installation of the bundled call-notes skill. Reopen setup from **Settings…** at the saved step, even if a permission has since been revoked. The bundle and setup use the new graphite app icon.
 
 - First-time setup selects **Open at Login** by default and applies it on **Done**. Settings shows the login item state and links to macOS approval when needed.
 - Sparkle updates for public builds, with **Check for updates…** in the popover and automatic checks on by default. Local builds show that checking is unavailable.
@@ -52,7 +65,7 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 ### Fixed
 
-- The notes never reached the project: the sandbox of the run's Bash may not write the call folder root, so `place_notes.py` failed on `notes-placed.json`. The app now runs the script itself. **Riprova** after a failed placement copies the same drafts without a new Claude run, and **Riprova la minuta** on a run that failed this way before this version does the same, as long as its answer is in `notes-run.log` and its drafts pass the check.
+- The notes never reached the project: the sandbox of the run's Bash may not write the call folder root, so `place_notes.py` failed on `notes-placed.json`. The app now runs the script itself. After a failed placement, **Retry** rechecks the drafts before copying them. The app can reuse an earlier Claude answer from `notes-run.log` on **Retry minutes**. If the answer or drafts cannot be reused, the engine runs again.
 - A placement that failed was shown on **Verifico le citazioni**, as **Trascrizione pronta, la minuta non è riuscita.**
 - `place_notes.py` could leave some files replaced when a rename failed halfway; it now puts back the old ones, keeps `notes-placed.json` as it was, and a call folder that cannot take the record leaves the project untouched.
 - The silence before anyone else is heard (the lobby) counted as lost transcription and made the notes partial. Minutes before the first speech on the call track are no longer lost; a call track that stays silent is checked in full.

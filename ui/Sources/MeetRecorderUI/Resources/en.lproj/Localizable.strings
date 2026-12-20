@@ -261,8 +261,11 @@
 "until_date" = "until %@";
 "until_elision" = "until %@";
 "update_checks_are_unavailable_in_local" = "Update checks are unavailable in local builds.";
+"update_codex_cli_with_homebrew" = "Codex CLI 0.178.0 or later is required. Update with Homebrew, then choose Check again.";
+"update_codex_to_check_account" = "Update Codex CLI before checking this account.";
 "use_the_official_installer_to_install" = "Use the official installer to install Claude Code in Terminal.";
 "version_0_178_0_or_later" = "Version 0.178.0 or later";
+"version_too_old" = "Version too old";
 "video" = "Video";
 "video_audio" = "Video %@ · Audio %@ · %@";
 "video_unsaved" = "Not saved: deletes on %@";
@@ -277,3 +280,7 @@
 "yesterday" = "Yesterday";
 "you" = "You";
 "your_microphone_on_a_separate_track" = "Your microphone on a separate track";
+
+"project_folder_already_used" = "Another project already uses this folder.";
+"skill_copy_failed" = "Could not copy the skill. %@";
+"terminal_command_after_prepare" = "The terminal command is available after Make notes prepares the call.";

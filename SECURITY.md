@@ -8,7 +8,7 @@ Include what an attacker needs (a file on disk, a crafted call title, something 
 
 ## Supported versions
 
-There are no releases yet. Only the latest commit on `main` is supported; fixes land there.
+The latest release and `main` are supported. Fixes land on `main` and ship in the next release.
 
 ## What to expect
 

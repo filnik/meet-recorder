@@ -41,7 +41,7 @@ scripts/bundle.sh --open         # then quit the running copy and open the new o
 The script:
 
 1. builds the root package in release mode;
-2. creates `dist/Meet Recorder.app` with an `Info.plist` containing the bundle id, version and build from the script, the macOS minimum, `LSUIElement`, development region `it`, and usage strings for the microphone and Apple Events;
+2. creates `dist/Meet Recorder.app` with an `Info.plist` containing the bundle id, version and build from the script, the macOS minimum, `LSUIElement`, development region `en`, and usage strings for the microphone and Apple Events;
 3. copies the app icon, skill, MIT license and [third-party notices](../../THIRD-PARTY-NOTICES.txt) into Resources, embeds Sparkle and signs its helpers and framework before signing the app with hardened runtime. The app signature includes the entitlements in `scripts/MeetRecorder.entitlements`. Local signatures omit the secure timestamp;
 4. verifies the app and Sparkle signatures, and checks that Developer ID signatures use `TEAM_ID`.
 

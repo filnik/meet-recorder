@@ -2,6 +2,7 @@
 # Tests of place_notes.py: the drafts of the call folder go into the project, and nowhere else.
 # Run from the repository root: python3 -m unittest discover -s skill/call-notes/tests -v
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -285,6 +286,62 @@ class PlaceNotes(unittest.TestCase):
                 module.place(self.folder)
         self.assertEqual(self.minute.read_text(), "# minute\n")
         self.assertEqual(provenance.read_text(), "editor change\n")
+        self.assertEqual((self.folder / "notes-placed.json").read_text(), record)
+
+    def test_rollback_preserves_an_edit_to_a_placed_minute_and_keeps_its_backup(self):
+        self.assertEqual(self.run_place()[0], 0)
+        record = (self.folder / "notes-placed.json").read_text()
+        self.draft("minute.md", "# second run\n")
+        self.draft("PROVENANCE.md", "second provenance\n")
+        spec = importlib.util.spec_from_file_location("place_notes_under_test", str(PLACE))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        provenance = self.media / "PROVENANCE.md"
+        real_keep = module.keep
+
+        def keep(dest):
+            backup = real_keep(dest)
+            if Path(dest) == provenance:
+                self.assertEqual(self.minute.read_text(), "# second run\n")
+                # Save in place so the new digest, rather than a different inode, detects the edit.
+                self.minute.write_text("# editor minute\n")
+                provenance.write_text("editor provenance\n")
+            return backup
+
+        with mock.patch.object(module, "keep", keep), \
+                mock.patch.dict(os.environ, {"MEET_RECORDER_CALL_FOLDER": str(self.folder)}), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            self.assertEqual(module.main(["place_notes.py", str(self.folder)]), 1)
+        self.assertEqual(self.minute.read_text(), "# editor minute\n")
+        self.assertEqual(provenance.read_text(), "editor provenance\n")
+        backups = list(self.minute.parent.glob(self.minute.name + ".rollback-backup-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(), "# minute\n")
+        self.assertIn("rollback conflict", stderr.getvalue())
+        self.assertIn(str(backups[0]), stderr.getvalue())
+        self.assertEqual((self.folder / "notes-placed.json").read_text(), record)
+
+    def test_an_edit_to_an_identical_destination_is_detected_before_committing_the_record(self):
+        self.assertEqual(self.run_place()[0], 0)
+        record = (self.folder / "notes-placed.json").read_text()
+        self.draft("minute.md", "# second run\n")
+        spec = importlib.util.spec_from_file_location("place_notes_under_test", str(PLACE))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        provenance = self.media / "PROVENANCE.md"
+        real_replace = os.replace
+
+        def replace(src, dest):
+            real_replace(src, dest)
+            if Path(dest) == self.minute:
+                provenance.write_text("editor provenance\n")
+
+        with mock.patch.object(module.os, "replace", replace), \
+                mock.patch.dict(os.environ, {"MEET_RECORDER_CALL_FOLDER": str(self.folder)}):
+            with self.assertRaisesRegex(module.PlaceError, "not overwriting files"):
+                module.place(self.folder)
+        self.assertEqual(self.minute.read_text(), "# minute\n")
+        self.assertEqual(provenance.read_text(), "editor provenance\n")
         self.assertEqual((self.folder / "notes-placed.json").read_text(), record)
 
     def test_a_rename_that_fails_halfway_puts_back_the_files_already_replaced_and_keeps_the_record(self):

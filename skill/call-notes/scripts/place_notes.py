@@ -96,6 +96,13 @@ def stage(dest, data, created):
     return tmp
 
 
+def matches(path, expected):
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode) and digest(path) == expected
+    except OSError:
+        return False
+
+
 def keep(dest):
     """A second name for the file at `dest` (a hard link, or a copy where links fail), so a failure later can put it
     back; None when there is no file."""
@@ -199,22 +206,51 @@ def place(folder):
                 raise conflict_error([dest]) from None
             if current != preflight.get(dest):
                 raise conflict_error([dest])
+            placed = os.stat(tmp, follow_symlinks=False)
             os.replace(tmp, dest)
-            swapped.append((dest, backup))
+            swapped.append((dest, backup, placed, record[dest]))
+            placed_digest = digest(dest)
+            if placed_digest != record[dest]:
+                raise conflict_error([dest])
+            swapped[-1] = (dest, backup, placed, placed_digest)
+        # Identical files bypass the swaps but must still match the digests we commit to the record.
+        staged_destinations = {dest for _, dest in staged}
+        for _, _, dest in plan:
+            if dest not in staged_destinations and not matches(dest, record[dest]):
+                raise conflict_error([dest])
         for key, source, dest in plan:
             if not inside(os.path.realpath(dest), root_real):
                 raise PlaceError("a destination left the project: %s" % dest)
         os.replace(record_tmp, record_file)
-    except BaseException:
+    except BaseException as error:
         stuck = set()
-        for dest, backup in reversed(swapped):
+        conflicts = []
+        for dest, backup, placed, placed_digest in reversed(swapped):
+            try:
+                current = os.stat(dest, follow_symlinks=False)
+                unchanged = os.path.samestat(placed, current) and matches(dest, placed_digest)
+            except OSError:
+                unchanged = False
+            if not unchanged:
+                saved = None
+                if backup:
+                    saved = dest + ".rollback-backup-" + os.path.basename(backup).removeprefix(".place-keep-")
+                    try:
+                        os.rename(backup, saved)
+                    except OSError:
+                        stuck.add(backup)
+                        saved = backup
+                conflicts.append("%s%s" % (dest, (" (backup: %s)" % saved) if saved else ""))
+                continue
             try:
                 if backup:
                     os.replace(backup, dest)
-                elif os.path.lexists(dest):
+                else:
                     os.unlink(dest)
             except OSError:
-                stuck.add(backup)  # the old file stays under its .place-keep- name
+                if backup:
+                    stuck.add(backup)
+                conflicts.append("%s%s" % (dest, (" (backup: %s)" % backup) if backup else ""))
         for path in [tmp for tmp, _ in staged] + [record_tmp] + [k for k in kept if k not in stuck]:
             if path and os.path.lexists(path):
                 os.unlink(path)
@@ -223,6 +259,9 @@ def place(folder):
                 path.rmdir()
             except OSError:
                 pass
+        if conflicts:
+            raise PlaceError("%s; rollback conflict, kept current destination: %s" %
+                             (error, ", ".join(conflicts))) from error
         raise
     for path in kept:
         if os.path.lexists(path):
