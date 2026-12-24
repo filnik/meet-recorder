@@ -4,6 +4,12 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
+## 0.1.1 - 2026-12-24
+
+### Added
+
+- Synthetic call-notes evaluations: a headless Claude and Codex runner and offline checks for quotes, names and prompt injection (docs/developer/evals.md).
+
 ### Fixed
 
 - A failed placement keeps edits saved during rollback and reports where the previous version was backed up.
@@ -16,6 +22,17 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 - Setup checks screen recording permission again on **Done** and returns to the permission step if it is missing.
 - Setup explains why the first skill copy failed and keeps **Copy skill** available.
 - The recap menu shows a short command preview and copies or opens the complete command.
+- Retry after stopping local verification or placement can reuse the drafts after reopening the app.
+- Saving minutes checks that the project destinations still match preparation before copying any drafts.
+- The notes runner rejects inconsistent Codex thread or turn events.
+- Setup offers a discovered account that is already signed in when the default account is signed out.
+- Setup avoids redundant tool checks during project edits and cancels them when the window closes.
+- Concurrent model downloads preserve staged files, and quitting waits briefly for cancellation to clean them up.
+- Setup and Settings show a keyboard-accessible Remove button on each project and stack project controls in narrow windows.
+
+### Changed
+
+- Updated to Sparkle 2.11.0.
 
 ## 0.1.0 - 2026-12-19
 
