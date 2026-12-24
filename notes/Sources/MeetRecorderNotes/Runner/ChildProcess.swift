@@ -42,8 +42,8 @@ final class ChildProcess: Sendable {
         let (err, errContinuation) = AsyncStream.makeStream(of: String.self)
         stdout = out
         stderr = err
-        Self.read(stdoutFD, into: outContinuation)
-        Self.read(stderrFD, into: errContinuation)
+        let outReader = PipeReader(stdoutFD, into: outContinuation)
+        let errReader = PipeReader(stderrFD, into: errContinuation)
         exit = Task.detached {
             let status = await withCheckedContinuation { continuation in
                 DispatchQueue.global().async {
@@ -54,8 +54,8 @@ final class ChildProcess: Sendable {
                 }
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + drainAfterExit) {
-                outContinuation.finish()
-                errContinuation.finish()
+                outReader.stop()
+                errReader.stop()
             }
             return status
         }
@@ -69,7 +69,19 @@ final class ChildProcess: Sendable {
     ) throws -> ChildProcess {
         var outPipe: [Int32] = [0, 0]
         var errPipe: [Int32] = [0, 0]
-        guard pipe(&outPipe) == 0, pipe(&errPipe) == 0 else { throw ChildProcessError.spawnFailed(errno) }
+        guard pipe(&outPipe) == 0 else { throw ChildProcessError.spawnFailed(errno) }
+        guard pipe(&errPipe) == 0 else {
+            let error = errno
+            close(outPipe[0])
+            close(outPipe[1])
+            throw ChildProcessError.spawnFailed(error)
+        }
+
+        guard fcntl(outPipe[0], F_SETFL, O_NONBLOCK) == 0, fcntl(errPipe[0], F_SETFL, O_NONBLOCK) == 0 else {
+            let error = errno
+            (outPipe + errPipe).forEach { close($0) }
+            throw ChildProcessError.spawnFailed(error)
+        }
 
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
@@ -143,23 +155,30 @@ final class ChildProcess: Sendable {
         return result
     }
 
-    private static func read(_ fd: Int32, into continuation: AsyncStream<String>.Continuation) {
-        Thread.detachNewThread {
-            var splitter = LineSplitter()
-            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-            while true {
+    /// Both access to the splitter and the final close are serialized by the source's queue.
+    private final class PipeReader: @unchecked Sendable {
+        private let source: any DispatchSourceRead
+        private var splitter = LineSplitter()
+
+        init(_ fd: Int32, into continuation: AsyncStream<String>.Continuation) {
+            source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: DispatchQueue(label: "notes-pipe"))
+            source.setEventHandler {
+                var buffer = [UInt8](repeating: 0, count: 64 * 1024)
                 let count = Darwin.read(fd, &buffer, buffer.count)
                 if count > 0 {
-                    splitter.append(Data(buffer[0..<count])).forEach { continuation.yield($0) }
-                } else if count < 0 && errno == EINTR {
-                    continue
-                } else {
-                    break
+                    self.splitter.append(Data(buffer[0..<count])).forEach { continuation.yield($0) }
+                } else if count == 0 || (errno != EINTR && errno != EAGAIN) {
+                    self.stop()
                 }
             }
-            if let rest = splitter.finish() { continuation.yield(rest) }
-            close(fd)
-            continuation.finish()
+            source.setCancelHandler {
+                if let rest = self.splitter.finish() { continuation.yield(rest) }
+                close(fd)
+                continuation.finish()
+            }
+            source.activate()
         }
+
+        func stop() { source.cancel() }
     }
 }

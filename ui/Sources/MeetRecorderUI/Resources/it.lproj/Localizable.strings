@@ -36,6 +36,7 @@
 "check_the_skill_in_meet_recorder" = "Verifica la skill in %@. Meet Recorder conserva la copia esistente.";
 "checking" = "Controllo in corso…";
 "choose" = "Scegli";
+"alternate_account_ready" = "L’account %@ è connesso e sarà proposto per i nuovi progetti.";
 "choose_a_different_account_in_projects" = "Puoi scegliere un altro account in «Progetti».";
 "choose_another_folder" = "Scegli un'altra cartella…";
 "choose_directory" = "Scegli directory…";
@@ -208,8 +209,8 @@
 "red_dot_and_timer_in_the" = "Pallino rosso e tempo nella barra dei menu";
 "remember_for_this_meeting" = "Ricorda per questa riunione";
 "remembered_meetings" = "Riunioni ricordate";
+"remove_named_project" = "Rimuovi il progetto %@";
 "remove_project" = "Rimuovi progetto";
-"remove_selected_project" = "Rimuovi progetto selezionato";
 "removed_of_downloaded_data" = "I %@ scaricati sono stati eliminati.";
 "reopen_meet_recorder_from_the_applications" = "Riapri Meet Recorder dalla cartella Applicazioni.";
 "reopen_setup" = "Riapri configurazione";

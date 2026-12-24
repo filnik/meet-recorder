@@ -11,6 +11,7 @@ public struct SettingsView: View {
     @State private var rejectedFolderEdit: UUID?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.renderOptions) private var render
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(model: SettingsModel, loginItem: LoginItemModel? = nil, onAction: ActionSink) {
         self.model = model
@@ -21,7 +22,7 @@ public struct SettingsView: View {
     public var body: some View {
         Group {
             if render.isStatic {
-                form.frame(width: Self.idealSize.width)
+                form.frame(idealWidth: Self.idealSize.width)
             } else {
                 ScrollView { form }
             }
@@ -277,10 +278,21 @@ public struct SettingsView: View {
         }
     }
 
-    private func projects(_ p: Palette) -> some View {
+    @ViewBuilder private func projects(_ p: Palette) -> some View {
+        if typeSize.isAccessibilitySize {
+            projectList(p, compact: true)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                projectList(p, compact: false).frame(minWidth: 536, idealWidth: 536)
+                projectList(p, compact: true)
+            }
+        }
+    }
+
+    private func projectList(_ p: Palette, compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Grid(alignment: .leading, horizontalSpacing: 12) {
-                GridRow {
+            if !compact {
+                HStack(spacing: 12) {
                     Text(L10n.text("name")).frame(width: 150, alignment: .leading)
                     Text(L10n.text("folder")).frame(maxWidth: .infinity, alignment: .leading)
                     Text(L10n.text("engine")).frame(width: 115, alignment: .leading)
@@ -288,49 +300,49 @@ public struct SettingsView: View {
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(p.sec)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                Hairline(color: p.sep)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            Hairline(color: p.sep)
             ForEach($model.projects) { $project in
-                projectRow($project, p)
+                projectRow($project, p, compact: compact)
                 if project.id != model.projects.last?.id { Hairline(color: p.sep).padding(.horizontal, 12) }
             }
-            HStack(spacing: 0) {
-                Button { addProject() } label: { Image(systemName: "plus").frame(width: 26, height: 22) }
-                    .accessibilityLabel(L10n.text("add_project"))
-                Button { removeSelected() } label: { Image(systemName: "minus").frame(width: 26, height: 22) }
-                    .accessibilityLabel(L10n.text("remove_project"))
-                    .disabled(model.selection == nil)
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(p.ter)
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Hairline(color: p.sep) }
+            Button { addProject() } label: { Image(systemName: "plus").frame(width: 26, height: 22) }
+                .accessibilityLabel(L10n.text("add_project"))
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(p.ter)
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) { Hairline(color: p.sep) }
         }
     }
 
-    private func projectRow(_ project: Binding<ProjectSetting>, _ p: Palette) -> some View {
-        let selected = model.selection == project.wrappedValue.id
-        return Grid(alignment: .leading, horizontalSpacing: 12) {
-            GridRow {
-                InlineField(text: project.name, fontSize: 12).frame(width: 150, alignment: .leading)
-                    .accessibilityLabel(L10n.text("project_name"))
-                Button {
-                    let current = project.wrappedValue
-                    ProjectFolderPicker.choose(start: current.path) { path in
-                        rejectedFolderEdit = model.updateProjectFolder(current.id, to: path) ? nil : current.id
-                    }
-                } label: {
-                    Text(Fmt.tildePath(project.wrappedValue.path))
-                        .font(.mono(11)).foregroundStyle(p.ter)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.format("folder_2", project.wrappedValue.path))
+    private func projectRow(_ project: Binding<ProjectSetting>, _ p: Palette, compact: Bool) -> some View {
+        let value = project.wrappedValue
+        let name = HStack(spacing: 4) {
+            InlineField(text: project.name, fontSize: 12)
+                .accessibilityLabel(L10n.text("project_name"))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            RemoveProjectButton(model: model, project: value)
+        }
+        let folder = Button {
+            ProjectFolderPicker.choose(start: value.path) { path in
+                rejectedFolderEdit = model.updateProjectFolder(value.id, to: path) ? nil : value.id
+            }
+        } label: {
+            Text(Fmt.tildePath(value.path))
+                .font(.mono(11)).foregroundStyle(p.ter)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.format("folder_2", value.path))
+        let engine = Group {
+            if render.isStatic {
+                renderedPicker(compact ? L10n.text("engine") : nil, value.engine.title)
+            } else {
                 Picker(L10n.text("engine"), selection: Binding(
                     get: { project.wrappedValue.engine },
                     set: { engine in
@@ -340,26 +352,29 @@ public struct SettingsView: View {
                 )) {
                     ForEach(ProjectNotesEngine.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                .labelsHidden()
-                .frame(width: 115)
-                accountMenu(project, p).frame(width: 110, alignment: .leading)
-            }
-            if rejectedFolderEdit == project.wrappedValue.id || model.hasDuplicateFolder(project.wrappedValue) {
-                GridRow {
-                    Text(L10n.text("project_folder_already_used")).font(.system(size: 11))
-                        .foregroundStyle(p.errText).gridCellColumns(4)
-                }
-            }
-            if project.wrappedValue.engine == .codex {
-                GridRow {
-                    codexOptions(project).gridCellColumns(4)
-                }
             }
         }
+        let account = accountMenu(project, p)
+        return VStack(alignment: .leading, spacing: 8) {
+            if compact {
+                name
+                folder
+                engine
+                account
+            } else {
+                HStack(spacing: 12) {
+                    name.frame(width: 150, alignment: .leading)
+                    folder
+                    engine.labelsHidden().frame(width: 115)
+                    account.frame(width: 110, alignment: .leading)
+                }
+            }
+            if rejectedFolderEdit == value.id || model.hasDuplicateFolder(value) {
+                Text(L10n.text("project_folder_already_used")).font(.system(size: 11)).foregroundStyle(p.errText)
+            }
+            if value.engine == .codex { codexOptions(project, compact: compact) }
+        }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(selected ? Color.accentBlue.opacity(0.12) : .clear)
-        .contentShape(.rect)
-        .onTapGesture { model.selection = project.wrappedValue.id }
     }
 
     private func accountMenu(_ project: Binding<ProjectSetting>, _ p: Palette) -> some View {
@@ -389,26 +404,55 @@ public struct SettingsView: View {
         .accessibilityLabel(L10n.format("account_2", engine.accountLabel(current)))
     }
 
-    private func codexOptions(_ project: Binding<ProjectSetting>) -> some View {
-        let key = model.codexAccountKey(project.wrappedValue.accountConfigDir)
-        return HStack(spacing: 12) {
-            TextField(L10n.text("default_codex_model"), text: project.codexModel)
-                .accessibilityLabel(L10n.text("codex_model"))
-            Picker(L10n.text("reasoning"), selection: project.codexEffort) {
-                ForEach(["minimal", "low", "medium", "high", "xhigh"], id: \.self) { effort in
-                    Text(L10n.text("reasoning_" + effort)).tag(effort)
+    private func codexOptions(_ project: Binding<ProjectSetting>, compact: Bool) -> some View {
+        let value = project.wrappedValue
+        let key = model.codexAccountKey(value.accountConfigDir)
+        let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if render.isStatic {
+                let storage = switch model.codexStores[key] {
+                case "file": L10n.text("file")
+                case "keyring": L10n.text("keychain")
+                default: L10n.text("automatic")
                 }
-            }
-            Picker(L10n.text("credential_storage"), selection: Binding(
-                get: { model.codexStores[key] ?? "automatic" },
-                set: { model.codexStores[key] = $0 == "automatic" ? nil : $0 }
-            )) {
-                Text(L10n.text("automatic")).tag("automatic")
-                Text(L10n.text("file")).tag("file")
-                Text(L10n.text("keychain")).tag("keyring")
+                Text(value.codexModel.isEmpty ? L10n.text("default_codex_model") : value.codexModel)
+                    .foregroundStyle(Palette.of(scheme).sec)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                renderedPicker(L10n.text("reasoning"), reasoningTitle(value.codexEffort))
+                renderedPicker(L10n.text("credential_storage"), storage)
+            } else {
+                TextField(L10n.text("default_codex_model"), text: project.codexModel)
+                    .accessibilityLabel(L10n.text("codex_model"))
+                Picker(L10n.text("reasoning"), selection: project.codexEffort) {
+                    ForEach(["minimal", "low", "medium", "high", "xhigh"], id: \.self) { effort in
+                        Text(reasoningTitle(effort)).tag(effort)
+                    }
+                }
+                Picker(L10n.text("credential_storage"), selection: Binding(
+                    get: { model.codexStores[key] ?? "automatic" },
+                    set: { model.codexStores[key] = $0 == "automatic" ? nil : $0 }
+                )) {
+                    Text(L10n.text("automatic")).tag("automatic")
+                    Text(L10n.text("file")).tag("file")
+                    Text(L10n.text("keychain")).tag("keyring")
+                }
             }
         }
         .font(.system(size: 11))
+    }
+
+    private func reasoningTitle(_ effort: String) -> String {
+        L10n.text("reasoning_" + effort)
+    }
+
+    private func renderedPicker(_ label: String?, _ value: String) -> some View {
+        HStack(spacing: 6) {
+            if let label {
+                Text(label)
+                Spacer(minLength: 0)
+            }
+            Label(value, systemImage: "chevron.up.chevron.down")
+        }
     }
 
     private func stepButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -423,16 +467,33 @@ public struct SettingsView: View {
     private func addProject() {
         ProjectFolderPicker.choose(start: NSHomeDirectory() + "/Documents/projects") { path in
             let project = ProjectSetting(name: (path as NSString).lastPathComponent, path: path, accountConfigDir: nil)
-            model.selection = model.addProject(project)
+            model.addProject(project)
         }
     }
 
-    private func removeSelected() {
-        guard let selection = model.selection else { return }
-        model.projects.removeAll { $0.id == selection }
-        model.selection = nil
+}
+
+struct RemoveProjectButton: View {
+    let model: SettingsModel
+    let project: ProjectSetting
+    @Environment(\.colorScheme) private var scheme
+
+    var action: () -> Void {
+        {
+            model.projects.removeAll { $0.id == project.id }
+            if model.selection == project.id { model.selection = nil }
+        }
     }
 
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "minus.circle").frame(width: 26, height: 24)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.of(scheme).ter)
+        .accessibilityLabel(L10n.format("remove_named_project", project.name))
+        .help(L10n.text("remove_project"))
+    }
 }
 
 @MainActor

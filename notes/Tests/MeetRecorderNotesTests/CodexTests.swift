@@ -28,6 +28,20 @@ struct CodexTests {
         #expect(stream.failure(cancelled: false, missing: false, status: 143, stderr: "") == .codexIsolation)
     }
 
+    @Test(arguments: [
+        #"{"type":"thread.started","thread_id":"22222222-4321-4321-4321-123456789abc"}"#,
+        #"{"type":"turn.started"}"#,
+    ])
+    func aDifferentThreadOrAnUnfinishedTurnCannotReuseACompletion(extraEvent: String) {
+        var stream = CodexStream()
+        let first = #"{"type":"thread.started","thread_id":"12345678-4321-4321-4321-123456789abc"}"#
+        for line in [first, #"{"type":"turn.completed"}"#, extraEvent, #"{"type":"future.event"}"#] {
+            _ = stream.add(line, verifier: "verify")
+        }
+        #expect(stream.id == "12345678-4321-4321-4321-123456789abc")
+        #expect(stream.failure(cancelled: false, missing: false, status: 0, stderr: "") == .minuteFailed)
+    }
+
     @Test func commandUsesNamedProfileAndOnlyFixedDraftPaths() throws {
         let args = CodexCommands.arguments(
             cwd: "/tmp/private", call: "/tmp/Call \"a.b\"", project: "/tmp/Project's", skill: "/tmp/Skill",
@@ -86,6 +100,8 @@ struct CodexTests {
         #expect(!prompt.contains("${CLAUDE_SKILL_DIR}"))
         #expect(prompt.contains("Path: \(target.path), call: /call"))
         #expect(CodexCredentialStore.automatic(account: home.path) == .keyring)
+        #expect(CodexCredentialStore.resolved(.file, account: home.path) == .file)
+        #expect(CodexCredentialStore.resolved(nil, account: home.path) == .keyring)
         try Data().write(to: home.appendingPathComponent("auth.json"))
         #expect(CodexCredentialStore.automatic(account: home.path) == .file)
     }

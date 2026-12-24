@@ -90,16 +90,17 @@ Claude writing step. The [Codex pipeline](#codex-pipeline) uses the same local p
      on the drafts in `notes-draft/` against `<call folder>/transcript/transcript.srt`. A quote mismatch, nonzero exit
      or unreadable result ends the run as `partial` with **Minutes written. Some quotes couldn’t be verified.**
      at **Checking quotes**. Nothing is placed.
-   - then runs `python3 <skill>/scripts/place_notes.py <call folder>` as its own child process, with
-     cwd = `project_root` and `MEET_RECORDER_CALL_FOLDER` set. A failure ends the run as `partial` with
+   - then runs `python3 <bundled skill>/scripts/place_notes.py <call folder>` as its own child process, with
+     cwd = `project_root`, `MEET_RECORDER_CALL_FOLDER` and `MEET_RECORDER_REQUIRE_PREPARED_OUTPUTS` set. A failure ends the run as `partial` with
      **Minutes written. Saving to the project failed.** and the script's reason at **Saving minutes to the project**.
      **Retry** rechecks the drafts before placement. Claude can reuse a saved answer from `.claude-answer.json`
      or, for older runs, `notes-run.log`. Codex requires the same thread ID and matching answer and draft hashes.
      If the answer or drafts are unavailable or fail verification, the app runs the engine again.
    - `place_notes.py` refuses a folder other than `MEET_RECORDER_CALL_FOLDER` (by real path) when the variable is set, and
      always refuses a folder inside a `notes-draft` folder or without the app's `meta.json` (`start` and `video_state`),
-     so it can never be aimed at a folder the run wrote. It reads `project_root` from `notes-request.json`, works out the destinations itself (the paths of
-     `outputs`, not the ones written in `prepared.json`), copies each draft there, creates the folders, never
+     so it can never be aimed at a folder the run wrote. It resolves `project_root` from `notes-request.json` and
+     recomputes the destinations. When `prepared.json` is present or required by the app, the destinations must
+     match those saved at preparation before any files are written. It then copies each draft, creates the folders, never
      overwrites a file that differs from the draft unless it placed that file earlier and nobody changed it since
      (fingerprints in `<call folder>/notes-placed.json`, written only by the script; a `placed.json` in the drafts is ignored; otherwise exit 1 and nothing is written),
      writes every file under a temporary name beside its destination first and renames them together (a failure removes the temporaries
@@ -161,7 +162,8 @@ The app follows the preferred macOS language and supports English and Italian. S
 ## Codex pipeline
 
 `notes-request.json` can add `notes_engine`, `codex_credential_store`, `codex_model` and `codex_effort`.
-`notes-run.json` may include the engine, backend, a stable failure code and reset date. Missing engine means Claude.
+`notes-run.json` may include the engine, backend, a stable failure code, reset date and `local_phase`
+(`verify` or `place`) for resuming an interrupted local step. Missing engine means Claude.
 `codex exec --json --output-schema <notes.schema.json> --output-last-message <draft result>` emits a thread ID,
 progress events and turn usage. A successful turn and locally validated result are required before the app verifies
 draft quotes. For Codex this verification must succeed independently of the model’s count. A private checkpoint

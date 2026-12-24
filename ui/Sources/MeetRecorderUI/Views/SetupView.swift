@@ -18,7 +18,7 @@ public struct SetupView: View {
 
     private enum PreferenceRow: Hashable { case autoClose, login, updates }
 
-    public static let minimumSize = CGSize(width: 520, height: 360)
+    public static let minimumSize = CGSize(width: 360, height: 360)
     public static let idealSize = CGSize(width: 860, height: 600)
 
     public init(model: SetupModel, settings: SettingsModel, loginItem: LoginItemModel? = nil, onAction: ActionSink) {
@@ -53,24 +53,28 @@ public struct SetupView: View {
     public var body: some View {
         VStack(spacing: 0) {
             GeometryReader { area in
+                let showsIllustration = area.size.width >= 700
+                let illustrationWidth = min(340, area.size.width * 0.4)
+                let detailWidth = area.size.width - 40 - (showsIllustration ? illustrationWidth + 20 : 0)
+                let compactProjects = detailWidth < 420 || typeSize.isAccessibilitySize
                 HStack(spacing: 20) {
-                    if area.size.width >= 700 {
+                    if showsIllustration {
                         SetupIllustration(model: model, mode: settings.recordingMode, project: currentProject)
-                            .frame(width: min(340, area.size.width * 0.4))
+                            .frame(width: illustrationWidth)
                             .accessibilitySortPriority(0)
                     }
                     VStack(spacing: 0) {
                         if render.isStatic {
                             // ImageRenderer cannot render an AppKit scroll view. Draw its top viewport.
                             GeometryReader { viewport in
-                                details()
+                                details(compactProjects: compactProjects)
                                     .frame(width: viewport.size.width)
                                     .frame(height: viewport.size.height, alignment: .top)
                                     .clipped()
                             }
                         } else {
                             ScrollViewReader { proxy in
-                                ScrollView { details(proxy) }
+                                ScrollView { details(proxy, compactProjects: compactProjects) }
                                     .id(step)
                             }
                         }
@@ -97,7 +101,7 @@ public struct SetupView: View {
         .onChange(of: settings.recordingMode) { onAction(.settingsChanged) }
     }
 
-    private func details(_ proxy: ScrollViewProxy? = nil) -> some View {
+    private func details(_ proxy: ScrollViewProxy? = nil, compactProjects: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if render.isStatic { heading }
             else {
@@ -106,7 +110,7 @@ public struct SetupView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($headingFocused)
             }
-            VStack(alignment: .leading, spacing: 16) { content(proxy) }
+            VStack(alignment: .leading, spacing: 16) { content(proxy, compactProjects: compactProjects) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,12 +130,12 @@ public struct SetupView: View {
         .font(.system(size: titleSize, weight: .semibold))
     }
 
-    @ViewBuilder private func content(_ proxy: ScrollViewProxy?) -> some View {
+    @ViewBuilder private func content(_ proxy: ScrollViewProxy?, compactProjects: Bool) -> some View {
         switch step {
         case .screen, .microphone, .notifications:
             if let kind = step.permission { permission(kind) }
         case .tools: tools
-        case .projects: projects
+        case .projects: projects(compact: compactProjects)
         case .preferences: preferences(proxy)
         }
     }
@@ -188,7 +192,9 @@ public struct SetupView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.text("whisper_cpp_transcribes_audio_on_your"))
                 .foregroundStyle(p.ter)
-            if model.toolsReady(in: settings), !ProjectNotesEngine.allCases.contains(where: model.engineReady) {
+            if model.toolsReady(in: settings), !ProjectNotesEngine.allCases.contains(where: {
+                model.engineReady($0) || model.readyAlternate(for: $0, in: settings) != nil
+            }) {
                 detail(L10n.text("choose_a_different_account_in_projects"))
             }
             download
@@ -226,7 +232,11 @@ public struct SetupView: View {
                 if let engine {
                     let binary: SetupTool = engine == .codex ? .codex : .claude
                     if model.tools[binary] == .ready {
-                        loginHelp(.init(engine: engine, directory: nil), check: check)
+                        if let alternate = model.readyAlternate(for: engine, in: settings) {
+                            detail(L10n.format("alternate_account_ready", engine.accountLabel(alternate)))
+                        } else {
+                            loginHelp(.init(engine: engine, directory: nil), check: check)
+                        }
                     } else if model.tools[binary] == .outdated {
                         detail(L10n.text("update_codex_to_check_account"))
                     }
@@ -390,12 +400,12 @@ public struct SetupView: View {
         }
     }
 
-    private var projects: some View {
+    private func projects(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.text("the_notes_command_runs_in_the"))
                 .foregroundStyle(p.ter)
             card {
-                if !typeSize.isAccessibilitySize {
+                if !compact {
                     projectColumns {
                         detail(L10n.text("name")).bold()
                     } folder: {
@@ -410,13 +420,17 @@ public struct SetupView: View {
                     detail(L10n.text("no_projects_set_up")).padding(rowInsets)
                 }
                 ForEach($settings.projects) { $project in
-                    let name = InlineField(text: $project.name, fontSize: detailSize + 1)
-                        .accessibilityLabel(L10n.text("project_name"))
-                        .help(project.name)
+                    let name = HStack(spacing: 4) {
+                        InlineField(text: $project.name, fontSize: detailSize + 1)
+                            .accessibilityLabel(L10n.text("project_name"))
+                            .help(project.name)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        RemoveProjectButton(model: settings, project: project)
+                    }
                     let folder = projectFolder($project)
                     let engine = projectAccount($project)
                     Group {
-                        if typeSize.isAccessibilitySize {
+                        if compact {
                             VStack(alignment: .leading, spacing: 8) { name; folder; engine }
                         } else {
                             projectColumns { name } folder: { folder } engine: { engine }
@@ -429,25 +443,14 @@ public struct SetupView: View {
                     .accessibilityAction(named: Text(L10n.text("select_project"))) { selectedProject = project.id }
                     separator
                 }
-                HStack(spacing: 8) {
-                    button(L10n.text("add_project"), symbol: "plus") {
-                        ProjectFolderPicker.choose(start: "~/Documents/projects") { path in
-                            let engine = model.preferredEngine
-                            let directory = model.readyAccount(for: engine, in: settings)
-                            let project = ProjectSetting(name: URL(fileURLWithPath: path).lastPathComponent,
-                                                         path: path, accountConfigDir: directory, engine: engine)
-                            selectedProject = settings.addProject(project)
-                        }
+                button(L10n.text("add_project"), symbol: "plus") {
+                    ProjectFolderPicker.choose(start: "~/Documents/projects") { path in
+                        let engine = model.preferredEngine
+                        let directory = model.readyAccount(for: engine, in: settings)
+                        let project = ProjectSetting(name: URL(fileURLWithPath: path).lastPathComponent,
+                                                     path: path, accountConfigDir: directory, engine: engine)
+                        selectedProject = settings.addProject(project)
                     }
-                    Button {
-                        settings.projects.removeAll { $0.id == selectedProject }
-                        selectedProject = nil
-                    } label: {
-                        Image(systemName: "minus").frame(width: 26, height: 24)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("remove_selected_project"))
-                    .disabled(selectedProject == nil)
                 }
                 .padding(rowInsets)
             }

@@ -78,6 +78,10 @@ public final class NotesRunner {
     @ObservationIgnored private var cancelled = false
     @ObservationIgnored private var log: RunLog?
     @ObservationIgnored private var started = Date()
+    @ObservationIgnored private var localPhase: NotesPhase?
+    @ObservationIgnored var findTools: (String, [String: String], NotesEngine) async -> NotesExecutables = {
+        await NotesExecutables.find(home: $0, environment: $1, engine: $2)
+    }
 
     public init(
         callFolder: URL, paths: NotesPaths? = nil,
@@ -132,7 +136,9 @@ public final class NotesRunner {
         let kind: NotesFailure.Kind
         switch record.state {
         case .done, .partial:
-            if error.hasPrefix(NotesFailure.Kind.placementFailedMessage) || error.hasPrefix(NotesFailure.Kind.oldPlacementMessage) {
+            if record.failureCode == "preparation_required" {
+                kind = .placementFailed(PlaceOutput.preparationRequired)
+            } else if error.hasPrefix(NotesFailure.Kind.placementFailedMessage) || error.hasPrefix(NotesFailure.Kind.oldPlacementMessage) {
                 kind = .placementFailed("")
             } else if error.hasPrefix(NotesFailure.Kind.quotesFailedMessage) {
                 kind = .quotesFailed(0)
@@ -166,6 +172,7 @@ public final class NotesRunner {
             switch kind {
             case .placementFailed: .place
             case .quotesFailed: .verify
+            case .interrupted: record.localPhase ?? (ready ? .write : .transcribe)
             default: ready ? .write : .transcribe
             }
         return NotesFailure(kind: kind, phase: phase, transcriptReady: ready, logURL: logURL, engine: record.engine)
@@ -246,6 +253,7 @@ public final class NotesRunner {
         guard case .failed(let failure) = state else { return start(.full) }
         switch failure.kind {
         case .alreadyWriting(let mode): start(mode)
+        case .placementFailed(PlaceOutput.preparationRequired): start(.full)
         case .minuteFailed, .placementFailed: start(failure.transcriptReady ? .resume : .full)
         case .interrupted where failure.transcriptReady && [.verify, .place].contains(failure.phase): start(.resume)
         case .quotesFailed, .usageLimit, .codexLogin, .codexNotFound, .codexIsolation:
@@ -258,7 +266,9 @@ public final class NotesRunner {
 
     private func perform(_ mode: NotesRunMode) async {
         cancelled = false
-        let lastSessionId = sessionId
+        let savedRun = mode == .resume ? NotesRunRecord.read(callFolder.appendingPathComponent(CallFile.run)) : nil
+        localPhase = savedRun?.localPhase
+        let lastSessionId = savedRun.map(\.sessionId).flatMap { $0.isEmpty ? nil : $0 } ?? sessionId
         sessionId = nil
         started = now()
         let log = RunLog(url: logURL)
@@ -277,12 +287,18 @@ public final class NotesRunner {
             base: baseEnvironment, home: home,
             accountConfigDir: request.accountConfigDir, callFolder: callFolder.path)
         if usesInstalledPaths {
-            state = .running(NotesProgress(phase: mode == .full ? .transcribe : .write, startedAt: started))
+            let initialPhase = localPhase ?? (mode == .full ? .transcribe : .write)
+            state = .running(NotesProgress(phase: initialPhase, startedAt: started))
             let installed = NotesPaths.installed(accountConfigDir: request.accountConfigDir)
             // Older accounts may share the default installation for the helper scripts.
             paths = request.engine == .codex ? .resources(skill: NotesPaths.codexSkill())
                 : FileManager.default.fileExists(atPath: installed.prepareScript) ? installed : .standard
-            let tools = await NotesExecutables.find(home: home, environment: baseEnvironment, engine: request.engine)
+            // The release's placement helper enforces its preparation contract even with an older installed skill.
+            if let bundled = Bundle.main.url(forResource: "place_notes", withExtension: "py",
+                                             subdirectory: "call-notes/scripts") {
+                paths.placeScript = bundled.path
+            }
+            let tools = await findTools(home, baseEnvironment, request.engine)
             paths.claude = tools.claude ?? paths.claude
             resolvedCodex = tools.codex
             paths.codex = tools.codex ?? paths.codex
@@ -293,15 +309,17 @@ public final class NotesRunner {
             if let python = tools.python {
                 environment["PATH"] = (python as NSString).deletingLastPathComponent + ":" + (environment["PATH"] ?? "")
             }
-            if cancelled { return fail(.interrupted, phase: mode == .full ? .transcribe : .write, transcriptReady: mode != .full) }
+            if cancelled {
+                if localPhase != nil { sessionId = lastSessionId }
+                return fail(.interrupted, phase: initialPhase, transcriptReady: mode != .full)
+            }
         }
         // Read the answer for `resume`. Older Claude runs saved it in the log.
         let previous: (answer: Data, sessionId: String?)?
         if mode != .resume {
             previous = nil
         } else if request.engine == .codex {
-            let id = NotesRunRecord.read(callFolder.appendingPathComponent(CallFile.run))?.sessionId
-            previous = CodexDrafts(call: callFolder).previous(schema: paths.schema, id: id)
+            previous = CodexDrafts(call: callFolder).previous(schema: paths.schema, id: savedRun?.sessionId)
         } else if let saved = CallFolderReader.decode(ClaudeAnswer.self, claudeCheckpoint), saved.sessionId == lastSessionId {
             previous = (saved.answer, saved.sessionId)
         } else {
@@ -325,6 +343,10 @@ public final class NotesRunner {
             log.write("le bozze non bastano: riscrivo la minuta")
         }
         sessionId = nil
+        if previous != nil || localPhase != nil {
+            localPhase = nil
+            writeRecord(.running, error: nil)
+        }
         guard let data = await writeMinute(request: request, environment: environment) else { return }
         await check(data, request: request, environment: environment)
     }
@@ -449,7 +471,7 @@ public final class NotesRunner {
         let project = CodexCommands.real(request.projectRoot)
         let skill = CodexCommands.real((paths.schema as NSString).deletingLastPathComponent)
         let account = CodexCommands.account(request.accountConfigDir)
-        let store = request.codexCredentialStore ?? .automatic(account: account)
+        let store = CodexCredentialStore.resolved(request.codexCredentialStore, account: account)
         var directory: ObjCBool = false
         guard files.fileExists(atPath: project, isDirectory: &directory), directory.boolValue else {
             fail(.projectFolderMissing(project), phase: .write, transcriptReady: true)
@@ -516,6 +538,7 @@ public final class NotesRunner {
         if let usage = stream.usage {
             log?.write("Codex · input \(usage.inputTokens) · cache \(usage.cachedInputTokens) · output \(usage.outputTokens) · ragionamento \(usage.reasoningOutputTokens ?? 0)")
         }
+        if stream.inconsistent { sessionId = nil }
         if let kind = stream.failure(cancelled: cancelled, missing: outcome.missing, status: outcome.status,
                                      stderr: outcome.stderr) {
             fail(kind, phase: tracker.current, transcriptReady: true)
@@ -552,6 +575,8 @@ public final class NotesRunner {
             fail(.minuteFailed, phase: .write, transcriptReady: true)
             return true
         }
+        localPhase = .verify
+        writeRecord(.running, error: nil)
         var output = ""
         let transcript = callFolder.appendingPathComponent(CallFile.transcriptSrt).path
         let outcome = await runProcess(
@@ -573,10 +598,14 @@ public final class NotesRunner {
         }
 
         state = .running(NotesProgress(phase: .place, startedAt: started))
+        localPhase = .place
+        writeRecord(.running, error: nil)
+        var placementEnvironment = environment
+        placementEnvironment["MEET_RECORDER_REQUIRE_PREPARED_OUTPUTS"] = "1"
         var placedOutput = ""
         let placed = await runProcess(
             "/usr/bin/env", [paths.python, paths.placeScript, callFolder.path], directory: request.projectRoot,
-            environment: environment
+            environment: placementEnvironment
         ) { placedOutput += $0 + "\n" }
         if cancelled {
             fail(.interrupted, phase: .place, transcriptReady: true)
@@ -668,6 +697,7 @@ public final class NotesRunner {
         case .codexNotFound: code = "codex_binary"
         case .codexLogin: code = "codex_login"
         case .codexIsolation: code = "codex_isolation"
+        case .placementFailed(PlaceOutput.preparationRequired): code = "preparation_required"
         case .usageLimit(let date): code = "usage_limit"; reset = date
         default: code = nil
         }
@@ -681,7 +711,8 @@ public final class NotesRunner {
         let record = NotesRunRecord(
             sessionId: sessionId ?? "", projectRoot: request.projectRoot, accountConfigDir: request.accountConfigDir,
             started: started, ended: ended, state: recordState, error: error, log: logURL.path, engine: request.engine,
-            codexCredentialStore: request.codexCredentialStore, failureCode: failureCode, resetsAt: resetsAt)
+            codexCredentialStore: request.codexCredentialStore, failureCode: failureCode, resetsAt: resetsAt,
+            localPhase: recordState == .done ? nil : localPhase)
         do { try record.write(to: callFolder.appendingPathComponent(CallFile.run)) } catch {
             log?.write("! notes-run.json non scritto: \(error)")
         }

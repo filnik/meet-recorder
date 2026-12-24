@@ -186,6 +186,17 @@ struct CommandTests {
             == "[Errno 1] Operation not permitted: '/c/notes-placed.json'")
     }
 
+    @Test(arguments: [
+        ("en", "The project destinations changed or are missing. Prepare the call again."),
+        ("it", "Le destinazioni nel progetto sono cambiate o mancano. Prepara di nuovo la call."),
+    ])
+    func changedProjectDestinationsHaveLocalizedRecovery(language: String, expected: String) {
+        let diagnostic = "place_notes: project destinations changed or are missing from prepared.json. Prepare the call again."
+        let reason = PlaceOutput.reason(diagnostic)
+        let displayed = L10n.$bundle.withValue(L10n.resources(for: language)) { PlaceOutput.displayReason(reason) }
+        #expect(displayed == expected)
+    }
+
     @Test func verifyOutputIsCounted() {
         let output = """
             MISSING  /p/m.md:12  Diciamo venerdì

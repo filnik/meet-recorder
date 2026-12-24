@@ -90,6 +90,17 @@ struct SetupModelCache: Sendable {
     /// Keep new files staged until the download finishes so cancellation can discard the whole transfer.
     @MainActor func download(progress: @escaping @Sendable (SetupDownloadProgress) -> Void) async throws -> Bool {
         try Task.checkCancellation()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let lock = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard lock >= 0 else { throw Self.posixError() }
+        defer { close(lock) }
+        // The directory lock survives suspension and is released even if this process exits.
+        while flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            if errno == EINTR { continue }
+            guard errno == EWOULDBLOCK else { throw Self.posixError() }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try Task.checkCancellation()
         removeStalePartFiles()
         let speechPartial = try await fetch(speech, progress: progress)
         defer { if let speechPartial { try? FileManager.default.removeItem(at: speechPartial) } }
@@ -127,7 +138,6 @@ struct SetupModelCache: Sendable {
         let destination = folder.appendingPathComponent(model.name)
         guard !valid(destination, for: model) else { return nil }
         let files = FileManager.default
-        try files.createDirectory(at: folder, withIntermediateDirectories: true)
         let partial = folder.appendingPathComponent(".\(model.name).\(UUID().uuidString).part")
         do {
             progress(SetupDownloadProgress(name: model.name))
@@ -146,9 +156,13 @@ struct SetupModelCache: Sendable {
     private func publish(_ partial: URL?, for model: Model) throws {
         let destination = folder.appendingPathComponent(model.name)
         if let partial, !valid(destination, for: model), rename(partial.path, destination.path) != 0 {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw Self.posixError()
         }
         guard valid(destination, for: model) else { throw URLError(.cannotDecodeContentData) }
+    }
+
+    private static func posixError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
     static func urlSessionTransfer(_ remote: URL, _ local: URL, _ progress: @escaping Progress) async throws {

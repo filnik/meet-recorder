@@ -47,6 +47,43 @@ struct SetupToolTests {
         #expect(tools.python == nil)
     }
 
+    @Test func aProbeReleasesPipesHeldByDescendantsAndKeepsItsLastLine() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        let marker = setup.scripts.appendingPathComponent("pipe-result")
+        try setup.script("probe", """
+        (
+            trap '' PIPE
+            sleep 3
+            if /bin/dd if=/dev/zero bs=1 count=1 2>/dev/null; then result=open; else result=closed; fi
+            echo "$result" > '\(marker.path)'
+        ) &
+        printf 'final line'
+        """)
+        let path = setup.scripts.appendingPathComponent("probe").path
+        let output = try await NotesExecutables.runProbe(path, [], ["PATH": "/usr/bin:/bin"])
+        #expect(output == "final line\n")
+        try await waitUntil(6) {
+            (try? String(contentsOf: marker, encoding: .utf8))?.hasSuffix("\n") == true
+        }
+        let result = try String(contentsOf: marker, encoding: .utf8)
+        #expect(result == "closed\n")
+    }
+
+    @Test func cancellingAProbeTerminatesItsChild() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.script("probe", "echo $$ > '\(setup.scripts.path)/probe.pid'; exec sleep 15")
+        let path = setup.scripts.appendingPathComponent("probe").path
+        let task = Task { try await NotesExecutables.runProbe(path, [], ["PATH": "/usr/bin:/bin"]) }
+        defer { task.cancel() }
+        try await waitUntil { setup.pid("probe.pid") != nil }
+        task.cancel()
+        let start = ContinuousClock.now
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(start.duration(to: .now) < .seconds(3))
+    }
+
     @Test func accountUsesItsOwnSkillDirectory() {
         let paths = NotesPaths.installed(accountConfigDir: "/test/.claude-work")
         #expect(paths.prepareScript == "/test/.claude-work/skills/call-notes/scripts/prepare.py")

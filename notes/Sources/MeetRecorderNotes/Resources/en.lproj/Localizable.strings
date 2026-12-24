@@ -47,6 +47,7 @@
 "open_transcript" = "Open transcript";
 "placement_failed" = "Minutes written. Saving to the project failed.";
 "play_from" = "Play from %@";
+"prepared_destinations_changed" = "The project destinations changed or are missing. Prepare the call again.";
 "project" = "Project";
 "project_folder_not_found" = "Project folder not found";
 "proposals" = "Proposals";

@@ -154,6 +154,41 @@ func deniedScreenSetupShowsTheReasonAndRecoveryAndKeepsTheFooterAtMinimumSize(la
 }
 
 @MainActor
+@Test(arguments: ["en", "it"], [DynamicTypeSize.large, .accessibility3])
+func projectsExposeTheirAccountInsideANarrowOffscreenLayout(language: String, typeSize: DynamicTypeSize) throws {
+    try L10n.$bundle.withValue(L10n.resources(for: language)) {
+        let settings = MockData.settings()
+        settings.projects = [ProjectSetting(name: "orbit-app", path: "~/Documents/projects/orbit-app",
+                                            accountConfigDir: "~/.codex/helios", engine: .codex)]
+        let model = SetupModel(state: SetupState(step: .projects))
+        model.codexAccountChecks["~/.codex/helios"] = .ready
+        let setup = SetupView(model: model, settings: settings, onAction: .ignore)
+        let preferences = SettingsView(model: settings, onAction: .ignore)
+        let size = CGSize(width: 400, height: 1100)
+        let setupText = try renderedText(setup.environment(\.dynamicTypeSize, typeSize), size: size, language: language)
+        let settingsText = try renderedText(preferences.environment(\.dynamicTypeSize, typeSize),
+                                            size: size, language: language)
+        for lines in [setupText, settingsText] {
+            let folder = try #require(lines.first { $0.0.contains("projects/orbit-app") }, "\(lines.map(\.0))")
+            let account = try #require(lines.first { $0.0.localizedCaseInsensitiveContains("helios") }, "\(lines.map(\.0))")
+            #expect(account.1.midY < folder.1.midY)
+            #expect(account.1.minX >= 0.04 && account.1.maxX <= 0.96)
+        }
+    }
+}
+
+@MainActor
+@Test func theProjectRemovalButtonTargetsItsOwnRow() {
+    let settings = MockData.settings()
+    let first = ProjectSetting(name: "orbit-app", path: "/tmp/orbit-app", accountConfigDir: nil)
+    let second = ProjectSetting(name: "orbit-app", path: "/tmp/helios", accountConfigDir: nil)
+    settings.projects = [first, second]
+    settings.selection = first.id
+    RemoveProjectButton(model: settings, project: second).action()
+    #expect(settings.projects.map(\.id) == [first.id])
+}
+
+@MainActor
 @Test func theSharedUpdateControlIsVisibleInSetupAndSettingsWithAnUpdaterAttached() throws {
     try L10n.$bundle.withValue(L10n.resources(for: "en")) {
         let model = MockData.settings()

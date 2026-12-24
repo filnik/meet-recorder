@@ -3,7 +3,7 @@
 ## Toolchain
 
 - macOS 15 or newer, Xcode 26 or newer (Swift 6.2). The manifests say `swift-tools-version: 6.0`, but the tests name functions in backticks, which needs Swift 6.2.
-- The root package fetches Sparkle 2 through SwiftPM. The UI and notes packages use Apple frameworks, and the skill's Python uses the standard library.
+- The root package fetches Sparkle 2.11.0 through SwiftPM. The UI and notes packages use Apple frameworks, and the skill's Python uses the standard library.
 
 If you work from inside a sandboxed agent (Claude Code's sandbox, for example), run SwiftPM, `security` and `codesign` outside the sandbox: they write outside the working folder or read the keychain.
 

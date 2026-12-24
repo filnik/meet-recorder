@@ -218,6 +218,10 @@ public final class SetupModel {
         settings.choices(for: engine).first { account($0, engine: engine) == .ready } ?? nil
     }
 
+    func readyAlternate(for engine: ProjectNotesEngine, in settings: SettingsModel) -> String? {
+        settings.choices(for: engine).compactMap { $0 }.first { account($0, engine: engine) == .ready }
+    }
+
     public func projectReady(_ project: ProjectSetting) -> Bool {
         !unavailableProjects.contains(project.id) && account(project.accountConfigDir, engine: project.engine) == .ready
     }

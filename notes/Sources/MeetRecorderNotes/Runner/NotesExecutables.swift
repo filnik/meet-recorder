@@ -32,6 +32,7 @@ public struct NotesExecutables: Sendable {
 
         func search(_ paths: [String]) async {
             for directory in paths where tried.insert(directory).inserted {
+                guard !Task.isCancelled else { return }
                 let claude = directory + "/claude"
                 let codex = directory + "/codex"
                 let whisper = directory + "/whisper-cli"
@@ -58,7 +59,7 @@ public struct NotesExecutables: Sendable {
 
         await search(paths)
         let missingEngine = (engine != .codex && result.claude == nil) || (engine != .claude && result.codex == nil)
-        guard missingEngine || result.whisper == nil || result.python == nil else { return result }
+        guard !Task.isCancelled, missingEngine || result.whisper == nil || result.python == nil else { return result }
         let shell = environment["SHELL"] ?? "/bin/zsh"
         do {
             // Login startup files may emit text. Consume only the PATH between the two markers.
@@ -84,17 +85,18 @@ public struct NotesExecutables: Sendable {
     private enum ProbeError: Error { case failed }
 
     public static func runProbe(_ executable: String, _ arguments: [String], _ environment: [String: String]) async throws -> String {
+        try Task.checkCancellation()
         let child = try ChildProcess.launch(executable: executable, arguments: arguments, environment: environment, directory: "/")
-        let timeout = Task {
-            try await Task.sleep(for: .seconds(4))
-            child.terminateTree()
+        let result = await child.probe(timeout: .seconds(4)) {
+            var output = ""
+            for await line in child.stdout { output += line + "\n" }
+            return (await child.exitStatus(), output)
         }
-        defer { timeout.cancel() }
-        var result = ""
-        for await line in child.stdout { result += line + "\n" }
-        guard await child.exitStatus() == 0 else { throw ProbeError.failed }
-        return result
+        try Task.checkCancellation()
+        guard result.0 == 0 else { throw ProbeError.failed }
+        return result.1
     }
+
 }
 
 public enum NotesLoginStatus: Sendable, Equatable {
@@ -102,6 +104,7 @@ public enum NotesLoginStatus: Sendable, Equatable {
 
     public static func probe(engine: NotesEngine, binary: String, directory: String?,
                              store: CodexCredentialStore? = nil) async -> Self {
+        guard !Task.isCancelled else { return .unavailable }
         let home = NSHomeDirectory()
         let account = CodexCommands.account(directory)
         var env = ["HOME": home, "PATH": CodexCommands.systemPath, "LANG": "en_US.UTF-8"]
@@ -114,7 +117,7 @@ public enum NotesLoginStatus: Sendable, Equatable {
             args = ["auth", "status", "--json"]
         case .codex:
             env["CODEX_HOME"] = account
-            args = ["login", "status", "-c", (store ?? .automatic(account: account)).override]
+            args = ["login", "status", "-c", CodexCredentialStore.resolved(store, account: account).override]
         }
         let cwd = FileManager.default.temporaryDirectory.appendingPathComponent("meet-login-\(UUID().uuidString)")
         guard (try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: false,
@@ -122,16 +125,14 @@ public enum NotesLoginStatus: Sendable, Equatable {
         defer { try? FileManager.default.removeItem(at: cwd) }
         guard let child = try? ChildProcess.launch(executable: binary, arguments: args, environment: env, directory: cwd.path)
         else { return .unavailable }
-        let timeout = Task {
-            try await Task.sleep(for: .seconds(5))
-            child.terminateTree()
+        return await child.probe(timeout: .seconds(5)) {
+            async let stdout = readStatus(child.stdout, engine: engine)
+            async let stderr = readStatus(child.stderr, engine: engine)
+            let status = await child.exitStatus()
+            let checks = await (stdout, stderr)
+            guard !Task.isCancelled else { return .unavailable }
+            return classify(engine: engine, exit: status, statusOutput: checks.0 ?? checks.1)
         }
-        defer { timeout.cancel() }
-        async let stdout = readStatus(child.stdout, engine: engine)
-        async let stderr = readStatus(child.stderr, engine: engine)
-        let status = await child.exitStatus()
-        let checks = await (stdout, stderr)
-        return classify(engine: engine, exit: status, statusOutput: checks.0 ?? checks.1)
     }
 
     private static func readStatus(_ stream: AsyncStream<String>, engine: NotesEngine) async -> Bool? {
@@ -156,5 +157,16 @@ public enum NotesLoginStatus: Sendable, Equatable {
         if exit == 0, engine == .codex || statusOutput == true { return .ready }
         if exit == 1, statusOutput == false { return .signedOut }
         return .unavailable
+    }
+}
+
+private extension ChildProcess {
+    func probe<T>(timeout: Duration, _ operation: () async -> T) async -> T {
+        let deadline = Task {
+            try await Task.sleep(for: timeout)
+            terminateTree()
+        }
+        defer { deadline.cancel() }
+        return await withTaskCancellationHandler(operation: operation, onCancel: { self.terminateTree() })
     }
 }

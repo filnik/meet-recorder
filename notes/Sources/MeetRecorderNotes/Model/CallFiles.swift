@@ -86,11 +86,13 @@ public struct NotesRunRecord: Sendable, Equatable {
     public var codexCredentialStore: CodexCredentialStore?
     public var failureCode: String?
     public var resetsAt: Date?
+    public var localPhase: NotesPhase?
 
     public init(
         sessionId: String, projectRoot: String, accountConfigDir: String?, started: Date, ended: Date?, state: State,
         error: String?, log: String, engine: NotesEngine = .claude,
-        codexCredentialStore: CodexCredentialStore? = nil, failureCode: String? = nil, resetsAt: Date? = nil
+        codexCredentialStore: CodexCredentialStore? = nil, failureCode: String? = nil, resetsAt: Date? = nil,
+        localPhase: NotesPhase? = nil
     ) {
         self.sessionId = sessionId
         self.projectRoot = projectRoot
@@ -104,6 +106,7 @@ public struct NotesRunRecord: Sendable, Equatable {
         self.codexCredentialStore = codexCredentialStore
         self.failureCode = failureCode
         self.resetsAt = resetsAt
+        self.localPhase = localPhase
     }
 
     var jsonObject: [String: Any] {
@@ -116,6 +119,8 @@ public struct NotesRunRecord: Sendable, Equatable {
         if let codexCredentialStore { object["codex_credential_store"] = codexCredentialStore.rawValue }
         if let failureCode { object["failure_code"] = failureCode }
         if let resetsAt { object["resets_at"] = NotesJSON.iso(resetsAt) }
+        if localPhase == .verify { object["local_phase"] = "verify" }
+        if localPhase == .place { object["local_phase"] = "place" }
         return object
     }
 
@@ -127,6 +132,11 @@ public struct NotesRunRecord: Sendable, Equatable {
             let started = (object["started"] as? String).flatMap(NotesJSON.date),
             let state = (object["state"] as? String).flatMap(State.init(rawValue:))
         else { return nil }
+        let localPhase: NotesPhase? = switch object["local_phase"] as? String {
+        case "verify": .verify
+        case "place": .place
+        default: nil
+        }
         return NotesRunRecord(
             sessionId: object["session_id"] as? String ?? "", projectRoot: object["project_root"] as? String ?? "",
             accountConfigDir: object["account_config_dir"] as? String, started: started,
@@ -135,7 +145,8 @@ public struct NotesRunRecord: Sendable, Equatable {
             engine: (object["notes_engine"] as? String).flatMap(NotesEngine.init(rawValue:)) ?? .claude,
             codexCredentialStore: (object["codex_credential_store"] as? String).flatMap(CodexCredentialStore.init(rawValue:)),
             failureCode: object["failure_code"] as? String,
-            resetsAt: (object["resets_at"] as? String).flatMap(NotesJSON.date))
+            resetsAt: (object["resets_at"] as? String).flatMap(NotesJSON.date),
+            localPhase: localPhase)
     }
 }
 

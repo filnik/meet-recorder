@@ -300,11 +300,14 @@ struct RunnerTests {
         #expect(setup.calls == ["claude", "verify"])
     }
 
-    @Test(arguments: [NotesPhase.verify, .place])
-    func retryAfterInterruptingAfterTheDraftsSkipsTheModel(phase: NotesPhase) async throws {
+    @Test(arguments: [NotesPhase.verify, .place], [false, true])
+    func retryAfterInterruptingAfterTheDraftsSkipsTheModel(phase: NotesPhase, reopen: Bool) async throws {
         let setup = try FakeSetup()
         defer { setup.remove() }
         try setup.claude()
+        let transcript = setup.folder.appendingPathComponent(CallFile.transcriptSrt)
+        try FileManager.default.createDirectory(at: transcript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: transcript)
         let delay = "echo waiting >> '\(setup.scripts.path)/calls.txt'; sleep 30"
         if phase == .verify {
             try setup.script("verify.sh", delay)
@@ -321,10 +324,86 @@ struct RunnerTests {
 
         try setup.script("verify.sh", "echo 'verifica: ok 3'; echo 'failed 0'")
         try setup.placeScript()
-        runner.retry()
-        try await waitUntil { if case .done = runner.state { return true } else { return false } }
+        let recovered = reopen ? try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)) : runner
+        #expect(failure(recovered)?.phase == phase)
+        recovered.retry()
+        try await waitUntil { if case .done = recovered.state { return true } else { return false } }
         #expect(setup.calls.filter { $0 == "claude" }.count == 1)
         #expect(setup.calls.last == "place")
+    }
+
+    @Test(arguments: [false, true])
+    func retryPreparesAgainWhenThePlacementPlanChanged(reopen: Bool) async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.claude()
+        let transcript = setup.folder.appendingPathComponent(CallFile.transcriptSrt)
+        try FileManager.default.createDirectory(at: transcript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: transcript)
+        try setup.script("prepare.sh", "echo prepare >> '\(setup.scripts.path)/calls.txt'; touch \"$1/prepared-again\"")
+        try setup.placeScript("""
+        if [ ! -f "$1/prepared-again" ]; then
+            echo 'place_notes: \(PlaceOutput.preparationRequired)' >&2
+            exit 1
+        fi
+        """)
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        await runner.run(.minuteOnly)
+        #expect(failure(runner)?.kind == .placementFailed(PlaceOutput.preparationRequired))
+        let recovered = reopen ? try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths)) : runner
+        #expect(failure(recovered)?.kind == .placementFailed(PlaceOutput.preparationRequired))
+        recovered.retry()
+        try await waitUntil { !recovered.isRunning && setup.calls.filter { $0 == "place" }.count == 2 }
+        guard case .done = recovered.state else {
+            Issue.record("Expected a complete run after preparing the updated destinations")
+            return
+        }
+        #expect(setup.calls == ["claude", "place", "prepare", "claude", "place"])
+    }
+
+    @Test func stoppingAResumeDuringToolDiscoveryPreservesTheLocalCheckpoint() async throws {
+        let setup = try FakeSetup()
+        defer { setup.remove() }
+        try setup.claude()
+        let transcript = setup.folder.appendingPathComponent(CallFile.transcriptSrt)
+        try FileManager.default.createDirectory(at: transcript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: transcript)
+        try setup.script("verify.sh", "echo verifying >> '\(setup.scripts.path)/calls.txt'; sleep 30")
+        let runner = NotesRunner(callFolder: setup.folder, paths: setup.paths, environment: ["PATH": "/usr/bin:/bin"])
+        let task = Task { await runner.run(.minuteOnly) }
+        defer { task.cancel() }
+        try await waitUntil { setup.calls.contains("verifying") }
+        runner.cancel()
+        await task.value
+        let first = try #require(NotesRunRecord.read(setup.folder.appendingPathComponent(CallFile.run)))
+        #expect(first.localPhase == .verify && !first.sessionId.isEmpty)
+
+        let interrupted = try #require(NotesRunner.restored(callFolder: setup.folder))
+        let (discovery, signal) = AsyncStream<Void>.makeStream()
+        var discovering = false
+        interrupted.findTools = { _, _, _ in
+            discovering = true
+            for await _ in discovery {}
+            return NotesExecutables()
+        }
+        defer {
+            interrupted.cancel()
+            signal.finish()
+        }
+        interrupted.retry()
+        try await waitUntil { discovering }
+        interrupted.cancel()
+        signal.finish()
+        try await waitUntil { !interrupted.isRunning }
+        #expect(failure(interrupted)?.phase == .verify)
+        let second = try #require(NotesRunRecord.read(setup.folder.appendingPathComponent(CallFile.run)))
+        #expect(second.localPhase == .verify && second.sessionId == first.sessionId)
+
+        try setup.script("verify.sh", "echo 'verifica: ok 3'; echo 'failed 0'")
+        let recovered = try #require(NotesRunner.restored(callFolder: setup.folder, paths: setup.paths))
+        recovered.retry()
+        try await waitUntil { if case .done = recovered.state { return true } else { return false } }
+        #expect(setup.calls == ["claude", "verifying", "place"])
     }
 
     @Test func riprovaOnAMinuteFailedBeforeThisVersionPlacesTheDraftsOfThatRunAndSkipsTheModel() async throws {

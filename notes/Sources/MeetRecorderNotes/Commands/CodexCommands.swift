@@ -16,12 +16,15 @@ public enum CodexCredentialStore: String, Codable, Sendable {
         FileManager.default.fileExists(atPath: account + "/auth.json") ? .file : .keyring
     }
 
+    public static func resolved(_ explicit: Self?, account: String) -> Self {
+        explicit ?? automatic(account: account)
+    }
+
     var override: String { "cli_auth_credentials_store=\"\(rawValue)\"" }
 }
 
 public enum CodexCommands {
     static let systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
-    static let draftNames = ["minute.md", "PROVENANCE.md", "product-updates.md"]
     static let disabled = ["apps", "plugins", "remote_plugin", "hooks", "browser_use", "computer_use",
                            "skill_mcp_dependency_install", "multi_agent", "multi_agent_v2", "shell_snapshot"]
     static let runtimeOptions = [
@@ -102,7 +105,7 @@ public enum CodexCommands {
         rules[project + "/.claude/secrets"] = "deny"
         rules[project + "/**/.env"] = "deny"
         for name in [CallFile.video, CallFile.whisperAudio] { rules[call + "/" + name] = "deny" }
-        for name in draftNames { rules[call + "/notes-draft/" + name] = "write" }
+        for name in DraftFiles.names { rules[call + "/notes-draft/" + name] = "write" }
         let filesystem = rules.keys.sorted().map { "\(quoted($0))=\(quoted(rules[$0]!))" }.joined(separator: ",")
         return "permissions.meet_notes={filesystem={\(filesystem)},network={enabled=false}}"
     }
@@ -140,13 +143,13 @@ public enum CodexCommands {
 
     public static func login(request: NotesRequest, binary: String? = nil) -> String {
         let home = account(request.accountConfigDir)
-        return login(account: home, store: request.codexCredentialStore ?? .automatic(account: home), binary: binary)
+        return login(account: home, store: CodexCredentialStore.resolved(request.codexCredentialStore, account: home), binary: binary)
     }
 
     public static func resume(request: NotesRequest, id: String, binary: String? = nil) -> String? {
         guard UUID(uuidString: id) != nil else { return nil }
         let account = account(request.accountConfigDir)
-        let store = request.codexCredentialStore ?? .automatic(account: account)
+        let store = CodexCredentialStore.resolved(request.codexCredentialStore, account: account)
         return shell(binary: binary ?? "codex", account: account, arguments: [
             "resume", "--cd", request.projectRoot, "-c", store.override, id,
             "Ripresa interattiva di Meet Recorder. Mostra le proposte e prepara il piano ticket se configurato. Attendi il mio sì esplicito, in questa chat, prima di applicare KB o ticket. Questo messaggio apre la revisione.",
@@ -171,7 +174,7 @@ public enum CodexCommands {
               let minute = outputs["minute"] as? String, real(minute).hasPrefix(project + "/"),
               real(call + "/notes-draft") == call + "/notes-draft" else { return nil }
         let keys = ["minute", "provenance", "proposals"]
-        guard zip(keys, draftNames).allSatisfy({ key, name in
+        guard zip(keys, DraftFiles.names).allSatisfy({ key, name in
             let path = call + "/notes-draft/" + name
             return drafts[key].map(real) == path && regularSingleLink(URL(fileURLWithPath: path))
         }) else { return nil }
@@ -187,7 +190,7 @@ public enum CodexCommands {
         guard canIsolate(project: project, call: call, skill: skill, account: account),
               let preparation = manualPreparation(call: call, project: project),
               let prompt = try? prompt(call: call, project: project, skill: skill, questions: preparation.questions) else { return nil }
-        let store = request.codexCredentialStore ?? .automatic(account: account)
+        let store = CodexCredentialStore.resolved(request.codexCredentialStore, account: account)
         let binary = binary ?? "codex"
         let preparedDigest = SHA256.hash(data: preparation.data).map { String(format: "%02x", $0) }.joined()
         let workspacePlaceholder = "/private/tmp/meet-recorder-\(preparedDigest)"
@@ -205,7 +208,7 @@ public enum CodexCommands {
                 unless Digest::SHA->new(256)->addfile($prepared)->hexdigest eq $digest;
         }
         die "Meet Recorder: invalid draft directory\\n" if -l "$call/notes-draft";
-        for my $name (qw(minute.md PROVENANCE.md product-updates.md)) {
+        for my $name (qw(\(DraftFiles.names.joined(separator: " ")))) {
             my @file = lstat("$call/notes-draft/$name");
             die "Meet Recorder: draft missing or invalid\\n" unless @file && -f _ && $file[3] == 1;
         }
@@ -247,7 +250,7 @@ public enum CodexCommands {
         Cartella della call: \(quoted(call)). Skill risolta: \(quoted(skill)).
         La fase prepare è già richiesta e il suo risultato atteso è \(quoted(call + "/prepared.json")).
         Usa percorsi assoluti. .claude/config/project.json è sotto la radice del progetto.
-        Scrivi in loco solo minute.md, PROVENANCE.md e, se serve, product-updates.md. I file sono già creati.
+        Scrivi in loco solo \(DraftFiles.minuteName), \(DraftFiles.provenanceName) e, se serve, \(DraftFiles.proposalsName). I file sono già creati.
         \(verifier)
         Salta il board e il piano ticket. Registra in PROVENANCE.md che sono rinviati alla ripresa interattiva
         perché nel run Codex l'accesso al board è disattivato. Metti tickets.items=[], contatori 0 e files.tickets=null.

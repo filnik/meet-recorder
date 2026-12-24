@@ -26,7 +26,7 @@ struct CodexDrafts {
         for file in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             try files.removeItem(at: file)
         }
-        for name in CodexCommands.draftNames {
+        for name in DraftFiles.names {
             let path = directory.appendingPathComponent(name).path
             let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
             guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
@@ -44,7 +44,7 @@ struct CodexDrafts {
               tickets.items.isEmpty, document.files.tickets == nil, !hasTickets else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        for name in CodexCommands.draftNames {
+        for name in DraftFiles.names {
             let file = directory.appendingPathComponent(name)
             guard CodexCommands.regularSingleLink(file) else { throw CocoaError(.fileReadCorruptFile) }
             if (try file.resourceValues(forKeys: [.fileSizeKey])).fileSize == 0 {
@@ -71,7 +71,7 @@ struct CodexDrafts {
 
     private func hashes() throws -> [String: String] {
         var hashes: [String: String] = [:]
-        for file in [result] + CodexCommands.draftNames.map({ directory.appendingPathComponent($0) }) {
+        for file in [result] + DraftFiles.names.map({ directory.appendingPathComponent($0) }) {
             if !FileManager.default.fileExists(atPath: file.path) { continue }
             guard CodexCommands.regularSingleLink(file) else { throw CocoaError(.fileReadCorruptFile) }
             hashes[file.lastPathComponent] = SHA256.hash(data: try Data(contentsOf: file)).description

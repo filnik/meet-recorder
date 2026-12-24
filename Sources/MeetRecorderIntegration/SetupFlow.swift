@@ -15,7 +15,16 @@ final class SetupFlow {
     private let screenGranted: @MainActor () -> Bool
     private var downloadTask: Task<Void, Never>?
     private var toolsTask: Task<Void, Never>?
+    private var checkedAccounts: ToolAccounts?
     private var toolsGeneration = 0
+
+    private struct ToolAccounts: Equatable {
+        var claude: Set<String?>
+        var codex: Set<String?>
+        var claudeAlternates: Set<String?>
+        var codexAlternates: Set<String?>
+        var stores: [String: String]
+    }
     private var refreshGeneration = 0
     private var isPresented = false
 
@@ -78,6 +87,7 @@ final class SetupFlow {
 
     func windowClosed() {
         isPresented = false
+        stopTools()
         cancelDownload()
     }
 
@@ -92,14 +102,27 @@ final class SetupFlow {
     }
 
     private func prepareStep(_ settings: SettingsModel) {
-        guard model.state.step.isNotesStep else { return }
-        checkTools(settings: settings)
+        guard model.state.step.isNotesStep else {
+            stopTools()
+            return
+        }
+        checkTools(settings: settings, force: false)
         if model.state.step == .tools, model.download == .missing { download() }
     }
 
     func projectsChanged(_ settings: SettingsModel) {
         guard isPresented, model.state.step.isNotesStep else { return }
-        checkTools(settings: settings)
+        checkTools(settings: settings, force: false)
+    }
+
+    var hasActiveDownload: Bool { downloadTask != nil }
+
+    func shutdown() async {
+        windowClosed()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while hasActiveDownload, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+        }
     }
 
     func cancelDownload() {
@@ -211,23 +234,40 @@ final class SetupFlow {
         shell?.closeSetup()
     }
 
-    private func checkTools(settings: SettingsModel) {
+    private func stopTools() {
         toolsGeneration += 1
-        let generation = toolsGeneration
         toolsTask?.cancel()
-        model.tools = Dictionary(uniqueKeysWithValues: SetupTool.allCases.map { ($0, .checking) })
-        model.accountChecks = [:]
-        model.codexAccountChecks = [:]
+        toolsTask = nil
+        checkedAccounts = nil
+    }
+
+    private func checkTools(settings: SettingsModel, force: Bool = true) {
         let projects = model.state.step == .projects ? settings.projects : []
         let claudeAccounts = Set([nil] + projects.filter { $0.engine == .claude }.map(\.accountConfigDir))
         let codexAccounts = Set([nil] + projects.filter { $0.engine == .codex }.map(\.accountConfigDir))
-        let stores = settings.codexStores
+        let claudeAlternates = Set(settings.choices(for: .claude)).subtracting(claudeAccounts)
+        let codexAlternates = Set(settings.choices(for: .codex)).subtracting(codexAccounts)
+        let relevantStoreKeys = Set(codexAccounts.union(codexAlternates).map { CodexCommands.account($0) })
+        let stores = settings.codexStores.filter { relevantStoreKeys.contains($0.key) }
+        let accounts = ToolAccounts(claude: claudeAccounts, codex: codexAccounts,
+                                    claudeAlternates: claudeAlternates, codexAlternates: codexAlternates, stores: stores)
+        if !force, accounts == checkedAccounts {
+            if model.state.step == .projects, toolsTask == nil { checkProjectsAndSkills(settings) }
+            return
+        }
+        stopTools()
+        checkedAccounts = accounts
+        let generation = toolsGeneration
+        model.tools = Dictionary(uniqueKeysWithValues: SetupTool.allCases.map { ($0, .checking) })
+        model.accountChecks = [:]
+        model.codexAccountChecks = [:]
         model.claudeLoginCommands = Dictionary(uniqueKeysWithValues: claudeAccounts.map { dir in
             (dir ?? "", dir.map { "CLAUDE_CONFIG_DIR=\(ClaudeCommands.configDirectoryShellValue($0)) claude" } ?? "claude")
         })
         model.codexLoginCommands = [:]
         toolsTask = Task {
             let findings = await findTools()
+            guard !Task.isCancelled else { return }
             let codexCheck: SetupCheck
             if let binary = findings.codex {
                 codexCheck = switch await CodexCommands.cliSupport(binary) {
@@ -239,8 +279,11 @@ final class SetupFlow {
                 codexCheck = findings.searchFailed ? .failed : .missing
             }
             let codexBinary = codexCheck == .ready ? findings.codex : nil
-            async let claude = Self.accounts(claudeAccounts, engine: .claude, binary: findings.claude)
-            async let codex = Self.accounts(codexAccounts, engine: .codex, binary: codexBinary, stores: stores)
+            guard !Task.isCancelled else { return }
+            async let claude = Self.accounts(claudeAccounts, alternates: claudeAlternates,
+                                             engine: .claude, binary: findings.claude)
+            async let codex = Self.accounts(codexAccounts, alternates: codexAlternates,
+                                            engine: .codex, binary: codexBinary, stores: stores)
             let checks = await (claude, codex)
             guard generation == toolsGeneration, !Task.isCancelled else { return }
             model.tools[.claude] = check(found: findings.claude, failed: findings.searchFailed)
@@ -251,7 +294,7 @@ final class SetupFlow {
                                  .whisper: findings.whisper, .python: findings.python].compactMapValues { $0 }
             model.codexLoginCommands = Dictionary(uniqueKeysWithValues: codexAccounts.map { dir in
                 let path = CodexCommands.account(dir)
-                let store = stores[path].flatMap(CodexCredentialStore.init(rawValue:)) ?? .automatic(account: path)
+                let store = CodexCredentialStore.resolved(stores[path].flatMap(CodexCredentialStore.init(rawValue:)), account: path)
                 return (dir ?? "", CodexCommands.login(account: path, store: store, binary: findings.codex))
             })
             model.accountChecks = checks.0
@@ -263,8 +306,19 @@ final class SetupFlow {
         }
     }
 
-    private static func accounts(_ directories: Set<String?>, engine: NotesEngine, binary: String?,
-                                 stores: [String: String] = [:]) async -> [String: SetupCheck] {
+    private static func accounts(_ directories: Set<String?>, alternates: Set<String?>,
+                                 engine: NotesEngine, binary: String?, stores: [String: String] = [:]) async -> [String: SetupCheck] {
+        var checks = await probeAccounts(directories, engine: engine, binary: binary, stores: stores)
+        if checks[""] != .ready, binary != nil, !Task.isCancelled {
+            for (key, status) in await probeAccounts(alternates, engine: engine, binary: binary, stores: stores) {
+                checks[key] = status
+            }
+        }
+        return checks
+    }
+
+    private static func probeAccounts(_ directories: Set<String?>, engine: NotesEngine, binary: String?,
+                                      stores: [String: String]) async -> [String: SetupCheck] {
         await withTaskGroup(of: (String, SetupCheck).self, returning: [String: SetupCheck].self) { group in
             for directory in directories {
                 group.addTask {

@@ -42,3 +42,6 @@ jobs:
 
       - name: call-notes skill tests
         run: python3 -m unittest discover -s skill/call-notes/tests
+
+      - name: Release check tests
+        run: python3 -m unittest discover -s scripts/tests

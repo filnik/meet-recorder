@@ -112,15 +112,20 @@ public final class AppCoordinator {
     /// The "Call rilevata" notification, taken down on an answer or when the call ends.
     var askNotificationID: String?
 
-    public init(
+    public convenience init(
         log: EventLog = .shared, root: URL = MeetRecorderCore.Settings.meetRoot, defaults: UserDefaults = .standard,
         projectsFile: URL = MeetRecorderCore.Settings.projectsFile, loginItem: LoginItemModel? = nil
     ) {
+        self.init(log: log, root: root, defaults: defaults, projectsFile: projectsFile,
+                  setupFlow: SetupFlow(defaults: defaults, loginItem: loginItem))
+    }
+
+    init(log: EventLog, root: URL, defaults: UserDefaults, projectsFile: URL, setupFlow: SetupFlow) {
         self.log = log
         self.root = root
         self.defaults = defaults
         self.projectsFile = projectsFile
-        setupFlow = SetupFlow(defaults: defaults, loginItem: loginItem)
+        self.setupFlow = setupFlow
         controller = RecordingController(root: root, log: log, memory: MeetingMemory(defaults: defaults))
         settings = Self.settingsModel(defaults, projectsFile: projectsFile)
         menu = MenuModel()
@@ -182,10 +187,11 @@ public final class AppCoordinator {
     public func shutdown() async {
         loop?.cancel()
         setupMonitor?.cancel()
-        setupFlow.cancelDownload()
         for runner in runners.values where runner.isRunning { runner.cancel() }
         hotKeys.unregisterAll()
+        async let setupShutdown: Void = setupFlow.shutdown()
         await controller.shutdown()
+        await setupShutdown
         // The refresh loop that takes it down at the end of a recording is already cancelled.
         for id in [startNotificationID, askNotificationID].compactMap(\.self) { shell?.removeNotification(id: id) }
         startNotificationID = nil
@@ -194,7 +200,7 @@ public final class AppCoordinator {
 
     public var needsShutdown: Bool {
         controller.status != .idle && controller.status != .waiting || controller.isStarting
-            || runners.values.contains { $0.isRunning }
+            || runners.values.contains { $0.isRunning } || setupFlow.hasActiveDownload
     }
 
     public func popoverWillOpen() {

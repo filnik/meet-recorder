@@ -118,9 +118,8 @@ public enum CallLibrary {
     public static func notesRequest(project: ProjectOption, questions: [String], now: Date) -> NotesRequest {
         let engine = NotesEngine(rawValue: project.engine.rawValue) ?? .claude
         let account = engine == .codex ? CodexCommands.account(project.accountConfigDir) : project.accountConfigDir.map(expand)
-        let store = account.flatMap { directory in
-            engine == .codex ? project.codexStore.flatMap(CodexCredentialStore.init(rawValue:)) ??
-                .automatic(account: directory) : nil
+        let store: CodexCredentialStore? = account.flatMap { directory in
+            engine == .codex ? .resolved(project.codexStore.flatMap(CodexCredentialStore.init(rawValue:)), account: directory) : nil
         }
         let model = project.codexModel.trimmingCharacters(in: .whitespacesAndNewlines)
         return NotesRequest(

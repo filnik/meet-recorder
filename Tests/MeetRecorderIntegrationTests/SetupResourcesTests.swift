@@ -72,6 +72,78 @@ struct SetupResourcesTests {
     }
 
     @MainActor
+    @Test func aDiscoveredSignedInAccountIsReadyBeforeAddingTheFirstProject() async throws {
+        try await inTempDirectory { root in
+            let suite = "SetupResourcesTests.\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(try JSONEncoder().encode(SetupState(step: .tools)), forKey: "setupCheckpoint")
+            let alternate = root.appendingPathComponent(".claude-demo").path
+            let claude = root.appendingPathComponent(".local/bin/claude")
+            try FileManager.default.createDirectory(at: claude.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try """
+            #!/bin/sh
+            if [ -n "$CLAUDE_CONFIG_DIR" ]; then
+                echo '{"loggedIn":true}'
+            else
+                echo '{"loggedIn":false}'
+                exit 1
+            fi
+            """.write(to: claude, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: claude.path)
+            let cache = SetupModelCache(home: root, environment: [:]) { _, _, _ in
+                throw URLError(.notConnectedToInternet)
+            }
+            let flow = SetupFlow(defaults: defaults, cache: cache, findTools: {
+                await NotesExecutables.find(home: root.path, environment: [:], engine: .claude,
+                    isExecutable: { $0 == claude.path }, run: { _, _, _ in "" })
+            })
+            let settings = SettingsModel(projects: [], accountChoices: [nil, alternate],
+                                         defaultSaveFolder: root.path, quarantineDays: 7)
+            flow.reopen(settings: settings, shell: RecordingShell())
+            let deadline = ContinuousClock.now + .seconds(5)
+            while flow.model.account(alternate) == .checking, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(flow.model.account(nil) == .missing)
+            #expect(flow.model.preferredEngine == .claude)
+            #expect(flow.model.readyAccount(for: .claude, in: settings) == alternate)
+        }
+    }
+
+    @MainActor
+    @Test func projectTextEditsDoNotRestartToolChecksAndClosingCancelsThem() async throws {
+        let suite = "SetupResourcesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try JSONEncoder().encode(SetupState(step: .projects)), forKey: "setupCheckpoint")
+        let (events, updates) = AsyncStream<String>.makeStream()
+        var iterator = events.makeAsyncIterator()
+        var lookups = 0
+        defer { updates.finish() }
+        let flow = SetupFlow(defaults: defaults, findTools: {
+            lookups += 1
+            updates.yield("started")
+            do { try await Task.sleep(for: .seconds(5)) } catch { updates.yield("cancelled") }
+            updates.finish()
+            return await NotesExecutables.find(home: "/test", environment: [:], isExecutable: { _ in false },
+                                               run: { _, _, _ in "" })
+        })
+        let settings = MockData.settings()
+        let shell = RecordingShell()
+        flow.reopen(settings: settings, shell: shell)
+        #expect(await iterator.next() == "started")
+        settings.projects[0].name = "orbit-app"
+        flow.projectsChanged(settings)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(lookups == 1)
+        flow.windowClosed()
+        #expect(await iterator.next() == "cancelled")
+        #expect(await iterator.next() == nil)
+        #expect(lookups == 1)
+    }
+
+    @MainActor
     @Test(arguments: ["0.177.0", "0.178.0", "unknown"])
     func codexVersionControlsAccountCheckAndNext(version: String) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -480,6 +552,79 @@ struct SetupResourcesTests {
             }
             #expect(FileManager.default.fileExists(atPath: nested.appendingPathComponent(stale[0]).path))
             #expect(FileManager.default.fileExists(atPath: directory.path))
+        }
+    }
+
+    @Test func aSecondDownloadCannotRemoveTheFirstDownloadsStagedSpeech() async throws {
+        try await inTempDirectory { root in
+            let (events, reachedVAD) = AsyncStream<Void>.makeStream()
+            let (gate, releaseVAD) = AsyncStream<Void>.makeStream()
+            defer { releaseVAD.finish() }
+            let first = SetupModelCache(home: root, environment: [:]) { remote, local, _ in
+                let vad = remote.lastPathComponent.contains("silero")
+                try writeModel(to: local, size: vad ? 100_000 : 100_000_000)
+                if vad {
+                    reachedVAD.yield(())
+                    var iterator = gate.makeAsyncIterator()
+                    _ = await iterator.next()
+                }
+            }
+            let second = SetupModelCache(home: root, environment: [:]) { _, _, _ in
+                Issue.record("The second download should reuse the first one's models")
+                throw URLError(.cannotLoadFromNetwork)
+            }
+            let downloading = Task {
+                defer { reachedVAD.finish() }
+                return try await first.download { _ in }
+            }
+            defer { downloading.cancel() }
+            try #require(await transferStarted(events))
+            let competing = Task { try await second.download { _ in } }
+            defer { competing.cancel() }
+            try await Task.sleep(for: .milliseconds(150))
+            let parts = try FileManager.default.contentsOfDirectory(atPath: first.folder.path)
+            #expect(parts.contains { $0.hasPrefix(".\(SetupDownloadState.speechFile).") && $0.hasSuffix(".part") })
+            releaseVAD.yield(())
+            #expect(try await downloading.value)
+            #expect(try await competing.value)
+            #expect(first.speechIsReady && first.vadIsReady)
+        }
+    }
+
+    @MainActor
+    @Test func shutdownWaitsForCancellationToRemoveTheStagedModels() async throws {
+        try await inTempDirectory { root in
+            let suite = "SetupResourcesTests.\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(try JSONEncoder().encode(SetupState(step: .tools)), forKey: "setupCheckpoint")
+            let (events, reachedVAD) = AsyncStream<Void>.makeStream()
+            defer { reachedVAD.finish() }
+            let cache = SetupModelCache(home: root, environment: [:]) { remote, local, _ in
+                let vad = remote.lastPathComponent.contains("silero")
+                try writeModel(to: local, size: vad ? 100_000 : 100_000_000)
+                if vad {
+                    reachedVAD.yield(())
+                    try await Task.sleep(for: .seconds(10))
+                }
+            }
+            let flow = SetupFlow(defaults: defaults, cache: cache, skill: SetupSkill(source: nil, home: root), findTools: {
+                await NotesExecutables.find(home: root.path, environment: [:], isExecutable: { _ in false },
+                                            run: { _, _, _ in "" })
+            })
+            let log = EventLog(directory: root.appendingPathComponent("logs"))
+            let coordinator = AppCoordinator(log: log, root: root, defaults: defaults,
+                                             projectsFile: root.appendingPathComponent("projects.json"), setupFlow: flow)
+            let idleNeedsShutdown = coordinator.needsShutdown
+            #expect(!idleNeedsShutdown)
+            coordinator.handle(.setup(.download))
+            try #require(await transferStarted(events))
+            let downloadNeedsShutdown = coordinator.needsShutdown
+            #expect(downloadNeedsShutdown)
+            await coordinator.shutdown()
+            let finishedNeedsShutdown = coordinator.needsShutdown
+            #expect(!finishedNeedsShutdown)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: cache.folder.path).isEmpty)
         }
     }
 

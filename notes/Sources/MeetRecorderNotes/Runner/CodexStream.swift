@@ -24,6 +24,7 @@ struct CodexStream {
     }
 
     private(set) var id: String?
+    private(set) var inconsistent = false
     private(set) var completed = false
     private(set) var usage: Usage?
     private(set) var failed = false
@@ -34,9 +35,16 @@ struct CodexStream {
         guard let event = try? NotesJSON.decoder.decode(Event.self, from: Data(line.utf8)) else { return nil }
         switch event.type {
         case "thread.started":
-            if let value = event.threadId, UUID(uuidString: value) != nil { id = value }
+            if let value = event.threadId, let thread = UUID(uuidString: value),
+               id == nil || id.flatMap(UUID.init(uuidString:)) == thread {
+                if id == nil { id = value }
+            } else {
+                inconsistent = true
+            }
+        case "turn.started":
+            completed = false
         case "turn.completed":
-            completed = true
+            completed = id != nil
             usage = event.usage
         case "turn.failed":
             failed = true
@@ -62,7 +70,8 @@ struct CodexStream {
         if forbiddenTool { return .codexIsolation }
         if [129, 130, 137, 143].contains(status) { return .interrupted }
         if missing { return .codexNotFound }
-        if status == 0, completed, !failed { return nil }
+        if inconsistent { return .minuteFailed }
+        if status == 0, id != nil, completed, !failed { return nil }
         let details = diagnostic + "\n" + stderr
         let text = details.lowercased()
         if text.contains("usage limit") || text.contains("rate limit") || text.contains("429 too many requests") {

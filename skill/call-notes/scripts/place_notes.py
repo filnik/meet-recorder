@@ -143,12 +143,18 @@ def place(folder):
     try:
         request = prepare.load(folder / "notes-request.json") or {}
         meta = prepare.load(folder / "meta.json") or {}
-        outputs = prepare.planned_outputs(folder, request, meta)
+        root = request.get("project_root")
+        root_real = os.path.realpath(root) if root else None
+        outputs = prepare.planned_outputs(folder, {**request, "project_root": root_real}, meta)
+        prepared = prepare.load(folder / "prepared.json")
     except prepare.PrepareError as e:
         raise PlaceError(str(e))
     if outputs is None:
         raise PlaceError("notes-request.json has no project_root that exists")
-    root_real = os.path.realpath(request["project_root"])
+    if prepared is not None or os.environ.get("MEET_RECORDER_REQUIRE_PREPARED_OUTPUTS") == "1":
+        saved = prepared.get("outputs") if isinstance(prepared, dict) else None
+        if not isinstance(saved, dict) or any(saved.get(key) != path for key, path in outputs.items()):
+            raise PlaceError("project destinations changed or are missing from prepared.json. Prepare the call again.")
     drafts_dir = folder / prepare.DRAFTS_DIR
     record_file = folder / RECORD
     placed_before = read_record(record_file)

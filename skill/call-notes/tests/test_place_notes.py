@@ -262,6 +262,29 @@ class PlaceNotes(unittest.TestCase):
         self.assertEqual(self.run_place()[0], 0)
         self.assertTrue((self.folder / "notes-placed.json").exists())
 
+    def test_retargeted_project_link_is_rejected_before_writing(self):
+        alias = self.dir / "project-alias"
+        alias.symlink_to(self.project, target_is_directory=True)
+        request = {"project_root": str(alias)}
+        self.request(request)
+        spec = importlib.util.spec_from_file_location("place_notes_under_test", PLACE)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        meta = json.loads((self.folder / "meta.json").read_text())
+        plan = module.prepare.planned_outputs(self.folder, request, meta)
+        (self.folder / "prepared.json").write_text(json.dumps({"outputs": plan}))
+        self.assertEqual(self.run_place()[0], 0)
+        record = (self.folder / "notes-placed.json").read_bytes()
+        other = self.dir / "orbit-app"
+        other.mkdir()
+        alias.unlink()
+        alias.symlink_to(other, target_is_directory=True)
+        code, _, err = self.run_place()
+        self.assertEqual(code, 1)
+        self.assertIn("Prepare the call again", err)
+        self.assertEqual(list(other.iterdir()), [])
+        self.assertEqual((self.folder / "notes-placed.json").read_bytes(), record)
+
     def test_an_edit_after_preflight_keeps_the_edit_and_rolls_back_earlier_replacements(self):
         self.assertEqual(self.run_place()[0], 0)
         record = (self.folder / "notes-placed.json").read_text()

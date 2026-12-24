@@ -47,6 +47,7 @@
 "open_transcript" = "Apri trascrizione";
 "placement_failed" = "Minuta scritta, non ancora nel progetto.";
 "play_from" = "Riproduci da %@";
+"prepared_destinations_changed" = "Le destinazioni nel progetto sono cambiate o mancano. Prepara di nuovo la call.";
 "project" = "Progetto";
 "project_folder_not_found" = "Cartella del progetto non trovata";
 "proposals" = "Proposte";

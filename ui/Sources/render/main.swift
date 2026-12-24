@@ -405,6 +405,28 @@ render("pill-marker") {
 // MARK: Windows
 
 render("settings") { WindowScene(title: L10n.text("settings")) { SettingsView(model: MockData.settings(), onAction: ignore) } }
+render("settings-narrow") {
+    WindowScene(title: L10n.text("settings")) {
+        let settings = MockData.settings()
+        settings.projects = [ProjectSetting(name: "orbit-app", path: "~/Documents/projects/orbit-app",
+                                            accountConfigDir: "~/.codex/helios", engine: .codex)]
+        return SettingsView(model: settings, onAction: ignore)
+            .environment(\.dynamicTypeSize, .accessibility3)
+            .frame(width: 400)
+    }
+}
+render("setup-projects-narrow") {
+    WindowScene(title: "Meet Recorder") {
+        let settings = MockData.settings()
+        settings.projects = [ProjectSetting(name: "orbit-app", path: "~/Documents/projects/orbit-app",
+                                            accountConfigDir: "~/.claude-demo")]
+        let model = SetupModel(state: SetupState(step: .projects))
+        model.accountChecks["~/.claude-demo"] = .ready
+        return SetupView(model: model, settings: settings, onAction: ignore)
+            .environment(\.dynamicTypeSize, .accessibility3)
+            .frame(width: 400, height: 600)
+    }
+}
 render("settings-discreet") {
     WindowScene(title: L10n.text("settings")) {
         SettingsView(model: MockData.settings(recordingMode: .discreet, autoClose: false, rememberedMeetings: []), onAction: ignore)
@@ -450,7 +472,7 @@ render("settings-remembered-many") {
 @MainActor private func setupFrame(
     _ name: String, _ step: SetupStep, notes: Bool = true, large: Bool = false,
     login: LoginItemStatus = .enabled, loginError: Bool = false,
-    loginItemChoice: Bool? = nil, hasUpdater: Bool = true,
+    loginItemChoice: Bool? = nil, hasUpdater: Bool = true, size: CGSize? = nil,
     configure: (SetupModel, SettingsModel) -> Void = { _, _ in }
 ) {
     render("setup-\(name)") {
@@ -479,6 +501,7 @@ render("settings-remembered-many") {
             configure(model, settings)
             return SetupView(model: model, settings: settings, loginItem: loginItem, onAction: ignore)
                 .environment(\.dynamicTypeSize, large ? .accessibility3 : .large)
+                .frame(width: size?.width, height: size?.height)
         }
     }
 }
@@ -492,6 +515,12 @@ for (step, key, kind) in [(SetupStep.screen, "screen", PermissionKind.screenReco
         model.permissions[kind] = .granted
     }
 }
+for (step, key) in [(SetupStep.screen, "screen"), (.microphone, "mic"), (.notifications, "notif"),
+                    (.tools, "tools"), (.projects, "projects"), (.preferences, "preferences")] {
+    setupFrame("minimum-width-\(key)", step, size: CGSize(width: SetupView.minimumSize.width, height: 800))
+}
+setupFrame("minimum-projects", .projects, size: SetupView.minimumSize)
+
 setupFrame("screen-relaunch", .screen) { model, _ in
     model.permissions[.screenRecording] = .denied
     model.state.requireRestart(true)

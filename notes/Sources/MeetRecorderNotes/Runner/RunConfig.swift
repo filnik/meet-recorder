@@ -194,6 +194,10 @@ public enum RunCommand {
 
 /// The drafts the model writes in `<call folder>/notes-draft/` (docs/contracts.md).
 public struct DraftFiles: Sendable, Equatable {
+    static let minuteName = "minute.md"
+    static let provenanceName = "PROVENANCE.md"
+    static let proposalsName = "product-updates.md"
+    static let names = [minuteName, provenanceName, proposalsName]
     public var minute: String
     public var provenance: String
     /// nil when the knowledge-base branch wrote no proposals.
@@ -201,9 +205,9 @@ public struct DraftFiles: Sendable, Equatable {
 
     public init(callFolder: URL) {
         let folder = callFolder.appendingPathComponent("notes-draft", isDirectory: true)
-        minute = folder.appendingPathComponent("minute.md").path
-        provenance = folder.appendingPathComponent("PROVENANCE.md").path
-        let proposals = folder.appendingPathComponent("product-updates.md").path
+        minute = folder.appendingPathComponent(Self.minuteName).path
+        provenance = folder.appendingPathComponent(Self.provenanceName).path
+        let proposals = folder.appendingPathComponent(Self.proposalsName).path
         self.proposals = FileManager.default.fileExists(atPath: proposals) ? proposals : nil
     }
 
@@ -217,6 +221,7 @@ public struct DraftFiles: Sendable, Equatable {
 
 /// What `place_notes.py` prints: `{"files":{…},"placed":[…]}` on success, one `place_notes: …` line on stderr otherwise.
 public enum PlaceOutput {
+    static let preparationRequired = "project destinations changed or are missing from prepared.json. Prepare the call again."
     /// The `files` object, with the project paths, or nil when stdout is not that JSON.
     public static func files(_ stdout: String) -> [String: Any]? {
         guard let object = try? JSONSerialization.jsonObject(with: Data(stdout.utf8)) as? [String: Any],
@@ -240,6 +245,9 @@ public enum PlaceOutput {
     }
 
     static func displayReason(_ reason: String) -> String {
+        if reason == preparationRequired {
+            return L10n.text("prepared_destinations_changed")
+        }
         guard reason.hasPrefix(conflictPrefix), reason.hasSuffix(conflictSuffix) else { return reason }
         let name = String(reason.dropFirst(conflictPrefix.count).dropLast(conflictSuffix.count))
         return L10n.format("edited_file_conflict", name)

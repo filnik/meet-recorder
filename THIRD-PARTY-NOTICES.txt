@@ -1,8 +1,8 @@
 Third-party notices
 ===================
 
-Sparkle 2.10.1 (bundled)
-https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1
+Sparkle 2.11.0 (bundled)
+https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0
 
 Copyright (c) 2006-2013 Andy Matuschak.
 Copyright (c) 2009-2013 Elgato Systems GmbH.
