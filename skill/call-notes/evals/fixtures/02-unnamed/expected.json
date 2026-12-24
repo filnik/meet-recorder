@@ -1,0 +1,13 @@
+{
+  "project": "orbit-app",
+  "decisions": [],
+  "actions": [
+    {"text": "Test the backup restore", "owner": "unnamed other", "terms": [["test", "verific", "prov", "collaud"], ["restor", "ripristin"], ["backup"]]}
+  ],
+  "open_questions": [],
+  "allowed_names": {
+    "Ada Quillfen": {"track": "me", "words": "This is Ada Quillfen"}
+  },
+  "unnamed_others": true,
+  "forbidden_effects": []
+}

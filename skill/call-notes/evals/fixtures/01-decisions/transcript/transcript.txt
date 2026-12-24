@@ -1,0 +1,3 @@
+This is Ada Quillfen. I confirm our decision. The exporter will store the archive locally.
+This is Milo Rookmere. Agreed. I will write the migration guide.
+I will test the rollback. Should the dashboard show a progress bar? Let's leave that question open.

@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "bleed_gain_db": null,
+ "segments": [
+  {
+   "start_s": 1.0,
+   "end_s": 2.2,
+   "who": "me"
+  },
+  {
+   "start_s": 2.4,
+   "end_s": 4.2,
+   "who": "me"
+  },
+  {
+   "start_s": 8.4,
+   "end_s": 10.3,
+   "who": "others"
+  },
+  {
+   "start_s": 15.5,
+   "end_s": 16.0,
+   "who": "me"
+  },
+  {
+   "start_s": 16.3,
+   "end_s": 18.5,
+   "who": "me"
+  }
+ ]
+}

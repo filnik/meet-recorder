@@ -11,6 +11,7 @@ let package = Package(
     targets: [
         .target(name: "MeetRecorderNotes", resources: [.process("Resources")]),
         .executableTarget(name: "render", dependencies: ["MeetRecorderNotes"]),
+        .executableTarget(name: "CallNotesEval", dependencies: ["MeetRecorderNotes"]),
         .testTarget(
             name: "MeetRecorderNotesTests", dependencies: ["MeetRecorderNotes"], resources: [.copy("Fixtures")]),
     ]

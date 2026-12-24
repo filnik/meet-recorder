@@ -22,5 +22,6 @@ Meet Recorder follows your preferred language in macOS and supports English and 
 - [Architecture](developer/architecture.md): the packages, the core types, the flow of one call, the notes runner.
 - [Logs and debugging](developer/debugging.md): the event log, why detection did not trigger, the notes log.
 - [Contracts between the parts](contracts.md): the call folder files, the notes pipeline and the notes schema.
+- [Call-notes evaluations](developer/evals.md) covers synthetic calls, checks and headless model runs.
 - [The call-notes skill](../skill/call-notes/README.md): what the skill does, its files, the whisper models and `run.local.json`.
 - [Contributing](../CONTRIBUTING.md): pull requests, code style and the tests CI runs.

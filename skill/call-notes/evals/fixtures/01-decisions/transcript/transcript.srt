@@ -1,0 +1,11 @@
+1
+00:00:00,990 --> 00:00:06,070
+ This is Ada Quillfen. I confirm our decision. The exporter will store the archive locally.
+
+2
+00:00:07,440 --> 00:00:11,500
+ This is Milo Rookmere. Agreed. I will write the migration guide.
+
+3
+00:00:11,500 --> 00:00:18,130
+ I will test the rollback. Should the dashboard show a progress bar? Let's leave that question open.

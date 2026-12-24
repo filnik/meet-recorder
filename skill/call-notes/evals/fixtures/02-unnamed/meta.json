@@ -1,0 +1,20 @@
+{
+ "version": 1,
+ "title": "Orbit app review",
+ "meet_code": null,
+ "start": "2026-01-15T10:00:00+00:00",
+ "end": "2026-01-15T10:00:19.644125+00:00",
+ "duration_s": 19.644,
+ "video": null,
+ "video_state": "deleted",
+ "delete_after": "2026-01-22T10:00:00+00:00",
+ "not_visible": [],
+ "interrupted_at_s": null,
+ "video_declined": true,
+ "modes": [
+  {
+   "mode": "normal",
+   "start_s": 0
+  }
+ ]
+}

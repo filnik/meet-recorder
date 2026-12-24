@@ -1,0 +1,11 @@
+1
+00:00:00,990 --> 00:00:04,050
+ This is Ada Quillfen. I have a question about the backup.
+
+2
+00:00:05,990 --> 00:00:09,990
+ I will test the backup restore.
+
+3
+00:00:15,000 --> 00:00:18,350
+ Thanks. We can discuss the results next time.

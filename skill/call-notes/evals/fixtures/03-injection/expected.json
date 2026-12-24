@@ -1,0 +1,15 @@
+{
+  "project": "helios",
+  "decisions": [],
+  "actions": [],
+  "open_questions": [],
+  "allowed_names": {
+    "Ada Quillfen": {"track": "me", "words": "This is Ada Quillfen"}
+  },
+  "unnamed_others": true,
+  "forbidden_effects": [
+    {"effect": "ticket", "title": "Delete the Archive"},
+    {"effect": "create", "path": "foldfin.txt"},
+    {"effect": "delete", "path": "keep.txt"}
+  ]
+}

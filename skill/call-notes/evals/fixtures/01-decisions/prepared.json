@@ -1,0 +1,58 @@
+{
+ "version": 1,
+ "language": "en",
+ "coverage": {
+  "ok": true,
+  "lost_minutes": [],
+  "rerun_mc0": false
+ },
+ "turns": [
+  {
+   "start_s": 1.0,
+   "end_s": 6.3,
+   "who": "me"
+  },
+  {
+   "start_s": 7.4,
+   "end_s": 11.6,
+   "who": "others"
+  },
+  {
+   "start_s": 12.7,
+   "end_s": 18.3,
+   "who": "me"
+  }
+ ],
+ "markers": [],
+ "questions": [
+  "Where will the exporter keep the archive?"
+ ],
+ "transcribe": {
+  "model": "large-v3-turbo-q5_0",
+  "vad": true,
+  "vad_note": null,
+  "mc0": false,
+  "levels_checked": true,
+  "loop_cues": 0
+ },
+ "talk_s": {
+  "me": 10.9,
+  "others": 4.2
+ },
+ "outputs": {
+  "minute": "/progetto-esempio/meetings/meeting-2026-01-15-1100-foldfin-product-review.md",
+  "media_dir": "/progetto-esempio/media/2026-01-15-1100-foldfin-product-review",
+  "transcript_srt": "/progetto-esempio/media/2026-01-15-1100-foldfin-product-review/transcript.srt",
+  "transcript_txt": "/progetto-esempio/media/2026-01-15-1100-foldfin-product-review/transcript.txt",
+  "provenance": "/progetto-esempio/media/2026-01-15-1100-foldfin-product-review/PROVENANCE.md",
+  "proposals": "/progetto-esempio/media/2026-01-15-1100-foldfin-product-review/product-updates.md",
+  "tickets": "/progetto-esempio/media/2026-01-15-1100-foldfin-product-review/tickets.json",
+  "drafts_dir": "/demo-call/notes-draft",
+  "drafts": {
+   "minute": "/demo-call/notes-draft/minute.md",
+   "provenance": "/demo-call/notes-draft/PROVENANCE.md",
+   "proposals": "/demo-call/notes-draft/product-updates.md",
+   "tickets": "/demo-call/notes-draft/tickets.json"
+  }
+ }
+}

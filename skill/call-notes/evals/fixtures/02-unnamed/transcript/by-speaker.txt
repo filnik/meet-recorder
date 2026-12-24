@@ -1,0 +1,3 @@
+[00:00] me: This is Ada Quillfen. I have a question about the backup.
+[00:05] others: I will test the backup restore.
+[00:15] me: Thanks. We can discuss the results next time.

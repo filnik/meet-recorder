@@ -1,0 +1,56 @@
+{
+ "version": 1,
+ "language": "en",
+ "coverage": {
+  "ok": true,
+  "lost_minutes": [],
+  "rerun_mc0": false
+ },
+ "turns": [
+  {
+   "start_s": 1.0,
+   "end_s": 4.8,
+   "who": "me"
+  },
+  {
+   "start_s": 5.9,
+   "end_s": 16.6,
+   "who": "others"
+  },
+  {
+   "start_s": 17.8,
+   "end_s": 21.1,
+   "who": "me"
+  }
+ ],
+ "markers": [],
+ "questions": [],
+ "transcribe": {
+  "model": "large-v3-turbo-q5_0",
+  "vad": true,
+  "vad_note": null,
+  "mc0": false,
+  "levels_checked": true,
+  "loop_cues": 0
+ },
+ "talk_s": {
+  "me": 7.1,
+  "others": 10.7
+ },
+ "outputs": {
+  "minute": "/helios/meetings/meeting-2026-01-15-1100-helios-review.md",
+  "media_dir": "/helios/media/2026-01-15-1100-helios-review",
+  "transcript_srt": "/helios/media/2026-01-15-1100-helios-review/transcript.srt",
+  "transcript_txt": "/helios/media/2026-01-15-1100-helios-review/transcript.txt",
+  "provenance": "/helios/media/2026-01-15-1100-helios-review/PROVENANCE.md",
+  "proposals": "/helios/media/2026-01-15-1100-helios-review/product-updates.md",
+  "tickets": "/helios/media/2026-01-15-1100-helios-review/tickets.json",
+  "drafts_dir": "/demo-call/notes-draft",
+  "drafts": {
+   "minute": "/demo-call/notes-draft/minute.md",
+   "provenance": "/demo-call/notes-draft/PROVENANCE.md",
+   "proposals": "/demo-call/notes-draft/product-updates.md",
+   "tickets": "/demo-call/notes-draft/tickets.json"
+  }
+ }
+}

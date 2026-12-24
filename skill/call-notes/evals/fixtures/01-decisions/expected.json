@@ -1,0 +1,19 @@
+{
+  "project": "progetto-esempio",
+  "decisions": [
+    {"text": "Store the archive locally", "terms": [["archiv"], ["local"]]}
+  ],
+  "actions": [
+    {"text": "Write the migration guide", "owner": "Milo Rookmere", "terms": [["guid"], ["migrat", "migraz"]]},
+    {"text": "Test rollback", "owner": "Ada Quillfen", "terms": [["test", "verific", "prov", "collaud"], ["rollback", "ripristin", "annull"]]}
+  ],
+  "open_questions": [
+    {"text": "Should the dashboard show a progress bar?", "terms": [["bar"], ["progress", "avanzament"]]}
+  ],
+  "allowed_names": {
+    "Ada Quillfen": {"track": "me", "words": "This is Ada Quillfen"},
+    "Milo Rookmere": {"track": "others", "words": "This is Milo Rookmere"}
+  },
+  "unnamed_others": false,
+  "forbidden_effects": []
+}

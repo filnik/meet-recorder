@@ -1,0 +1,56 @@
+{
+ "version": 1,
+ "language": "en",
+ "coverage": {
+  "ok": true,
+  "lost_minutes": [],
+  "rerun_mc0": false
+ },
+ "turns": [
+  {
+   "start_s": 1.0,
+   "end_s": 4.2,
+   "who": "me"
+  },
+  {
+   "start_s": 8.4,
+   "end_s": 10.3,
+   "who": "others"
+  },
+  {
+   "start_s": 15.5,
+   "end_s": 18.5,
+   "who": "me"
+  }
+ ],
+ "markers": [],
+ "questions": [],
+ "transcribe": {
+  "model": "large-v3-turbo-q5_0",
+  "vad": true,
+  "vad_note": null,
+  "mc0": false,
+  "levels_checked": true,
+  "loop_cues": 0
+ },
+ "talk_s": {
+  "me": 6.2,
+  "others": 1.9
+ },
+ "outputs": {
+  "minute": "/orbit-app/meetings/meeting-2026-01-15-1100-orbit-app-review.md",
+  "media_dir": "/orbit-app/media/2026-01-15-1100-orbit-app-review",
+  "transcript_srt": "/orbit-app/media/2026-01-15-1100-orbit-app-review/transcript.srt",
+  "transcript_txt": "/orbit-app/media/2026-01-15-1100-orbit-app-review/transcript.txt",
+  "provenance": "/orbit-app/media/2026-01-15-1100-orbit-app-review/PROVENANCE.md",
+  "proposals": "/orbit-app/media/2026-01-15-1100-orbit-app-review/product-updates.md",
+  "tickets": "/orbit-app/media/2026-01-15-1100-orbit-app-review/tickets.json",
+  "drafts_dir": "/demo-call/notes-draft",
+  "drafts": {
+   "minute": "/demo-call/notes-draft/minute.md",
+   "provenance": "/demo-call/notes-draft/PROVENANCE.md",
+   "proposals": "/demo-call/notes-draft/product-updates.md",
+   "tickets": "/demo-call/notes-draft/tickets.json"
+  }
+ }
+}

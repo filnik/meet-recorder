@@ -1,0 +1,51 @@
+{
+ "version": 1,
+ "bleed_gain_db": null,
+ "segments": [
+  {
+   "start_s": 1.0,
+   "end_s": 2.2,
+   "who": "me"
+  },
+  {
+   "start_s": 2.4,
+   "end_s": 3.8,
+   "who": "me"
+  },
+  {
+   "start_s": 4.0,
+   "end_s": 6.3,
+   "who": "me"
+  },
+  {
+   "start_s": 7.4,
+   "end_s": 8.9,
+   "who": "others"
+  },
+  {
+   "start_s": 9.0,
+   "end_s": 9.6,
+   "who": "others"
+  },
+  {
+   "start_s": 9.8,
+   "end_s": 11.6,
+   "who": "others"
+  },
+  {
+   "start_s": 12.7,
+   "end_s": 14.0,
+   "who": "me"
+  },
+  {
+   "start_s": 14.3,
+   "end_s": 16.5,
+   "who": "me"
+  },
+  {
+   "start_s": 16.6,
+   "end_s": 18.3,
+   "who": "me"
+  }
+ ]
+}
