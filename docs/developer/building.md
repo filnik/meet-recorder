@@ -29,6 +29,8 @@ python3 -m unittest discover -s skill/call-notes/tests   # the call-notes skill
 
 CI ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs the same four commands on every pull request and every push to `main`, on GitHub's `macos-15` runner with Xcode 26.3. The release bundle is not built or signed in CI.
 
+When GitHub finds no free Apple Silicon Mac and cancels a job before it starts, [`retry.yml`](../../.github/workflows/retry.yml) runs it again, up to 3 attempts; a real failure on `main`, or 3 attempts with no Mac, opens an issue labelled `ci-alert`, which a later passing run closes. It runs on Linux, checks out no code and only reads and reruns runs. CodeQL uses GitHub's default setup, which this workflow does not watch.
+
 Running the debug binary directly (`swift run MeetRecorder`) has no app bundle: notifications are switched off, and macOS gives the permissions to your terminal. Use the bundle for real runs.
 
 ## Bundle
