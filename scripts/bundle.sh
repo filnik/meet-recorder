@@ -11,8 +11,8 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEAM_ID=V82MZ523W9
 BUNDLE_ID=dev.neednerd.meetrecorder
-VERSION=0.1.2
-BUILD=3
+VERSION=0.1.3
+BUILD=4
 MIN_MACOS=15.0
 APP="$PROJECT_DIR/dist/Meet Recorder.app"
 ENTITLEMENTS="$PROJECT_DIR/scripts/MeetRecorder.entitlements"
