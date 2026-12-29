@@ -184,19 +184,17 @@ struct ThumbButtonStyle: ButtonStyle {
     }
 }
 
-/// Menu-like rows of the popover ("Apri cartella delle call", recent calls).
+/// The minimized calls of the popover: the row lights up under the pointer.
 struct RowButtonStyle: ButtonStyle {
-    var height: CGFloat? = 24
-    var radius: CGFloat = 6
+    var radius: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
-        RowButtonBody(configuration: configuration, height: height, radius: radius)
+        RowButtonBody(configuration: configuration, radius: radius)
     }
 }
 
 private struct RowButtonBody: View {
     let configuration: ButtonStyleConfiguration
-    let height: CGFloat?
     let radius: CGFloat
     @State private var hovering = false
     @Environment(\.colorScheme) private var scheme
@@ -207,7 +205,7 @@ private struct RowButtonBody: View {
             .font(.system(size: 13))
             .foregroundStyle(p.fg)
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 (configuration.isPressed ? p.btnOn : hovering ? p.track : .clear),
                 in: .rect(cornerRadius: radius)

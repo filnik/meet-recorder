@@ -287,7 +287,7 @@ struct PaletteBackground: View {
 // MARK: Popover
 
 render("popover-idle") { popover(MockData.menu(session: .idle)) }
-render("popover-first-idle") { popover(MockData.menu(session: .idle, recent: [])) }
+render("popover-first-idle") { popover(MockData.menu(session: .idle, older: [])) }
 render("popover-recording") { popover(MockData.menu(session: .recording(MockData.recording()))) }
 render("popover-recording-discreet") {
     popover(MockData.menu(
@@ -305,8 +305,8 @@ render("popover-rec-max") {
     popover(MockData.menu(session: .recording(MockData.recording(elapsed: 35999))))
 }
 render("popover-saving") { popover(MockData.menu(session: .saving(orbit))) }
-render("popover-recap") { popover(MockData.menu(session: .idle, recaps: [MockData.recap()])) }
-render("popover-interrupted") { popover(MockData.menu(session: .idle, recaps: [MockData.recap(interrupted: true)])) }
+render("popover-recap") { popover(MockData.menu(session: .idle, last: MockData.recap())) }
+render("popover-interrupted") { popover(MockData.menu(session: .idle, last: MockData.recap(interrupted: true))) }
 render("popover-asking-pill-hidden") {
     popover(MockData.menu(session: .asking(CallPrompt(id: "q", header: orbit)), pillHidden: true))
 }
@@ -321,8 +321,49 @@ render("popover-asking-declined") {
 render("popover-back-to-back") {
     popover(MockData.menu(
         session: .recording(MockData.recording(MockData.longTitle, elapsed: 42, frames: 2, bytes: 3_000_000)),
-        recaps: [MockData.recap()]
+        last: MockData.recap()
     ))
+}
+/// Newest first: notes ready, nothing to say, a failed move, no title.
+@MainActor func recordings() -> [RecapModel] {
+    [
+        MockData.call(orbit, start: MockData.date(7, 9, 45), minutes: 46, notesRun: .done, seen: false),
+        MockData.call(CallHeader(title: "Design review", code: "kmn-pqrs-tuv"), start: MockData.date(6, 16, 30), minutes: 52),
+        MockData.call(MockData.longTitle, start: MockData.date(4, 15, 0), minutes: 178, video: .moveFailed(.diskFull)),
+        MockData.call(MockData.codeOnly, start: MockData.date(3, 17, 0), minutes: 25),
+    ]
+}
+@MainActor func recordingsTab(_ calls: [RecapModel], open: CallID? = nil, updates: UpdateCheck = .ready) -> MenuModel {
+    let model = MockData.menu(session: .idle, older: calls)
+    model.tab = .recordings
+    model.openRecording = open
+    model.updates = updates
+    return model
+}
+render("popover-recording-old-calls") {
+    popover(MockData.menu(session: .recording(MockData.recording()), older: Array(recordings().prefix(3))))
+}
+render("popover-recordings") { popover(recordingsTab(recordings())) }
+render("popover-recordings-open") {
+    let calls = recordings()
+    return popover(recordingsTab(calls, open: calls[1].id))
+}
+render("popover-recordings-states") {
+    let title = MockData.longTitle
+    return popover(recordingsTab([
+        MockData.call(orbit, start: MockData.date(7, 9, 45), minutes: 46, video: .moving(progress: 0.63)),
+        MockData.call(title, start: MockData.date(6, 18, 0), minutes: 30, video: .restoreFailed(.diskFull)),
+        MockData.call(title, start: MockData.date(6, 16, 0), minutes: 30, notesRun: .running),
+        MockData.call(title, start: MockData.date(5, 16, 0), minutes: 30, notesRun: .failed, seen: false),
+        MockData.call(title, start: MockData.date(4, 16, 0), minutes: 30, interrupted: true, seen: false),
+        MockData.call(title, start: MockData.date(3, 16, 0), minutes: 30, question: "Which racks go first?"),
+        MockData.call(title, start: MockData.date(3, 9, 0), minutes: 30),
+    ]))
+}
+render("popover-local-build") {
+    let model = MockData.menu(session: .idle)
+    model.updates = .unavailable
+    return popover(model)
 }
 render("popover-rec-long") {
     popover(MockData.menu(session: .recording(MockData.recording(MockData.longTitle, elapsed: 10693, frames: 1024, bytes: 1_400_000_000))))
@@ -331,7 +372,7 @@ render("popover-rec-notitle") {
     popover(MockData.menu(session: .recording(MockData.recording(MockData.codeOnly, elapsed: 42, frames: 2, bytes: 3_000_000))))
 }
 render("popover-notes-slot") {
-    popover(MockData.menu(session: .idle, recaps: [MockData.recap(video: .saved(MockData.savedVideo), notes: .started)]))
+    popover(MockData.menu(session: .idle, last: MockData.recap(video: .saved(MockData.savedVideo), notes: .started)))
         .environment(\.notesSlots, NotesSlots(
             row: { _ in AnyView(Text(L10n.text("notes_package_progress_and_stop")).font(.system(size: 12)).foregroundStyle(.secondary)) },
             status: { AnyView(Text(L10n.text("notes_package_status")).font(.system(size: 12)).foregroundStyle(.secondary)) }

@@ -182,7 +182,7 @@ struct CallLibraryTests {
         #expect(try Data(contentsOf: folder.meta) == before)
     }
 
-    @Test func recentKeepsTheLastSevenDaysNewestFirstAndSkipsOpenRows() throws {
+    @Test func recentKeepsTheLastSevenDaysNewestFirstAndSkipsTheListedOnes() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let now = Date()
@@ -191,8 +191,8 @@ struct CallLibraryTests {
         let today = try makeCall(root: root, start: now.addingTimeInterval(-600), title: "Meet - Today")
         let open = try makeCall(root: root, start: now.addingTimeInterval(-300), title: "Meet - Open")
         let recent = CallLibrary.recent(root: root, now: now, excluding: [open.url.path])
-        #expect(recent.map(\.id) == [today.url.path, yesterday.url.path])
-        #expect(!recent.contains { $0.id == old.url.path })
+        #expect(recent.map(\.folder.path) == [today.url.path, yesterday.url.path])
+        #expect(!recent.contains { $0.folder.path == old.url.path })
     }
 
     @Test func diskFullAndAMissingFolderBecomeTheirOwnFailures() {
@@ -206,7 +206,7 @@ struct CallLibraryTests {
 
 @MainActor
 struct CoordinatorTests {
-    @Test func notSavingKeepsTheVideoInQuarantineForTheDaysSetAndMinimizingMovesTheRowToRecentAndBack() throws {
+    @Test func notSavingKeepsTheVideoInQuarantineForTheDaysSetAndMinimizingLeavesTheVideoAsItWas() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let defaults = freshDefaults()
@@ -216,7 +216,7 @@ struct CoordinatorTests {
         let second = try makeCall(root: root, start: Date().addingTimeInterval(-3600), title: "Meet - Second")
         coordinator.addRecap(first.url)
         coordinator.addRecap(second.url)
-        #expect(coordinator.menu.recaps.map(\.id) == [second.url.path, first.url.path])
+        #expect(coordinator.menu.calls.map(\.id) == [second.url.path, first.url.path])
 
         coordinator.handle(.dontSaveVideo(first.url.path))
         let meta = try first.readMeta()
@@ -225,18 +225,15 @@ struct CoordinatorTests {
         #expect(coordinator.recap(first.url.path)?.video == .notSaved)
         #expect(coordinator.recap(first.url.path)?.quarantineUntil == meta.deleteAfter)
 
-        // "Minimizza" only moves the row to "Ultimi 7 giorni": the video stays as it was, not saved until its delete date.
+        // "Minimizza" only closes the recap: the video stays as it was, not saved until its delete date.
+        coordinator.menu.tab = .recordings
+        coordinator.handle(.openCall(second.url.path))
+        #expect(coordinator.menu.openCall == second.url.path)
         let secondBefore = try second.readMeta()
         coordinator.handle(.minimizeRecap(second.url.path))
-        #expect(coordinator.menu.recaps.map(\.id) == [first.url.path])
+        #expect(coordinator.menu.openCall == nil)
         #expect(try second.readMeta() == secondBefore)
-        #expect(defaults.stringArray(forKey: AppCoordinator.openRecapsKey) == [first.url.path])
-        #expect(coordinator.menu.recent.map(\.id) == [second.url.path])
-
-        coordinator.handle(.openRecent(second.url.path))
-        #expect(coordinator.menu.recaps.map(\.id) == [second.url.path, first.url.path])
-        #expect(coordinator.recap(second.url.path)?.video == .notSaved)
-        #expect(coordinator.menu.recent.isEmpty)
+        #expect(coordinator.menu.calls.map(\.id) == [second.url.path, first.url.path])
     }
 
     @Test func notSavingShowsTheChoiceWithTheDeleteDateAndSavingStaysPossible() async throws {
@@ -486,12 +483,12 @@ struct CoordinatorTests {
         #expect(shell.popovers == 0)
 
         coordinator.handle(.minimizeRecap(id))
-        #expect(coordinator.recap(id) == nil)
         coordinator.openNotes(id)
         let window = try #require(shell.notes.last)
         window.retry()
         #expect(coordinator.recap(id)?.notes == .choosing)
         #expect(shell.popovers == 1)
+        #expect(coordinator.menu.visibleTab == .recordings && coordinator.menu.openCall == id)
         #expect(started == 0)
 
         coordinator.handle(.makeNotes(id, projectPath: project.path, questions: []))
@@ -526,14 +523,13 @@ struct CoordinatorTests {
         let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         coordinator.addRecap(call.url)
         #expect(coordinator.recap(call.url.path)?.video == .notSaved)
-        #expect(coordinator.menu.recent.isEmpty)
 
         try FileManager.default.removeItem(at: call.url)
         coordinator.refresh(now: Date())
         #expect(coordinator.recap(call.url.path) == nil)
     }
 
-    @Test func recentCallsComeBackAsARecapRowAndOpenTheirNotesWhenTheyHaveSome() throws {
+    @Test func recordingsOpenInPlaceOneAtATimeAndTheirNotesOnlyFromTheirButton() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let withNotes = try makeCall(root: root, start: Date().addingTimeInterval(-7200), title: "Meet - With Notes")
@@ -545,23 +541,91 @@ struct CoordinatorTests {
         let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
         let shell = RecordingShell()
         coordinator.shell = shell
-        coordinator.refreshRecent()
-        #expect(Set(coordinator.menu.recent.map(\.id)) == [withNotes.url.path, without.url.path])
+        coordinator.popoverWillOpen()
+        #expect(coordinator.menu.calls.map(\.id) == [without.url.path, withNotes.url.path])
+        #expect(coordinator.menu.visibleTab == .now && coordinator.menu.openCall == nil)
 
-        coordinator.handle(.openRecent(without.url.path))
-        #expect(coordinator.recap(without.url.path)?.video == .notSaved)
-        #expect(shell.notes.isEmpty)
+        coordinator.menu.tab = .recordings
+        coordinator.handle(.openCall(without.url.path))
+        #expect(coordinator.menu.openCall == without.url.path)
+        coordinator.handle(.openCall(withNotes.url.path))
+        #expect(coordinator.menu.openCall == withNotes.url.path)
+        #expect(shell.notes.isEmpty && shell.closedPopovers == 0)
+        #expect(coordinator.slots.row?(withNotes.url.path) != nil)
 
-        coordinator.handle(.openRecent(withNotes.url.path))
-        let row = try #require(coordinator.recap(withNotes.url.path))
-        #expect(row.video == .notSaved)
-        #expect(shell.notes.count == 1)
-        coordinator.handle(.openRecent(withNotes.url.path))
-        #expect(coordinator.menu.recaps.filter { $0.id == withNotes.url.path }.count == 1)
-        #expect(coordinator.menu.recent.isEmpty)
+        coordinator.popoverWillOpen()
+        #expect(coordinator.menu.visibleTab == .now && coordinator.menu.openRecording == nil)
     }
 
-    @Test func aRowMinimizedAndReopenedFromRecentShowsTheNotesDoneAgain() throws {
+    @Test func onlyTheLastFinishedCallStaysOpenAndARecordingMinimizesIt() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let first = try makeCall(root: root, start: Date().addingTimeInterval(-7200), title: "Meet - First")
+        let second = try makeCall(root: root, start: Date().addingTimeInterval(-3600), title: "Meet - Second")
+        coordinator.callFinished(first.url)
+        #expect(coordinator.menu.openCall == first.url.path)
+        coordinator.recap(first.url.path)?.question = "Which racks go first?"
+        coordinator.callFinished(second.url)
+        #expect(coordinator.menu.openCall == second.url.path)
+        #expect(coordinator.recap(first.url.path)?.question == "Which racks go first?")
+        #expect(coordinator.recap(first.url.path)?.attention == .interrupted)
+        #expect(coordinator.menu.recordingsNeedLook)
+
+        coordinator.statusChanged(from: .waiting, to: .recording(since: Date()))
+        #expect(coordinator.menu.lastCall == LastCall(id: second.url.path, isOpen: false))
+        // While recording, its row opens in Recordings.
+        coordinator.menu.session = .recording(RecordingInfo(header: CallHeader(title: "Third", code: nil), elapsed: 1))
+        coordinator.handle(.openCall(second.url.path))
+        #expect(coordinator.menu.visibleTab == .recordings && coordinator.menu.openCall == second.url.path)
+    }
+
+    @Test func aRelaunchKeepsTheUnsentQuestionAndWhatWasSeenAndOpensOnlyACallOfToday() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = freshDefaults()
+        func launch(_ now: Date) -> AppCoordinator {
+            let coordinator = AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+            coordinator.restoreCalls(now: now)
+            return coordinator
+        }
+        // Noon, so that "today" does not depend on when the test runs.
+        let noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3600)
+        let old = try makeCall(root: root, start: noon.addingTimeInterval(-7200), title: "Meet - Old")
+        let call = try makeCall(root: root, start: noon.addingTimeInterval(-3600))
+        defaults.set([call.url.path, old.url.path], forKey: AppCoordinator.oldOpenRecapsKey)
+
+        // The first launch after 0.1.2: what was there is not news.
+        let updated = launch(noon)
+        #expect(updated.menu.openCall == call.url.path && !updated.menu.recordingsNeedLook)
+        #expect(defaults.object(forKey: AppCoordinator.oldOpenRecapsKey) == nil)
+        updated.recap(call.url.path)?.question = "Which racks go first?"
+        updated.saveCalls()
+
+        let sameDay = launch(noon.addingTimeInterval(3600))
+        #expect(sameDay.menu.openCall == call.url.path)
+        #expect(sameDay.recap(call.url.path)?.question == "Which racks go first?")
+
+        let nextDay = launch(noon.addingTimeInterval(86400))
+        #expect(nextDay.menu.lastCall == nil && nextDay.menu.openCall == nil)
+        #expect(nextDay.recap(call.url.path)?.attention == .questionNotSent)
+        #expect(nextDay.recap(old.url.path)?.attention == nil)
+    }
+
+    @Test func notesMadeInATerminalShowUpWhenThePopoverOpens() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-7200))
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        coordinator.restoreCalls()
+        #expect(coordinator.recap(call.url.path)?.attention == nil)
+        try Data(contentsOf: notesSample).write(to: call.url.appendingPathComponent(CallFile.notes))
+        coordinator.popoverWillOpen()
+        #expect(coordinator.recap(call.url.path)?.attention == .notesReady)
+        #expect(coordinator.recap(call.url.path)?.notes == .started)
+    }
+
+    @Test func aRowMinimizedAndReopenedShowsTheNotesDoneAgain() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
@@ -574,7 +638,7 @@ struct CoordinatorTests {
         #expect(coordinator.recap(id)?.notes == .started)
 
         coordinator.handle(.minimizeRecap(id))
-        coordinator.handle(.openRecent(id))
+        coordinator.handle(.openCall(id))
         #expect(coordinator.recap(id)?.notes == .started)
         #expect(coordinator.slots.row?(id) != nil)
     }
@@ -906,7 +970,7 @@ struct CoordinatorTests {
         #expect(events.map(\.action) == ["cancelled_save_panel", "decline", "save", "restore"])
         #expect(events.allSatisfy { $0.outcome == "ok" && !$0.hasError })
         #expect(events.map(\.folder) == [name, name, name, name])
-        #expect(try coordinator.recap(other.url.path) == nil && !other.readMeta().videoDeclined)
+        #expect(try !other.readMeta().videoDeclined)
     }
 
     @Test func aDeclineThatCannotBeWrittenIsLoggedAsAnErrorAndTheRowDoesNotSayNotSaved() async throws {

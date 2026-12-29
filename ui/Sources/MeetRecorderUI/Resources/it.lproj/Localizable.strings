@@ -153,8 +153,12 @@
 "not_recorded" = "Non registrata";
 "note_optional" = "Nota (facoltativa)";
 "notes" = "Note";
+"notes_in_progress" = "Note in corso…";
+"notes_not_completed" = "Note non completate";
 "notes_ready" = "Note pronte · %@";
+"notes_ready_2" = "Note pronte";
 "notifications" = "Notifiche";
+"now" = "Ora";
 "of" = "%@ · %@ di %@";
 "of_2" = "%ld di %ld";
 "off_menu_bar_icon_only_the" = "Spento: solo l'icona. La domanda «Call rilevata» appare sempre";
@@ -177,6 +181,7 @@
 "project_name" = "Nome del progetto";
 "projects" = "Progetti";
 "quarantine" = "Quarantena";
+"question_not_sent" = "Domanda non inviata";
 "quit" = "Esci";
 "quit_and_reopen" = "Esci e riapri";
 "quotation" = "«%@»";
@@ -202,7 +207,9 @@
 "recording_start_2" = "Avvio della registrazione: %@";
 "recording_started" = "Registrazione avviata";
 "recording_starts_when_you_choose_record" = "%@ · registro solo se premi Registra";
+"recording_stopped" = "Registrazione interrotta";
 "recording_stopped_the_file_is_playable" = "Registrazione interrotta %@ — il file è leggibile fino a lì";
+"recordings" = "Registrazioni";
 "records_automatically_a_few_seconds_after" = "Registra da sola qualche secondo dopo l'inizio della call";
 "records_the_meet_window_and_call" = "Per registrare la finestra di Meet, lo schermo o la finestra che presenti e l'audio della call";
 "records_your_voice_on_the_you" = "Per la tua voce, la traccia «Tu»";
@@ -269,6 +276,8 @@
 "version_too_old" = "Versione troppo vecchia";
 "video" = "Video";
 "video_audio" = "Video %@ · Audio %@ · %@";
+"video_not_moved" = "Video non spostato";
+"video_not_restored" = "Video non rimesso a posto";
 "video_unsaved" = "Non salvato: si cancella %@";
 "voice_detection" = "Rilevamento della voce";
 "waiting" = "In attesa";

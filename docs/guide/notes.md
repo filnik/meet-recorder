@@ -58,7 +58,7 @@ The recap shows five steps:
 4. **Checking quotes**: the app runs `verify_quotes.py --strict` on the drafts in `notes-draft/`, against the call's transcript.
 5. **Saving minutes to the project**: the app runs `place_notes.py`, which copies the drafts into the project.
 
-The footer shows the time so far and "usually 10–20 min for an hour-long call". A line at the top of the popover shows the same progress. **Stop** stops the run.
+The footer shows the time so far and "usually 10–20 min for an hour-long call". A line at the top of the **Now** tab shows the same progress. **Stop** stops the run.
 
 You can close the popover. When the notes are ready, a notification says **Notes ready** with the call's name and the counts of decisions, actions and proposals, and the notes window opens.
 
@@ -88,7 +88,7 @@ You can close the popover. When the notes are ready, a notification says **Notes
   <img alt="The full Foldfin pilot notes window, with both questions, a thumbnail timeline, timestamped quotes, decisions, action owners, an open question, speaking times and output files" src="../images/notes-light.png" width="720">
 </picture>
 
-The window opens when the notes are ready, from the **Notes ready** notification, or from **Last 7 days**.
+The window opens when the notes are ready, from the **Notes ready** notification, or with **Open notes** in the recap of a call in **Recordings**.
 
 - **Header:** the call's title, **Call notes** with the day and length, the **Notes** and **Transcript** tabs, and **Continue in Claude** or **Continue in Codex** when a session can be resumed.
 - **Timeline:** keyframes along the call, a bar coloured by who was speaking, and a flag for each mark. Click a moment to play the video from there; when the video is gone it says **Video unavailable**. The video stays above both tabs, and it pauses when you close the window or send it to the Dock; reopening the window does not start it again.

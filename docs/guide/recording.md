@@ -140,7 +140,9 @@ Click the icon to open the popover.
 - **Also capture the screen or window I present**, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>: see below.
 - **Stop recording**: stop now.
 
-Under the card: **Last 7 days**, then **Open calls folder**, **Settings…** and **Quit**.
+Under the card, the row of the call that just ended, if any. The other calls are in the **Recordings** tab: see [After the call](after-the-call.md#the-recordings-tab).
+
+The bar at the bottom is always visible: a folder button that opens the calls folder, a button that checks for updates, **Settings…** (<kbd>⌘</kbd><kbd>,</kbd>) and **Quit** (<kbd>⌘</kbd><kbd>Q</kbd>). The shortcuts work while the popover is open. In a local build the update button is off, and its tooltip says why.
 
 ## The notification
 

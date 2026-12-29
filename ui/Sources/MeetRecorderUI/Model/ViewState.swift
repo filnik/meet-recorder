@@ -183,24 +183,6 @@ public struct ProjectOption: Identifiable, Equatable, Sendable {
     public var accountLabel: String { engine.accountLabel(accountConfigDir) }
 }
 
-/// A row of "Ultimi 7 giorni".
-public struct RecentCall: Identifiable, Equatable, Sendable {
-    public var id: CallID
-    public var header: CallHeader
-    public var start: Date
-    /// When retention deletes the call folder.
-    public var deleteAfter: Date
-    public var preview: PreviewFrame
-
-    public init(id: CallID, header: CallHeader, start: Date, deleteAfter: Date, preview: PreviewFrame) {
-        self.id = id
-        self.header = header
-        self.start = start
-        self.deleteAfter = deleteAfter
-        self.preview = preview
-    }
-}
-
 public enum PermissionKind: String, CaseIterable, Codable, Sendable {
     case screenRecording
     case microphone

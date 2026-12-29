@@ -79,6 +79,29 @@ This mode creates an ad-hoc-signed disk image without Finder, a Sparkle key or n
 continues to create the development bundle, with Developer ID when the matching identity is available. Both local
 bundles leave Sparkle inactive. A release build stops while the public key is a placeholder.
 
+## The DMG window
+
+The DMG opens as a 660×420 panel with the app, an arrow and Applications. Two files make it, and `release.sh`
+stops if either is missing:
+
+- `.background/background.tiff`, drawn at every build by `scripts/icon.sh background` from `scripts/icon.swift`.
+- `.DS_Store`, copied from the committed `scripts/dmg.DS_Store`. It holds the window size, the icon positions and
+  an alias to the background that macOS resolves by volume name and path, so the same file works for every build.
+
+Regenerate `scripts/dmg.DS_Store` only after changing the volume name, the app name or the layout in
+`scripts/dmg-window.py`. Keep the icon positions there and the artwork in `scripts/icon.swift` in step. The two Python
+packages are needed for this step only:
+
+```sh
+venv="$(mktemp -d)"
+python3 -m venv "$venv"
+"$venv/bin/pip" install ds_store==1.3.4 mac_alias==2.2.4
+"$venv/bin/python" scripts/dmg-window.py
+```
+
+To check the window, eject every other volume named Meet Recorder first, then open the DMG in Finder. With a DMG of
+0.1.2 or older still mounted, the alias can point to that volume and the background stays empty.
+
 ## Hardened runtime and recording
 
 - The notes runner starts the selected CLI (`claude` or `codex`), `whisper-cli` and `python3` as separate executables via `posix_spawn`.

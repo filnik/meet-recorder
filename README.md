@@ -106,7 +106,7 @@ Check that Meet is open in Chrome and that **System Settings → Privacy & Secur
 
 ### Where are my recordings?
 
-Choose **Open calls folder** in the popover for `~/Movies/Meet/`. Saved MP4s are in the folder you chose under **Save…**. [Files and folders](docs/guide/files.md)
+Choose the folder button at the bottom of the popover for `~/Movies/Meet/`. Saved MP4s are in the folder you chose under **Save…**. [Files and folders](docs/guide/files.md)
 
 ### Why is Make notes disabled?
 

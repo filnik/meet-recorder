@@ -31,9 +31,9 @@ The binary was started from a terminal (`swift run`, or `Contents/MacOS/MeetReco
 **Solution:** quit it and open `dist/Meet Recorder.app` from Finder, or run `scripts/bundle.sh --open`.
 
 ### How do I update?
-Public builds check automatically by default and offer **Check for updates…** in the popover. Use
+Public builds check automatically by default and offer **Check for updates…** at the bottom of the popover. Use
 **Settings… → General** to change the automatic check preference. Local builds show that updates are
-unavailable. Update the source and rerun `scripts/bundle.sh` to replace a local build. Your data stays outside the bundle.
+unavailable, and the popover button is off. Update the source and rerun `scripts/bundle.sh` to replace a local build. Your data stays outside the bundle.
 
 ### How do I resume setup after closing it?
 Choose **Settings… → General → Reopen setup** to resume from the saved step. This also applies after restarting the app to enable screen recording.
@@ -83,7 +83,7 @@ The recap says **Recording stopped at HH:MM. The file is playable up to that poi
 ### One call produced two folders
 After a capture failure, the app starts a new recording in a new folder. Leaving the call until **Has the call ended?** closes the recording, then coming back, also starts a new one.
 
-**Solution:** both folders appear in **Last 7 days**; save each video you want to keep.
+**Solution:** both calls appear in the **Recordings** tab; save each video you want to keep.
 
 ### It went on recording after I switched to another tab
 While the recorded window exists and Chrome still uses the microphone, the call is considered in progress. The video records whatever the window shows; keyframes pause until Meet is visible again, and the gap is noted in `meta.json`.
@@ -135,7 +135,7 @@ An unsaved video stays in quarantine (7 days by default) and is then deleted wit
 ### The recap says "Not saved" but I did not choose anything
 A video is not saved unless you choose **Save…**: when the recording ends, the app keeps it in quarantine as if you had pressed **Don't save**, and logs it as `video_decision` with `action` `default_not_saved`. Older calls left without a choice read the same way.
 
-**Solution:** choose **Save…** in the recap, or in the call's row of **Last 7 days**, before the deletion date shown in the row.
+**Solution:** choose **Save…** in the recap, after opening the call in the **Recordings** tab if needed, before the deletion date shown there.
 
 ### I changed the quarantine days but an old call keeps its date
 Each call folder stores its own deletion date when the recording ends.
@@ -147,15 +147,15 @@ Each call folder stores its own deletion date when the recording ends.
 
 **Solution:** choose **Choose another folder…**, or free space and click **Retry**. Until then the video stays in quarantine.
 
-### Old recaps are still in the popover after relaunching
-Open recaps are remembered across launches. A recap leaves on its own only when its call folder is deleted.
+### Where did the recap of an earlier call go?
+Only the last finished call keeps its recap open. Earlier ones become rows of the **Recordings** tab when another call ends, when a recording starts, or after a relaunch on a later day.
 
-**Solution:** click **Minimize** on the recap. Minimizing changes nothing else: a video not saved stays in quarantine until its date, and the call stays in **Last 7 days**.
+**Solution:** open the **Recordings** tab and click the row. Minimizing changes nothing else: a video not saved stays in quarantine until its date.
 
 ### Where are my recordings?
 In `~/Movies/Meet/`, one folder per call, with `latest` pointing to the newest. Saved videos are where you saved them (`~/Documents/Call` by default).
 
-**Solution:** click **Open calls folder** in the popover, or **Show in Finder** in a recap.
+**Solution:** click the folder button (**Open calls folder**) at the bottom of the popover, or **Show in Finder** in a recap.
 
 ## Meeting notes
 

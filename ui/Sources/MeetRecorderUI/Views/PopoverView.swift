@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// The content of the menu bar popover: the session card, one recap row per call to decide, the last 7 days and
-/// the app items. The popover or `MenuBarExtra` window supplies the background material.
+/// The content of the menu bar popover: the Now and Recordings tabs, the content of the one chosen and a footer that
+/// never scrolls. The popover or `MenuBarExtra` window supplies the background material.
 public struct PopoverView: View {
-    @Bindable var model: MenuModel
+    let model: MenuModel
     let onAction: ActionSink
     let maxHeight: CGFloat
     @State private var contentHeight: CGFloat = 0
     @Environment(\.renderOptions) private var render
-    @Environment(\.notesSlots) private var slots
 
     public init(model: MenuModel, maxHeight: CGFloat = 760, onAction: ActionSink) {
         self.model = model
@@ -17,35 +16,274 @@ public struct PopoverView: View {
     }
 
     public var body: some View {
-        Group {
+        let hasTabs = !model.calls.isEmpty
+        let room = maxHeight - PopoverFooter.height - (hasTabs ? PopoverTabs.height : 0)
+        VStack(spacing: 0) {
+            if hasTabs { PopoverTabs(model: model) }
             // A ScrollView only past the height limit: it draws nothing in renders and has no size of its own.
-            if render.isStatic || contentHeight <= maxHeight {
+            if render.isStatic || contentHeight <= room {
                 measured
             } else {
-                ScrollView { measured }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(height: maxHeight)
+                ScrollViewReader { proxy in
+                    ScrollView { measured }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(height: room)
+                        .onAppear { proxy.scrollTo(model.openRecording) }
+                        .onChange(of: model.openRecording) { _, id in proxy.scrollTo(id) }
+                }
+                .id(model.visibleTab)
             }
+            PopoverFooter(updates: model.updates)
         }
         .frame(width: 380)
         .environment(\.actionSink, onAction)
     }
 
     private var measured: some View {
-        content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        Group {
+            switch model.visibleTab {
+            case .now: NowTab(model: model)
+            case .recordings: RecordingsTab(model: model)
+            }
+        }
+        .padding(10)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+    }
+}
+
+/// "Now" and "Recordings 4", with a dot when an older call waits for the user.
+struct PopoverTabs: View {
+    static let height: CGFloat = 38
+    let model: MenuModel
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        HStack(spacing: 2) {
+            ForEach(PopoverTab.allCases, id: \.self) { tab in
+                let selected = tab == model.visibleTab
+                Button { model.tab = tab } label: {
+                    label(tab)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24)
+                        .background(selected ? (dark ? Color.white.opacity(0.22) : .white) : .clear, in: .rect(cornerRadius: 7))
+                        .compositingGroup()
+                        .shadow(color: selected ? .black.opacity(dark ? 0.3 : 0.14) : .clear, radius: 1, y: 1)
+                        .contentShape(.rect(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(tab == .recordings && model.recordingsNeedLook ? L10n.text("needs_checking") : "")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(dark ? Color.white.opacity(0.08) : .black.opacity(0.06), in: .rect(cornerRadius: 9))
+        .padding([.horizontal, .top], 10)
+        .frame(height: Self.height)
     }
 
-    private var content: some View {
+    @ViewBuilder
+    private func label(_ tab: PopoverTab) -> some View {
+        let p = Palette.of(scheme)
+        switch tab {
+        case .now:
+            Text(L10n.text("now")).foregroundStyle(p.fg)
+        case .recordings:
+            HStack(spacing: 5) {
+                Text(L10n.text("recordings")).foregroundStyle(p.fg)
+                Text(verbatim: "\(model.calls.count)").foregroundStyle(p.sec).monospacedDigit()
+                if model.recordingsNeedLook {
+                    Circle().fill(Color.warnOrange).frame(width: 6, height: 6)
+                }
+            }
+        }
+    }
+}
+
+/// The session card and the last finished call: its recap, or its row while a call is recorded or asked about.
+struct NowTab: View {
+    @Bindable var model: MenuModel
+    @Environment(\.notesSlots) private var slots
+
+    var body: some View {
         VStack(spacing: 8) {
             if let status = slots.status?() { status }
             SessionCard(
                 session: $model.session, asksBeforeRecording: model.asksBeforeRecording, pillHidden: model.pillHidden)
-            ForEach(model.recaps) { recap in
-                RecapRowView(recap: recap, projects: model.projects, now: model.now)
+            if let last = model.calls.first(where: { $0.id == model.lastCall?.id }) {
+                CallView(call: last, model: model)
             }
-            RecentList(recent: model.recent, now: model.now, canCheckForUpdates: model.canCheckForUpdates)
         }
-        .padding(10)
+    }
+}
+
+/// The calls of the last 7 days, newest first; the open one shows its recap in place.
+struct RecordingsTab: View {
+    let model: MenuModel
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.text("last_7_days"))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Palette.of(scheme).sec)
+                .padding(.horizontal, 8)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(model.calls) { CallView(call: $0, model: model).id($0.id) }
+        }
+    }
+}
+
+/// A call, open or minimized.
+struct CallView: View {
+    let call: RecapModel
+    let model: MenuModel
+
+    var body: some View {
+        if model.openCall == call.id {
+            RecapRowView(recap: call, projects: model.projects, now: model.now)
+        } else {
+            CallRow(call: call, now: model.now)
+        }
+    }
+}
+
+/// A minimized call: what still needs attention takes the place of the delete date.
+struct CallRow: View {
+    let call: RecapModel
+    let now: Date
+    @Environment(\.actionSink) private var send
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let p = Palette.of(scheme)
+        Button { send(.openCall(call.id)) } label: {
+            HStack(spacing: 10) {
+                FrameThumb(preview: call.preview, width: 44, height: 26, radius: 4, tilesInset: 2)
+                VStack(alignment: .leading, spacing: 1) {
+                    if call.header.hasTitle {
+                        Text(call.header.title ?? "").lineLimit(1).truncationMode(.tail)
+                    } else {
+                        Text(call.header.code ?? "Meet").font(.mono(12))
+                    }
+                    Group {
+                        if let attention = call.attention {
+                            HStack(spacing: 5) {
+                                status(attention, p)
+                                Text(verbatim: "· " + Fmt.day(call.start, now: now)).foregroundStyle(p.sec)
+                            }
+                        } else {
+                            Text(Fmt.recentLine(start: call.start, deleteAfter: call.quarantineUntil, now: now))
+                                .foregroundStyle(p.sec)
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(p.sec)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 7)
+        }
+        .buttonStyle(RowButtonStyle(radius: 10))
+        .background(p.card, in: .rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(p.cardEdge, lineWidth: 0.5) }
+    }
+
+    @ViewBuilder
+    private func status(_ attention: CallAttention, _ p: Palette) -> some View {
+        switch attention {
+        case .movingVideo(let progress):
+            Spinner(size: 11, lineWidth: 1.5, color: p.fg, track: p.track)
+            Text(Fmt.moving(progress)).foregroundStyle(p.fg)
+        case .videoNotMoved:
+            StatusIcon(kind: .error, size: 11)
+            Text(L10n.text("video_not_moved")).foregroundStyle(p.errText)
+        case .videoNotRestored:
+            StatusIcon(kind: .error, size: 11)
+            Text(L10n.text("video_not_restored")).foregroundStyle(p.errText)
+        case .notesRunning:
+            Spinner(size: 11, lineWidth: 1.5, color: p.fg, track: p.track)
+            Text(L10n.text("notes_in_progress")).foregroundStyle(p.fg)
+        case .notesFailed:
+            StatusIcon(kind: .error, size: 11)
+            Text(L10n.text("notes_not_completed")).foregroundStyle(p.errText)
+        case .notesReady:
+            StatusIcon(kind: .ok, size: 11)
+            Text(L10n.text("notes_ready_2")).foregroundStyle(p.okText)
+        case .interrupted:
+            Image(systemName: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(Color(hex: 0x1D1D1F), Color.warnOrange)
+                .font(.system(size: 10))
+                .accessibilityHidden(true)
+            Text(L10n.text("recording_stopped")).foregroundStyle(p.warnText)
+        case .questionNotSent:
+            Image(systemName: "text.bubble").font(.system(size: 10)).accessibilityHidden(true)
+            Text(L10n.text("question_not_sent")).foregroundStyle(p.fg)
+        }
+    }
+}
+
+/// The app items, always in sight under the content.
+struct PopoverFooter: View {
+    static let height: CGFloat = 48
+    let updates: UpdateCheck
+    @Environment(\.actionSink) private var send
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let p = Palette.of(scheme)
+        HStack(spacing: 6) {
+            Button { send(.openCallsFolder) } label: { Image(systemName: "folder").frame(width: 32) }
+                .buttonStyle(style(padding: 0))
+                .accessibilityLabel(L10n.text("open_calls_folder"))
+                .help(L10n.text("open_calls_folder"))
+            Button { send(.checkForUpdates) } label: { Image(systemName: "arrow.down.circle").frame(width: 32) }
+                .buttonStyle(style(padding: 0))
+                .disabled(updates != .ready)
+                .accessibilityLabel(L10n.text("check_for_updates"))
+                .accessibilityHint(updates == .ready ? "" : updatesHelp)
+                .help(updatesHelp)
+            Spacer(minLength: 0)
+            Button { send(.openSettings) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "gearshape")
+                    Text(L10n.text("settings"))
+                }
+            }
+            .buttonStyle(style())
+            .keyboardShortcut(",")
+            Button { send(.quit) } label: {
+                HStack(spacing: 6) {
+                    Text(L10n.text("quit"))
+                    Text(verbatim: "⌘Q").foregroundStyle(p.sec).accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(style())
+            .keyboardShortcut("q")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 10)
+        .frame(height: Self.height)
+        .overlay(alignment: .top) { Hairline(color: p.sep) }
+    }
+
+    private var updatesHelp: String {
+        switch updates {
+        case .unavailable: L10n.text("update_checks_are_unavailable_in_local")
+        case .checking: L10n.text("checking")
+        case .ready: L10n.text("check_for_updates")
+        }
+    }
+
+    private func style(padding: CGFloat = 11) -> SmallButtonStyle {
+        SmallButtonStyle(height: 28, radius: 8, fontSize: 13, horizontalPadding: padding)
     }
 }
 
@@ -282,59 +520,5 @@ struct CallTitle: View {
                 Text(header.code ?? "Meet").font(.mono(14, weight: .semibold))
             }
         }
-    }
-}
-
-/// "Ultimi 7 giorni" and the app items.
-struct RecentList: View {
-    let recent: [RecentCall]
-    let now: Date
-    let canCheckForUpdates: Bool
-    @Environment(\.actionSink) private var send
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let p = Palette.of(scheme)
-        VStack(alignment: .leading, spacing: 8) {
-            if !recent.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(L10n.text("last_7_days"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(p.sec)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                    ForEach(recent) { call in
-                        Button { send(.openRecent(call.id)) } label: { row(call, p) }
-                            .buttonStyle(RowButtonStyle(height: nil, radius: 8))
-                    }
-                }
-                Hairline(color: p.sep).padding(.horizontal, 8)
-            }
-            VStack(spacing: 0) {
-                Button(L10n.text("open_calls_folder")) { send(.openCallsFolder) }
-                Button(L10n.text("settings")) { send(.openSettings) }
-                Button(L10n.text("check_for_updates")) { send(.checkForUpdates) }
-                    .disabled(!canCheckForUpdates)
-                Button(L10n.text("quit")) { send(.quit) }
-            }
-            .buttonStyle(RowButtonStyle())
-        }
-    }
-
-    private func row(_ call: RecentCall, _ p: Palette) -> some View {
-        HStack(spacing: 10) {
-            FrameThumb(preview: call.preview, width: 44, height: 26, radius: 4, tilesInset: 2)
-            VStack(alignment: .leading, spacing: 1) {
-                if call.header.hasTitle {
-                    Text(call.header.title ?? "").lineLimit(1).truncationMode(.tail)
-                } else {
-                    Text(call.header.code ?? "Meet").font(.mono(12))
-                }
-                Text(Fmt.recentLine(start: call.start, deleteAfter: call.deleteAfter, now: now))
-                    .font(.system(size: 11))
-                    .foregroundStyle(p.sec)
-            }
-        }
-        .padding(.vertical, 6)
     }
 }

@@ -153,8 +153,12 @@
 "not_recorded" = "Not recorded";
 "note_optional" = "Note (optional)";
 "notes" = "Notes";
+"notes_in_progress" = "Making notes…";
+"notes_not_completed" = "Notes not completed";
 "notes_ready" = "Notes ready · %@";
+"notes_ready_2" = "Notes ready";
 "notifications" = "Notifications";
+"now" = "Now";
 "of" = "%@ · %@ of %@";
 "of_2" = "%ld of %ld";
 "off_menu_bar_icon_only_the" = "Off: menu bar icon only. The call prompt always appears";
@@ -177,6 +181,7 @@
 "project_name" = "Project name";
 "projects" = "Projects";
 "quarantine" = "Quarantine";
+"question_not_sent" = "Question not sent";
 "quit" = "Quit";
 "quit_and_reopen" = "Quit and reopen";
 "quotation" = "“%@”";
@@ -202,7 +207,9 @@
 "recording_start_2" = "Recording start: %@";
 "recording_started" = "Recording started";
 "recording_starts_when_you_choose_record" = "%@ · recording starts when you choose Record";
+"recording_stopped" = "Recording stopped";
 "recording_stopped_the_file_is_playable" = "Recording stopped %@. The file is playable up to that point.";
+"recordings" = "Recordings";
 "records_automatically_a_few_seconds_after" = "Records automatically a few seconds after a call starts";
 "records_the_meet_window_and_call" = "Records the Meet window, the screen or window you present and call audio";
 "records_your_voice_on_the_you" = "Records your voice on the “You” track";
@@ -269,6 +276,8 @@
 "version_too_old" = "Version too old";
 "video" = "Video";
 "video_audio" = "Video %@ · Audio %@ · %@";
+"video_not_moved" = "Video not moved";
+"video_not_restored" = "Video not returned";
 "video_unsaved" = "Not saved: deletes on %@";
 "voice_detection" = "Voice detection";
 "waiting" = "Waiting";

@@ -22,16 +22,24 @@ public enum MockData {
         ProjectOption(name: "fieldnote-crm", path: "~/Documents/projects/fieldnote-crm", accountConfigDir: nil),
     ]
 
-    public static let recent = [
-        RecentCall(
-            id: "~/Movies/Meet/2026-12-03 1500 Weekly Sync", header: longTitle, start: date(3, 15, 0),
-            deleteAfter: date(10, 15, 0), preview: .placeholder
-        ),
-        RecentCall(
-            id: "~/Movies/Meet/2026-12-03 1700 abc-defg-hij", header: codeOnly, start: date(3, 17, 0),
-            deleteAfter: date(10, 17, 0), preview: .placeholder
-        ),
-    ]
+    /// Two calls of last week, both seen.
+    public static func older() -> [RecapModel] {
+        [call(codeOnly, start: date(3, 17, 0), minutes: 25), call(longTitle, start: date(3, 15, 0), minutes: 178)]
+    }
+
+    public static func call(
+        _ header: CallHeader, start: Date, minutes: Double, video: VideoState = .notSaved, notesRun: NotesRunStatus = .none,
+        interrupted: Bool = false, seen: Bool = true, question: String = ""
+    ) -> RecapModel {
+        let end = start.addingTimeInterval(minutes * 60)
+        return RecapModel(
+            id: "~/Movies/Meet/" + Fmt.callName(start: start, header: header, calendar: calendar),
+            header: header, start: start, end: end, videoBytes: Int64(minutes * 8_000_000),
+            audioBytes: Int64(minutes * 920_000), frames: Int(minutes * 2), preview: .placeholder,
+            quarantineUntil: start.addingTimeInterval(7 * 86400), interruptedAt: interrupted ? end : nil, video: video,
+            selectedProjectPath: projects[0].path, question: question, commandPreview: command(for: header, start: start),
+            notes: notesRun == .none ? .choosing : .started, notesRun: notesRun, seen: seen)
+    }
 
     public static func recording(
         _ header: CallHeader = orbit, elapsed: TimeInterval = 12 * 60 + 48, frames: Int = 23,
@@ -75,12 +83,14 @@ public enum MockData {
     }
 
     public static func menu(
-        session: SessionState, recaps: [RecapModel] = [], recent: [RecentCall] = recent, pillHidden: Bool = false,
+        session: SessionState, last: RecapModel? = nil, older: [RecapModel] = older(), pillHidden: Bool = false,
         callMode: RecordingModeChoice? = nil
     ) -> MenuModel {
-        MenuModel(
-            session: session, recaps: recaps, recent: recent, projects: projects, now: now, pillHidden: pillHidden,
-            callMode: callMode)
+        let menu = MenuModel(
+            session: session, calls: [last].compactMap(\.self) + older, lastCall: last.map { LastCall(id: $0.id) },
+            projects: projects, now: now, pillHidden: pillHidden, callMode: callMode)
+        menu.updates = .ready
+        return menu
     }
 
     public static let remembered = [

@@ -1,6 +1,6 @@
 # Settings
 
-Open the popover and choose **Settings…**. The window opens like a menu of the menu bar: right under the menu bar of the screen where the app's icon is, lined up with the icon, every time. Changes are saved as you make them.
+Open the popover and choose **Settings…** at the bottom, or press <kbd>⌘</kbd><kbd>,</kbd>. The window opens like a menu of the menu bar: right under the menu bar of the screen where the app's icon is, lined up with the icon, every time. Changes are saved as you make them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings-dark.png">
@@ -15,7 +15,7 @@ Open the popover and choose **Settings…**. The window opens like a menu of the
   choose **Open System Settings** and allow Meet Recorder under **General → Login Items & Extensions**.
 - **Check for updates automatically** checks for new versions in public builds. It starts on and
   you decide when to install an update. Local builds save the preference for a later public build. To check now in
-  a public build, choose **Check for updates…** in the popover.
+  a public build, choose **Check for updates…**, the button with the down arrow at the bottom of the popover.
 
 <a id="projects"></a>
 
@@ -107,7 +107,7 @@ defaults delete dev.neednerd.meetrecorder titlePattern
 
 | What | Where |
 |---|---|
-| Recording start, mode, the screen or window you present, remembered meetings, save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
+| Recording start, mode, the screen or window you present, remembered meetings, save folder, quarantine days, title pattern, last call and unsent questions, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
 | Notes projects | `~/Library/Application Support/MeetRecorder/projects.json` |
 
 Both survive a rebuild of the app.

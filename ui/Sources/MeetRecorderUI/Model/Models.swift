@@ -5,9 +5,13 @@ import Observation
 @MainActor @Observable
 public final class MenuModel {
     public var session: SessionState
-    /// Calls waiting for a decision, newest first. A call leaves this list (for `recent`) once both choices are made.
-    public var recaps: [RecapModel]
-    public var recent: [RecentCall]
+    /// The calls of the last 7 days, newest first.
+    public var calls: [RecapModel]
+    public var lastCall: LastCall?
+    /// The row open in the Recordings tab, one at a time.
+    public var openRecording: CallID?
+    /// The tab chosen; `visibleTab` is the one on screen.
+    public var tab = PopoverTab.now
     public var projects: [ProjectOption]
     /// The clock the relative texts ("Oggi", "si cancella tra 3 giorni") are computed against.
     public var now: Date
@@ -19,22 +23,47 @@ public final class MenuModel {
     public var defaultMode: RecordingModeChoice
     /// The mode of the call asked about, recorded or saving; nil otherwise.
     public var callMode: RecordingModeChoice?
-    public var canCheckForUpdates = false
+    public var updates = UpdateCheck.unavailable
 
     public init(
-        session: SessionState = .idle, recaps: [RecapModel] = [], recent: [RecentCall] = [],
+        session: SessionState = .idle, calls: [RecapModel] = [], lastCall: LastCall? = nil,
         projects: [ProjectOption] = [], now: Date = Date(), asksBeforeRecording: Bool = true,
         pillHidden: Bool = false, defaultMode: RecordingModeChoice = .normal, callMode: RecordingModeChoice? = nil
     ) {
         self.defaultMode = defaultMode
         self.callMode = callMode
         self.session = session
-        self.recaps = recaps
-        self.recent = recent
+        self.calls = calls
+        self.lastCall = lastCall
         self.projects = projects
         self.now = now
         self.asksBeforeRecording = asksBeforeRecording
         self.pillHidden = pillHidden
+    }
+
+    /// Without calls there are no tabs.
+    public var visibleTab: PopoverTab { calls.isEmpty ? .now : tab }
+
+    /// A recording, or a question not answered yet: the Now tab leaves the room to it.
+    public var isBusy: Bool {
+        switch session {
+        case .idle, .permissionDenied: false
+        case .asking(let prompt): !prompt.declined
+        case .recording, .saving: true
+        }
+    }
+
+    /// The call whose recap is open in the visible tab.
+    public var openCall: CallID? {
+        switch visibleTab {
+        case .now: lastCall.flatMap { $0.isOpen && !isBusy ? $0.id : nil }
+        case .recordings: openRecording
+        }
+    }
+
+    /// A call that waits for the user and is not on the Now tab.
+    public var recordingsNeedLook: Bool {
+        calls.contains { $0.id != lastCall?.id && $0.attention?.needsLook == true }
     }
 
     public var menuBarState: MenuBarState {
@@ -50,7 +79,7 @@ public final class MenuModel {
     }
 }
 
-/// One call's recap row.
+/// One call: its row and its recap.
 @MainActor @Observable
 public final class RecapModel: Identifiable {
     public let id: CallID
@@ -76,12 +105,16 @@ public final class RecapModel: Identifiable {
     public var manualCommandAvailable = true
     public var notes: NotesState
     public var notesFeedback: NotesFeedback?
+    public var notesRun: NotesRunStatus
+    /// The recap was opened since the recording, or the last notes run, ended.
+    public var seen: Bool
 
     public init(
         id: CallID, header: CallHeader, start: Date, end: Date, videoBytes: Int64, audioBytes: Int64, frames: Int,
         preview: PreviewFrame, quarantineUntil: Date, interruptedAt: Date? = nil,
         video: VideoState = .notSaved, videoAvailable: Bool = true, saveError: MoveFailure? = nil, selectedProjectPath: String? = nil,
-        question: String = "", commandPreview: String = "", notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil
+        question: String = "", commandPreview: String = "", notes: NotesState = .choosing, notesFeedback: NotesFeedback? = nil,
+        notesRun: NotesRunStatus = .none, seen: Bool = false
     ) {
         self.id = id
         self.header = header
@@ -101,10 +134,29 @@ public final class RecapModel: Identifiable {
         self.commandPreview = commandPreview
         self.notes = notes
         self.notesFeedback = notesFeedback
+        self.notesRun = notesRun
+        self.seen = seen
     }
 
     /// The questions for `notes-request.json`: one per non-empty line.
     public var questions: [String] { Fmt.questions(from: question) }
+
+    public var hasUnsentQuestion: Bool { notes == .choosing && !questions.isEmpty }
+
+    public var attention: CallAttention? {
+        .of(video: video, saveFailed: saveError != nil, notes: notesRun, interrupted: interruptedAt != nil, seen: seen,
+            unsentQuestion: hasUnsentQuestion)
+    }
+
+    /// The video is saved, or gone, and the notes were made and seen: nothing left to decide.
+    public var isSettled: Bool {
+        let videoSettled = switch video {
+        case .saved: true
+        case .notSaved: !videoAvailable
+        case .moving, .moveFailed, .restoreFailed: false
+        }
+        return videoSettled && notes == .started && attention == nil
+    }
 }
 
 /// The floating pill during a recording.

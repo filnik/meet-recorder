@@ -1,5 +1,7 @@
-// Draws the A · Grafite artwork as a complete iconset. The small artwork uses optical weights from the canvas.
+// Draws the A · Grafite artwork as a complete iconset, or the background of the DMG window in the same style.
+// The small artwork uses optical weights from the canvas.
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -83,28 +85,76 @@ private func draw(_ c: CGContext, pixels: Int) {
                          endRadius: weights.dot * 1.5, options: [.drawsAfterEndLocation])
 }
 
-private func render(pixels: Int, to file: URL) throws {
-    let scale = CGFloat(pixels) / 1024
-    let c = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+/// The DMG window in points, origin at the top left as in Finder. dmg-window.py puts the 128 pt icons at (170, 148)
+/// and (490, 148). Finder writes their names in black or white with the system appearance: the gray at that height
+/// keeps both readable.
+private let windowSize = CGSize(width: 660, height: 392)
+
+private func drawBackground(_ c: CGContext) {
+    c.drawLinearGradient(gradient([color(0x8C8C91), color(0x5E5E63)]),
+                         start: .zero, end: CGPoint(x: 0, y: windowSize.height), options: [])
+
+    // The icon's ring, large and faint, cut by the window.
+    c.setStrokeColor(color(0xFFFFFF, alpha: 0.06))
+    c.setLineWidth(46)
+    c.strokeEllipse(in: CGRect(x: 330 - 215, y: 148 - 215, width: 430, height: 430))
+
+    // From the record button to Applications.
+    c.setStrokeColor(color(0xFFFFFF))
+    c.setLineCap(.round)
+    c.setLineJoin(.round)
+    c.setLineWidth(4)
+    c.strokeEllipse(in: CGRect(x: 268, y: 137, width: 22, height: 22))
+    c.setFillColor(color(0xE0241A))
+    c.fillEllipse(in: CGRect(x: 274, y: 143, width: 10, height: 10))
+    c.move(to: CGPoint(x: 302, y: 148))
+    c.addLine(to: CGPoint(x: 390, y: 148))
+    c.move(to: CGPoint(x: 378, y: 136))
+    c.addLine(to: CGPoint(x: 390, y: 148))
+    c.addLine(to: CGPoint(x: 378, y: 160))
+    c.strokePath()
+
+    let text = CFAttributedStringCreate(nil, "Drag Meet Recorder to Applications" as CFString, [
+        kCTFontAttributeName: CTFontCreateUIFontForLanguage(.emphasizedSystem, 15, nil)!,
+        kCTForegroundColorAttributeName: color(0xFFFFFF),
+    ] as CFDictionary)!
+    let line = CTLineCreateWithAttributedString(text)
+    c.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+    c.textPosition = CGPoint(x: (windowSize.width - CTLineGetTypographicBounds(line, nil, nil, nil)) / 2, y: 318)
+    CTLineDraw(line, c)
+}
+
+private func render(width: Int, height: Int, scale: CGFloat, dpi: Int = 72, to file: URL,
+                    _ draw: (CGContext) -> Void) throws {
+    let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    c.translateBy(x: 0, y: CGFloat(pixels))
+    c.translateBy(x: 0, y: CGFloat(height))
     c.scaleBy(x: scale, y: -scale)
-    draw(c, pixels: pixels)
+    draw(c)
     let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(destination, c.makeImage()!, nil)
+    CGImageDestinationAddImage(destination, c.makeImage()!,
+                               [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
     guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
 }
 
-guard CommandLine.arguments.count == 2 else {
-    FileHandle.standardError.write(Data("usage: icon.swift AppIcon.iconset\n".utf8))
+let arguments = CommandLine.arguments
+guard arguments.count == 3, ["iconset", "background"].contains(arguments[1]) else {
+    FileHandle.standardError.write(Data("usage: icon.swift iconset|background FOLDER\n".utf8))
     exit(2)
 }
-let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let folder = URL(fileURLWithPath: arguments[2], isDirectory: true)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-for points in [16, 32, 128, 256, 512] {
-    for factor in [1, 2] {
-        let suffix = factor == 2 ? "@2x" : ""
+for factor in [1, 2] {
+    let suffix = factor == 2 ? "@2x" : ""
+    if arguments[1] == "background" {
+        try render(width: Int(windowSize.width) * factor, height: Int(windowSize.height) * factor,
+                   scale: CGFloat(factor), dpi: 72 * factor,
+                   to: folder.appendingPathComponent("background\(suffix).png"), drawBackground)
+        continue
+    }
+    for points in [16, 32, 128, 256, 512] {
+        let pixels = points * factor
         let png = folder.appendingPathComponent("icon_\(points)x\(points)\(suffix).png")
-        try render(pixels: points * factor, to: png)
+        try render(width: pixels, height: pixels, scale: CGFloat(pixels) / 1024, to: png) { draw($0, pixels: pixels) }
     }
 }

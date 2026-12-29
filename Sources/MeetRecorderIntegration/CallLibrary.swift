@@ -36,7 +36,7 @@ public enum CallLibrary {
             preview: previewFile.flatMap { exists($0) ? .image($0) : nil } ?? .none)
     }
 
-    /// The recap row of a finished call.
+    /// The model of a finished call.
     @MainActor
     public static func recap(_ call: Call, projects: [ProjectOption], selectedProject: String?) -> RecapModel {
         let project = projects.first { $0.path == selectedProject } ?? projects.first
@@ -94,8 +94,11 @@ public enum CallLibrary {
         return request.manualCommand(callFolder: callFolder)
     }
 
-    /// "Ultimi 7 giorni": the calls that started in the last `days` days, newest first, minus `excluding`.
-    public static func recent(root: URL, now: Date, days: Double = 7, excluding: Set<String> = []) -> [RecentCall] {
+    /// How long a call stays in the Recordings tab.
+    public static let recentSeconds: TimeInterval = 7 * 86400
+
+    /// The calls that started in the last 7 days, newest first, minus `excluding`.
+    public static func recent(root: URL, now: Date, excluding: Set<String> = []) -> [Call] {
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])) ?? []
         // Ids keep the form of `root` (the listing may resolve /var into /private/var), like the recap rows' ids.
@@ -105,13 +108,9 @@ public enum CallLibrary {
                 let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 return values?.isDirectory == true && values?.isSymbolicLink != true && !excluding.contains(url.path)
             }
-            .compactMap { url -> RecentCall? in
-                guard let call = read(url), now.timeIntervalSince(call.meta.start) < days * 86400 else { return nil }
-                return RecentCall(
-                    id: url.path, header: call.header, start: call.meta.start, deleteAfter: call.meta.deleteAfter,
-                    preview: call.preview)
-            }
-            .sorted { $0.start > $1.start }
+            .compactMap(read)
+            .filter { now.timeIntervalSince($0.meta.start) < recentSeconds }
+            .sorted { $0.meta.start > $1.meta.start }
     }
 
     /// The `notes-request.json` of "Fai le note".

@@ -134,9 +134,9 @@ If macOS asks for approval, click **Open System Settings** and allow Meet Record
 
 ## Updates
 
-In a public build, choose **Check for updates…** from the popover to check now. Automatic checks are on by
+In a public build, choose **Check for updates…**, the button with the down arrow at the bottom of the popover, to check now. Automatic checks are on by
 default and you choose when to install an update. The switch is under **Settings… → General**. Local builds
-save your choice for a later public build and do not check for updates themselves.
+save your choice for a later public build and do not check for updates themselves: the button is off.
 
 For a source build, pull and build again:
 

@@ -2,6 +2,20 @@
 
 All notable changes to Meet Recorder are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- The popover has two tabs. **Now** shows the session and the last finished call; **Recordings** lists the calls of the last 7 days as rows that open in place, one at a time. A call with notes no longer opens the notes window when you click it: use **Open notes** in its recap.
+- Only the last finished call keeps its recap open. Earlier ones become rows when another call ends, when a recording starts, or after a relaunch on a later day. A row shows a video being moved, a failed move, an interrupted recording, notes running, ready or not completed, and a question not sent; a dot on **Recordings** points to what needs a look.
+- **Settings…**, **Quit**, the calls folder and the update check are in a bar at the bottom of the popover that never scrolls away. <kbd>⌘</kbd><kbd>,</kbd> and <kbd>⌘</kbd><kbd>Q</kbd> work while the popover is open.
+- The DMG opens as an installer panel: the app on the left, Applications on the right and an arrow between them, without toolbar or sidebar.
+
+### Fixed
+
+- In a local build, the update button says in its tooltip that local builds do not check for updates; while a check is running it says so.
+- A question written and not sent is kept when the recap is minimized and across a relaunch.
+
 ## 0.1.2 - 2026-12-29
 
 ### Changed

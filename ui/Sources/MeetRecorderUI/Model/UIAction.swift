@@ -9,7 +9,8 @@ public enum UIAction: Equatable, Sendable {
     case openSettings
     case checkForUpdates
     case quit
-    case openRecent(CallID)
+    /// A minimized row: its recap opens in place, or in Recordings when the Now tab is busy.
+    case openCall(CallID)
     case openSystemSettings(PermissionKind)
 
     // Call found in "Chiedi ogni volta" mode (pill, popover); the id is `CallPrompt.id`
@@ -49,7 +50,7 @@ public enum UIAction: Equatable, Sendable {
     case copyNotesCommand(CallID)
     case openInITerm(CallID)
     case showInFinder(CallID)
-    /// "Minimizza" on the row: the row goes to "Ultimi 7 giorni", the video stays where it is.
+    /// "Minimizza": the recap becomes a row again, the video stays where it is.
     case minimizeRecap(CallID)
 
     // Pill
@@ -93,7 +94,7 @@ public struct ActionSink: Sendable {
 public struct NotesSlots: Sendable {
     /// Replaces the "Note" section of a recap row once `RecapModel.notes == .started`.
     public var row: (@MainActor @Sendable (CallID) -> AnyView?)?
-    /// A status line at the top of the popover (e.g. "Note di Orbit Daily · Scrivo la minuta · 6:12").
+    /// A status line at the top of the Now tab (e.g. "Note di Orbit Daily · Scrivo la minuta · 6:12").
     public var status: (@MainActor @Sendable () -> AnyView?)?
 
     public init(

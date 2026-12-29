@@ -67,8 +67,11 @@ if [[ "$MODE" == release ]]; then
   xcrun stapler validate "$APP"
 fi
 
-# Create the DMG directly from its staging directory. No Finder or AppleScript is needed.
-mkdir "$WORK/image"
+# Create the DMG directly from its staging directory. No Finder or AppleScript is needed: the window's layout is the
+# committed dmg.DS_Store, written by scripts/dmg-window.py.
+mkdir -p "$WORK/image/.background"
+"$PROJECT_DIR/scripts/icon.sh" background "$WORK/image/.background/background.tiff"
+cp "$PROJECT_DIR/scripts/dmg.DS_Store" "$WORK/image/.DS_Store"
 ditto "$APP" "$WORK/image/Meet Recorder.app"
 ln -s /Applications "$WORK/image/Applications"
 hdiutil create -quiet -volname "Meet Recorder" -srcfolder "$WORK/image" -fs HFS+ -format UDZO "$DMG"

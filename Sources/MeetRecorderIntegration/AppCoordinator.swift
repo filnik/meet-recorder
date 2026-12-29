@@ -46,10 +46,20 @@ public struct HoldCounter: Equatable, Sendable {
     }
 }
 
+/// What the popover remembers of the calls across launches.
+struct CallsMemory: Codable, Equatable {
+    var last: LastCall?
+    var seen: Set<CallID> = []
+    /// The questions written and not sent.
+    var questions: [CallID: String] = [:]
+}
+
 /// Binds the core to the UI: the recording state into the models, the UI's actions into the core, the notes runs.
 @MainActor
 public final class AppCoordinator {
-    static let openRecapsKey = "openRecaps"
+    static let callsKey = "calls"
+    /// Until 0.1.2: the ids of the open recaps, newest first.
+    static let oldOpenRecapsKey = "openRecaps"
     static let lastProjectKey = "lastProject"
 
     public let controller: RecordingController
@@ -107,6 +117,8 @@ public final class AppCoordinator {
     private var runnerDone: [CallID: Bool] = [:]
     private var destinations: [CallID: URL] = [:]
     private var notesWindows: [CallID: NotesWindowModel] = [:]
+    /// What `callsKey` holds.
+    private var memory = CallsMemory()
     /// The "Registrazione avviata" notification of the recording in progress, taken down when it ends.
     var startNotificationID: String?
     /// The "Call rilevata" notification, taken down on an answer or when the call ends.
@@ -153,7 +165,7 @@ public final class AppCoordinator {
             },
             status: { [weak self] in
                 guard let self, let (id, runner) = runners.first(where: { $0.value.isRunning }) else { return nil }
-                let title = menu.recaps.first { $0.id == id }?.header.displayName ?? URL(fileURLWithPath: id).lastPathComponent
+                let title = recap(id)?.header.displayName ?? URL(fileURLWithPath: id).lastPathComponent
                 return AnyView(NotesStatusStrip(runner: runner, title: title))
             })
     }
@@ -162,8 +174,7 @@ public final class AppCoordinator {
 
     public func start() {
         controller.launch(requestPermissions: false)
-        restoreRecaps()
-        refreshRecent()
+        restoreCalls()
         refresh(now: Date())
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -204,9 +215,18 @@ public final class AppCoordinator {
             || runners.values.contains { $0.isRunning } || setupFlow.hasActiveDownload || controller.readsCaptureLog
     }
 
+    /// The popover opens on the Now tab, with every row of Recordings minimized.
     public func popoverWillOpen() {
-        menu.now = Date()
-        refreshRecent()
+        let now = Date()
+        menu.now = now
+        menu.tab = .now
+        menu.openRecording = nil
+        refreshCalls(now: now)
+        guard let recap = menu.lastCall.flatMap({ recap($0.id) }) else { return }
+        refreshVideoAvailability(recap)
+        menu.lastCall = LastCall.next(
+            menu.lastCall, on: .popoverOpened(ended: recap.end, isSettled: recap.isSettled, now: now))
+        if menu.openCall == recap.id { recap.seen = true }
     }
 
     public func refreshSetup(openAtLaunch: Bool = false) async {
@@ -244,9 +264,13 @@ public final class AppCoordinator {
                 bytes = CallLibrary.size(CallFolder(url: folder).video)
             }
             checkRunners()
-            // A row whose call folder was deleted (retention, Finder) has nothing left to decide.
-            for recap in menu.recaps where !FileManager.default.fileExists(atPath: recap.id) { removeRecap(recap.id) }
-            for recap in menu.recaps { refreshVideoAvailability(recap) }
+            // A call whose folder was deleted (retention, Finder) has nothing left to decide.
+            for recap in menu.calls where !FileManager.default.fileExists(atPath: recap.id) { removeRecap(recap.id) }
+            if let open = menu.openCall.flatMap(recap) {
+                refreshVideoAvailability(open)
+                if shell?.popoverWindow?.isVisible == true { open.seen = true }
+            }
+            saveCalls()
         }
         if let folder = controller.lastFolder, folder != lastFolderSeen {
             lastFolderSeen = folder
@@ -275,6 +299,7 @@ public final class AppCoordinator {
     func statusChanged(from old: RecordingController.Status, to new: RecordingController.Status) {
         switch new {
         case .recording:
+            menu.lastCall = LastCall.next(menu.lastCall, on: .recordingStarted)
             let meta = controller.currentFolder.flatMap { try? CallFolder(url: $0).readMeta() }
             header = meta.map(CallLibrary.header)
             frames = 0
@@ -482,13 +507,27 @@ public final class AppCoordinator {
         memory.all.map { RememberedMeetingRow(id: $0.id, name: $0.name, code: $0.code, mode: choice($0.mode)) }
     }
 
-    /// "Note pronte": the notification and the "Documento" window, once per run.
+    static func notesRun(_ state: NotesRunState) -> NotesRunStatus {
+        switch state {
+        case .idle: .none
+        case .running: .running
+        case .done: .done
+        case .failed: .failed
+        }
+    }
+
+    /// The state of the runs in the calls' rows; "Note pronte": the notification and the "Documento" window, once per run.
     private func checkRunners() {
         for (id, runner) in runners {
+            let run = Self.notesRun(runner.state)
+            if let recap = recap(id), recap.notesRun != run {
+                recap.notesRun = run
+                if run == .done || run == .failed { recap.seen = false }
+            }
             let done = if case .done = runner.state { true } else { false }
             defer { runnerDone[id] = done }
             guard done, runnerDone[id] != true, case .done(let summary) = runner.state else { continue }
-            let header = menu.recaps.first { $0.id == id }?.header ?? CallHeader(title: summary.title, code: nil)
+            let header = recap(id)?.header ?? CallHeader(title: summary.title, code: nil)
             shell?.post(
                 MeetNotifications.notesReady(
                     header, decisions: summary.decisions, actions: summary.actions, proposals: summary.proposals,
@@ -515,7 +554,7 @@ public final class AppCoordinator {
             shell?.closePopover()
             shell?.showSettings()
         case .checkForUpdates:
-            guard menu.canCheckForUpdates else { return }
+            guard menu.updates == .ready else { return }
             shell?.closePopover()
             shell?.checkForUpdates()
         case .setAutomaticUpdateChecks(let enabled):
@@ -525,9 +564,13 @@ public final class AppCoordinator {
         case .setLoginItem(let enabled):
             setupFlow.setLoginItemFromSettings(enabled)
         case .quit:
+            saveCalls()
             NSApp.terminate(nil)
-        case .openRecent(let id):
-            openRecent(id)
+        case .openCall(let id):
+            // An untouched call proposes the last project chosen.
+            if let recap = recap(id), recap.notes == .choosing, !recap.hasUnsentQuestion,
+               let path = defaults.string(forKey: Self.lastProjectKey) { select(path, in: recap) }
+            showRecap(id)
         case .openSystemSettings(let kind):
             NSWorkspace.shared.open(kind.settingsURL)
         case .recordCall(let id):
@@ -597,7 +640,7 @@ public final class AppCoordinator {
         case .showInFinder(let id):
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id)])
         case .minimizeRecap(let id):
-            removeRecap(id)
+            minimize(id)
         case .mark:
             guard case .recording(let since) = controller.status else { return }
             try? controller.addMarker(note: nil)
@@ -637,7 +680,10 @@ public final class AppCoordinator {
         case MeetNotifications.stopAndDiscardAction:
             if Self.isRecording(callFolder, current: controller.currentFolder) { Task { await controller.stop(discard: true) } }
         case UNNotificationDefaultActionIdentifier:
-            if category == MeetNotifications.notesReadyCategory, let callFolder { openNotes(callFolder) } else { shell?.showPopover() }
+            if category == MeetNotifications.notesReadyCategory, let callFolder {
+                recap(callFolder)?.seen = true
+                openNotes(callFolder)
+            } else { shell?.showPopover() }
         default: break
         }
     }
@@ -656,10 +702,10 @@ public final class AppCoordinator {
 
     // MARK: Recaps
 
-    func recap(_ id: CallID) -> RecapModel? { menu.recaps.first { $0.id == id } }
+    func recap(_ id: CallID) -> RecapModel? { menu.calls.first { $0.id == id } }
 
     /// A call just recorded: its video starts as not saved, as after "Non salvare" (the same quarantine and delete
-    /// date), and it becomes a recap row.
+    /// date), and its recap opens on the Now tab in place of the previous one.
     func callFinished(_ url: URL) {
         let folder = CallFolder(url: url)
         do {
@@ -668,58 +714,106 @@ public final class AppCoordinator {
         } catch {
             logDecision(folder, "default_not_saved", error: error)
         }
+        // The list may have read the folder before the lines above changed it.
+        menu.calls.removeAll { $0.id == url.path }
         addRecap(url)
+        if recap(url.path) != nil { menu.lastCall = LastCall.next(menu.lastCall, on: .callFinished(url.path)) }
     }
 
-    /// A finished call, or an older one reopened from "Ultimi 7 giorni", becomes a recap row at the top.
+    /// A finished call joins the list of the Recordings tab.
     func addRecap(_ folder: URL) {
         guard recap(folder.path) == nil, let call = CallLibrary.read(folder) else { return }
+        menu.calls = (menu.calls + [makeRecap(call)]).sorted { $0.start > $1.start }
+    }
+
+    private func makeRecap(_ call: CallLibrary.Call) -> RecapModel {
         let recap = CallLibrary.recap(
             call, projects: menu.projects, selectedProject: defaults.string(forKey: Self.lastProjectKey))
-        // After a relaunch the row picks up where the notes run of this call stopped.
-        if runners[recap.id] == nil, let runner = NotesRunner.restored(callFolder: folder) {
-            runners[recap.id] = runner
-            runnerDone[recap.id] = if case .done = runner.state { true } else { false }
-        }
-        // Also a row minimized and reopened in the same session: its run is still in `runners`.
-        if let runner = runners[recap.id] { recap.notes = Self.needsNewRequest(runner.state) ? .choosing : .started }
+        restoreRunner(of: recap)
+        recap.seen = memory.seen.contains(recap.id)
+        recap.question = memory.questions[recap.id] ?? ""
         refreshVideoAvailability(recap)
-        menu.recaps.insert(recap, at: 0)
-        saveOpenRecaps()
-        refreshRecent()
+        return recap
+    }
+
+    /// The call picks up where its notes run stopped: after a relaunch, or a run made by hand in a terminal.
+    private func restoreRunner(of recap: RecapModel) {
+        let id = recap.id
+        if runners[id] == nil, let runner = NotesRunner.restored(callFolder: URL(fileURLWithPath: id)) {
+            runners[id] = runner
+            runnerDone[id] = if case .done = runner.state { true } else { false }
+            recap.seen = false
+        }
+        guard let runner = runners[id] else { return }
+        recap.notes = Self.needsNewRequest(runner.state) ? .choosing : .started
+        recap.notesRun = Self.notesRun(runner.state)
     }
 
     private func removeRecap(_ id: CallID) {
-        menu.recaps.removeAll { $0.id == id }
+        menu.calls.removeAll { $0.id == id }
+        if menu.lastCall?.id == id { menu.lastCall = nil }
+        if menu.openRecording == id { menu.openRecording = nil }
         destinations[id] = nil
-        saveOpenRecaps()
-        refreshRecent()
     }
 
-    /// "Ultimi 7 giorni": the call comes back as a recap row with its video actions, and its notes window opens too
-    /// when it has notes.
-    private func openRecent(_ id: CallID) {
-        let folder = URL(fileURLWithPath: id)
-        addRecap(folder)
-        if FileManager.default.fileExists(atPath: folder.appendingPathComponent(CallFile.notes).path) {
-            shell?.closePopover()
-            openNotes(id)
+    /// Opens a call's recap: on the Now tab when it is there and nothing else needs the room, else in Recordings.
+    func showRecap(_ id: CallID) {
+        guard let recap = recap(id) else { return }
+        if menu.visibleTab == .now, menu.lastCall?.id == id, !menu.isBusy {
+            menu.lastCall?.isOpen = true
+        } else {
+            menu.tab = .recordings
+            menu.openRecording = id
+        }
+        refreshVideoAvailability(recap)
+        recap.seen = true
+    }
+
+    private func minimize(_ id: CallID) {
+        recap(id)?.seen = true
+        switch menu.visibleTab {
+        case .now: menu.lastCall?.isOpen = false
+        case .recordings: menu.openRecording = nil
         }
     }
 
-    private func restoreRecaps() {
-        let ids = defaults.stringArray(forKey: Self.openRecapsKey) ?? []
-        for id in ids.reversed() { addRecap(URL(fileURLWithPath: id)) }
+    /// At launch: the calls, and on the Now tab the last one when it ended today.
+    func restoreCalls(now: Date = Date()) {
+        let saved = defaults.data(forKey: Self.callsKey).flatMap { try? JSONDecoder().decode(CallsMemory.self, from: $0) }
+        memory = saved ?? CallsMemory()
+        refreshCalls(now: now)
+        if saved == nil {
+            // The first launch with this list: the calls already there are not news.
+            for recap in menu.calls { recap.seen = true }
+            memory.last = defaults.stringArray(forKey: Self.oldOpenRecapsKey)?.first.map { LastCall(id: $0) }
+            defaults.removeObject(forKey: Self.oldOpenRecapsKey)
+        }
+        menu.lastCall = memory.last.flatMap { last in
+            recap(last.id).flatMap { LastCall.next(last, on: .launched(ended: $0.end, now: now)) }
+        }
+        saveCalls()
     }
 
-    private func saveOpenRecaps() {
-        defaults.set(menu.recaps.map(\.id), forKey: Self.openRecapsKey)
+    /// Keeps across launches what the call folders do not say.
+    func saveCalls() {
+        let current = CallsMemory(
+            last: menu.lastCall, seen: Set(menu.calls.filter(\.seen).map(\.id)),
+            questions: Dictionary(uniqueKeysWithValues: menu.calls.filter(\.hasUnsentQuestion).map { ($0.id, $0.question) }))
+        guard current != memory, let data = try? JSONEncoder().encode(current) else { return }
+        memory = current
+        defaults.set(data, forKey: Self.callsKey)
     }
 
-    func refreshRecent() {
-        var excluding = Set(menu.recaps.map(\.id))
+    /// The calls of the last 7 days, and the older ones that still need attention. Those already listed keep their model.
+    func refreshCalls(now: Date = Date()) {
+        let kept = menu.calls.filter {
+            now.timeIntervalSince($0.start) < CallLibrary.recentSeconds || $0.attention != nil || $0.id == menu.openCall
+        }
+        for recap in kept where runners[recap.id] == nil { restoreRunner(of: recap) }
+        var excluding = Set(kept.map(\.id))
         if let current = controller.currentFolder { excluding.insert(current.path) }
-        menu.recent = CallLibrary.recent(root: root, now: Date(), excluding: excluding)
+        let found = CallLibrary.recent(root: root, now: now, excluding: excluding).map(makeRecap)
+        menu.calls = (kept + found).sorted { $0.start > $1.start }
     }
 
     // MARK: Video
@@ -943,7 +1037,10 @@ public final class AppCoordinator {
         guard let recap = recap(id) else { return }
         refreshProject(in: recap)
         recap.notes = .choosing
-        if showChoice { shell?.showPopover() }
+        if showChoice {
+            shell?.showPopover()
+            showRecap(id)
+        }
     }
 
     static func needsNewRequest(_ state: NotesRunState) -> Bool {
@@ -966,6 +1063,7 @@ public final class AppCoordinator {
 
     private func openNotesFromRow(_ id: CallID, tab: NotesWindowModel.Tab) {
         shell?.closePopover()
+        recap(id)?.seen = true
         openNotes(id, tab: tab)
     }
 
@@ -1077,7 +1175,7 @@ public final class AppCoordinator {
         applyDefaultMode(settings.recordingMode)
         updatePill()
         menu.projects = Self.projectOptions(settings.projects, stores: settings.codexStores)
-        for recap in menu.recaps where recap.notes == .choosing {
+        for recap in menu.calls where recap.notes == .choosing {
             refreshProject(in: recap)
         }
     }

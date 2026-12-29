@@ -71,7 +71,7 @@ struct MenuModelTests {
     @Test func aFinishedCallStartsNotSavedAndTheMenuBarHasNoCount() {
         let recap = MockData.recap()
         #expect(recap.video == .notSaved)
-        let model = MockData.menu(session: .idle, recaps: [recap, MockData.recap()])
+        let model = MockData.menu(session: .idle, last: recap)
         #expect(model.menuBarState == MenuBarState(activity: .idle))
     }
 

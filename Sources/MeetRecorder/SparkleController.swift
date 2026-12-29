@@ -42,7 +42,7 @@ final class SparkleController {
 
     private func refresh() {
         guard let updater = controller?.updater else { return }
-        menu.canCheckForUpdates = updater.canCheckForUpdates
+        menu.updates = updater.canCheckForUpdates ? .ready : .checking
         settings.automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
     }
 }
