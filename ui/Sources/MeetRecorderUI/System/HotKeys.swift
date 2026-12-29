@@ -14,7 +14,7 @@ public struct HotKey: Hashable, Sendable {
         self.display = display
     }
 
-    /// ⌥⌘P: "Registra anche lo schermo che presento".
+    /// ⌥⌘P: "Registra anche lo schermo o la finestra che presento".
     public static let recordPresentedScreen = HotKey(
         keyCode: UInt32(kVK_ANSI_P), modifiers: UInt32(optionKey | cmdKey), display: "⌥⌘P"
     )

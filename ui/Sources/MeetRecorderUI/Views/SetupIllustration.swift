@@ -75,7 +75,7 @@ struct SetupIllustration: View {
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 5) {
                         Circle().fill(Color.recRed).frame(width: 8, height: 8)
-                        Text(L10n.text("meet_window_only_2"))
+                        Text(L10n.text("meet_and_presented_screen"))
                     }
                     .modifier(SceneTag())
                     .offset(x: 10, y: -14)
@@ -144,7 +144,7 @@ struct SetupIllustration: View {
 
     private var notifications: some View {
         VStack(spacing: 9) {
-            node(L10n.text("recording_started"), L10n.text("orbit_daily_meet_window_only"), "app")
+            node(L10n.text("recording_started"), "Orbit Daily · " + L10n.text("meet_and_presented_screen"), "app")
             node(L10n.text("call_detected"), L10n.text("in_normal_mode_with_record"), "app")
         }
         .frame(width: 268)

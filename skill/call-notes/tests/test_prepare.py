@@ -144,7 +144,7 @@ class PureChecks(unittest.TestCase):
         self.assertRegex(stamp, r"^2026-12-08-\d{4}$")
 
     def test_slug_is_ascii_lowercase_and_never_empty(self):
-        self.assertEqual(prepare.slugify("Génesis Daily: più/meno 4.23"), "genesis-daily-piu-meno-4-23")
+        self.assertEqual(prepare.slugify("Séance Review: più/meno 4.23"), "seance-review-piu-meno-4-23")
         self.assertEqual(prepare.slugify("…"), "call")
 
     def test_a_stop_during_the_vad_download_ends_the_run_and_never_starts_whisper(self):

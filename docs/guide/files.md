@@ -14,10 +14,10 @@ The name is the start time and the title from the Meet window, or the meeting co
 
 | File | What it holds | When |
 |---|---|---|
-| `call.mp4` | The Meet window in HEVC, plus two mono AAC tracks: `call` (the other people) and `mic` (you) | During the call |
-| `meta.json` | Title, meeting code, start and end, length, where the video is, its state (`quarantine`, `saved`, `deleted`), the deletion date, the stretches when Meet was not visible, where an interruption happened, the recording modes (Normal, Discreet) and when each began | Start and end |
+| `call.mp4` | The Meet window, or the screen or window you present while you present it, in HEVC, plus two mono AAC tracks: `call` (the other people) and `mic` (you) | During the call |
+| `meta.json` | Title, meeting code, start and end, length, where the video is, its state (`quarantine`, `saved`, `deleted`), the deletion date, the stretches when Meet was not visible, where an interruption happened, the recording modes (Normal, Discreet) and when each began, the stretches when the video shows the screen or window you presented | Start and end |
 | `markers.json` | Your marks, with the second and the optional note | When you mark |
-| `frames/`, `sheets/`, `frames-manifest.json` | Keyframes of the Meet window (and of your display, if you turned it on) and contact sheets of 4 × 4 tiles | During the call; manifest and sheets at the end |
+| `frames/`, `sheets/`, `frames-manifest.json` | Keyframes of the Meet window and of the screen or window you present, and contact sheets of 4 × 4 tiles | During the call; manifest and sheets at the end |
 | `levels.json` | The level of each track every 0.1 seconds, in dBFS | At the end |
 | `voice-activity.json` | Who spoke when: `me`, `others` or `both` | At the end |
 | `audio-16k.wav` | Mono 16 kHz WAV for transcription: the call, plus your microphone only where you speak (all of it when the app cannot tell) | At the end |

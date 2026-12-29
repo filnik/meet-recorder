@@ -19,8 +19,18 @@ public enum Settings {
     public static let chromeBundlePrefix = "com.google.Chrome"
     /// Failed recordings in a row after which the detector waits for the call to end.
     public static let maxFailuresInRow = 3
+    /// Readings in a row without Chrome's sharing bar before the presentation is over: one alone can miss it.
+    public static let presentingMissedReadings = 2
+    /// The system log names the process of a capture within some 50 ms: one without a name for longer has no owner.
+    public static let captureOwnerSeconds = 2.0
+    /// `log stream` ends on its own after this, should it outlive the app without a line to write.
+    public static let captureLogTimeout = "12h"
+    /// Below this area (points) a Meet window is a small one of its own, like picture-in-picture (300 × 562 at most).
+    public static let smallWindowArea = 200_000.0
+    /// Chrome's sharing bar is 60 points high; its dialog to choose what to share is 609.
+    public static let sharingBarMaxHeight = 120.0
 
-    // Capture
+    // Capture (the Meet window and what is presented)
     public static let videoLongSide = 1920
     public static let framesPerSecond: Int32 = 10
     public static let videoBitsPerSecond = 1_200_000
@@ -33,6 +43,9 @@ public enum Settings {
     public static let minimumFreeBytes: Int64 = 1_000_000_000
     /// How long the stop waits for a display toggle in flight, and Quit for a recording that is starting.
     public static let displayToggleWaitSeconds = 3.0
+    /// A stream that ScreenCaptureKit refuses to start, or to move to another window, is tried again this many times.
+    public static let captureRetries = 2
+    public static let captureRetrySeconds = 1.0
     public static let shutdownStartWaitSeconds = 10.0
 
     // Levels
@@ -44,7 +57,6 @@ public enum Settings {
     public static let keyframePeriodicSeconds = 60.0
     public static let keyframeCap = 240
     public static let keyframeSampleSeconds = 0.5
-    public static let displayStreamFramesPerSecond: Int32 = 2
     public static let sheetColumns = 4
     public static let sheetRows = 4
     public static let tileWidth = 480
@@ -69,6 +81,7 @@ public enum Settings {
     public static let recordingStartKey = "recordingStart"
     public static let floatingPanelKey = "floatingPanel"
     public static let autoCloseKey = "autoCloseEndedCall"
+    public static let recordsPresentedScreenKey = "recordsPresentedScreen"
     /// Also used by Sparkle when the bundle has an updater.
     public static let automaticUpdateChecksKey = "SUEnableAutomaticChecks"
     public static let recordingModeKey = "recordingMode"
@@ -83,6 +96,11 @@ public enum Settings {
     /// "Chiudi da sola dopo 10 secondi": the end question closes the recording when nobody answers. On by default.
     public static func autoClose(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: autoCloseKey) as? Bool ?? true
+    }
+
+    /// "Registra anche lo schermo o la finestra che presento": what is presented goes into the video. On by default.
+    public static func recordsPresentedScreen(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: recordsPresentedScreenKey) as? Bool ?? true
     }
 
     public static func automaticUpdateChecks(_ defaults: UserDefaults = .standard) -> Bool {

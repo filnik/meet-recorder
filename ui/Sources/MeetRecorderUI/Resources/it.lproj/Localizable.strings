@@ -9,7 +9,7 @@
 "allow_notifications_to_get_an_alert" = "Senza «Notifiche» non ti avviso quando la registrazione parte.";
 "allow_screen_system_audio_recording_to" = "Serve il permesso «Registrazione schermo e audio di sistema». Finché manca, le call non vengono registrate.";
 "allowed" = "Consentito";
-"also_capture_the_screen_i_present" = "Registra anche lo schermo che presento";
+"also_capture_the_screen_i_present" = "Registra anche lo schermo o la finestra che presento";
 "answer_the_recording_prompt_from_the" = "Puoi rispondere alla domanda per registrare dal menu o dal pannello.";
 "ask_every_time" = "Chiedi ogni volta";
 "asks_before_recording_when_you_join" = "Quando entri in una call ti chiede se registrare";
@@ -116,6 +116,7 @@
 "mark_this_moment" = "Segna questo momento (%@)";
 "marked_at" = "Segnato a %@";
 "marker_note" = "Nota del segno";
+"meet_and_presented_screen" = "Meet e ciò che presenti";
 "meet_recorder_call_detected_record" = "Meet Recorder, call rilevata, registrare?";
 "meet_recorder_cant_record_the_screen" = "Meet Recorder non può registrare lo schermo";
 "meet_recorder_needs_screen_system_audio" = "Senza «Registrazione schermo e audio di sistema» Meet Recorder non può registrare le call.";
@@ -165,7 +166,6 @@
 "open_claude_in_terminal_and_sign" = "Avvia Claude nel Terminale e accedi.";
 "open_in_iterm" = "Apri in iTerm";
 "open_system_settings" = "Apri Impostazioni di Sistema";
-"orbit_daily_meet_window_only" = "Orbit Daily · solo la finestra di Meet";
 "other_speakers_in_the_meet_window" = "Gli altri, dalla finestra di Meet";
 "panel_while_recording" = "Pannello durante la registrazione";
 "play_video" = "Guarda il video";
@@ -204,7 +204,7 @@
 "recording_starts_when_you_choose_record" = "%@ · registro solo se premi Registra";
 "recording_stopped_the_file_is_playable" = "Registrazione interrotta %@ — il file è leggibile fino a lì";
 "records_automatically_a_few_seconds_after" = "Registra da sola qualche secondo dopo l'inizio della call";
-"records_the_meet_window_and_call" = "Per registrare solo la finestra di Meet e l'audio della call";
+"records_the_meet_window_and_call" = "Per registrare la finestra di Meet, lo schermo o la finestra che presenti e l'audio della call";
 "records_your_voice_on_the_you" = "Per la tua voce, la traccia «Tu»";
 "red_dot_and_timer_in_the" = "Pallino rosso e tempo nella barra dei menu";
 "remember_for_this_meeting" = "Ricorda per questa riunione";

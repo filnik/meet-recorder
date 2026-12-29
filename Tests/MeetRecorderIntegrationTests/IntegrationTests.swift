@@ -1140,6 +1140,28 @@ struct CoordinatorTests {
         #expect(!relaunched.settings.autoClose && !relaunched.controller.autoClose)
     }
 
+    @Test func thePresentedScreenIsRecordedByDefaultAndTurningItOffIsKeptAcrossARelaunch() {
+        let defaults = freshDefaults()
+        // An installation from before this setting: other choices saved, none about the presented screen.
+        defaults.set("discreet", forKey: Settings.recordingModeKey)
+        defaults.set(false, forKey: Settings.floatingPanelKey)
+        func launch() -> AppCoordinator {
+            AppCoordinator(log: quietLog,
+                root: URL(fileURLWithPath: "/nonexistent"), defaults: defaults, projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))
+        }
+        let coordinator = launch()
+        #expect(coordinator.settings.recordsPresentedScreen && coordinator.controller.recordsDisplay)
+        // The popover's switch and its hotkey.
+        coordinator.handle(.setRecordsPresentedScreen(false))
+        #expect(!coordinator.settings.recordsPresentedScreen && !coordinator.controller.recordsDisplay)
+        let relaunched = launch()
+        #expect(!relaunched.settings.recordsPresentedScreen && !relaunched.controller.recordsDisplay)
+        relaunched.settings.recordsPresentedScreen = true
+        relaunched.handle(.settingsChanged)
+        #expect(relaunched.controller.recordsDisplay)
+        #expect(launch().controller.recordsDisplay)
+    }
+
     @Test func registraWithThePillHiddenConfirmsOnThePanelForThreeSecondsAndThenHides() {
         let coordinator = AppCoordinator(log: quietLog,
             root: URL(fileURLWithPath: "/nonexistent"), defaults: freshDefaults(), projectsFile: URL(fileURLWithPath: "/nonexistent/none.json"))

@@ -44,8 +44,10 @@ public enum MeetNotifications {
     }
 
     /// "Registrazione avviata" / "Orbit Daily · solo la finestra di Meet", with Ferma and Ferma e scarta.
-    public static func recordingStarted(_ header: CallHeader, callFolder: String) -> UNMutableNotificationContent {
-        let text = recordingStartedText(header)
+    public static func recordingStarted(
+        _ header: CallHeader, presentedScreen: Bool = false, callFolder: String
+    ) -> UNMutableNotificationContent {
+        let text = recordingStartedText(header, presentedScreen: presentedScreen)
         return content(text, category: recordingStartedCategory, callFolder: callFolder)
     }
 
@@ -57,8 +59,12 @@ public enum MeetNotifications {
         return content(text, category: notesReadyCategory, callFolder: callFolder)
     }
 
-    public static func recordingStartedText(_ header: CallHeader) -> (title: String, body: String) {
-        (L10n.text("recording_started"), L10n.format("meet_window_only", header.displayName))
+    public static func recordingStartedText(
+        _ header: CallHeader, presentedScreen: Bool = false
+    ) -> (title: String, body: String) {
+        (L10n.text("recording_started"),
+         presentedScreen ? header.displayName + " · " + L10n.text("meet_and_presented_screen")
+            : L10n.format("meet_window_only", header.displayName))
     }
 
     public static func notesReadyText(

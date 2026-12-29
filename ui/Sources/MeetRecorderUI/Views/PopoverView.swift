@@ -130,7 +130,7 @@ struct SessionCard: View {
             meterRow(L10n.text("call"), info.callDB, L10n.text("call_audio_level"), p)
         }
         HStack(spacing: 8) {
-            Text(L10n.text("meet_window_only_2"))
+            Text(L10n.text(info.recordsPresentedScreen ? "meet_and_presented_screen" : "meet_window_only_2"))
             Spacer(minLength: 0)
             Text(Fmt.recordingCounters(frames: info.frames, bytes: info.bytes)).monospacedDigit()
         }

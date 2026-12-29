@@ -8,7 +8,7 @@ public struct FramesManifest: Codable, Sendable, Equatable {
     public enum Source: String, Codable, Sendable {
         /// The Meet window.
         case window
-        /// The main display, while "Registra anche lo schermo che presento" is on.
+        /// The screen or window being presented.
         case display
     }
 

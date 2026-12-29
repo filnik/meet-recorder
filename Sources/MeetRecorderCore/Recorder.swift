@@ -83,10 +83,13 @@ public struct RecordingResult: Sendable {
     public var hasAudio: Bool
     public var failure: RecorderError?
     public var levels: LevelsFile
+    /// The stretches of the video with the presented screen or window instead of the Meet window.
+    public var presented: [CallMeta.Interval]
 }
 
-/// The Meet window into `call.mp4`: HEVC (hardware), two AAC mono tracks (call, then mic), fragmented every 10 s so
-/// the file stays readable if the app dies. Also measures the levels and feeds the keyframe detector.
+/// The Meet window, or the screen or window being presented, into `call.mp4`: HEVC (hardware), two AAC mono tracks
+/// (call, then mic), fragmented every 10 s so the file stays readable if the app dies. Also measures the levels and
+/// feeds the keyframe detector.
 public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private struct Track {
         let name: String
@@ -101,6 +104,8 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     public let folder: CallFolder
     /// Called once, on the capture queue, when the recording fails.
     public var onFailure: (@Sendable (RecorderError) -> Void)?
+    /// Called on the capture queue when the user stops the capture of what is presented from macOS's menu.
+    var onPresentedRefused: (@Sendable () -> Void)?
 
     private let window: SCWindow
     private let log: EventLog
@@ -109,9 +114,15 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 
     // Everything below is touched only on `queue`.
     private var stream: SCStream?
+    /// The Meet window that `stream` is asked to follow.
+    private var followed: CGWindowID?
     private var displayStream: SCStream?
-    private var displayWanted = false
+    /// What `displayStream` shows.
+    private var displaySource: PresentedSource?
+    private var displayWanted: PresentedSource?
     private var displayClosed = false
+    private var displayRetries = 0
+    private var source = VideoSource()
     private var displayChain: Task<Void, Never>?
     private var writer: AVAssetWriter!
     private var videoInput: AVAssetWriterInput!
@@ -169,15 +180,7 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         let factor = min(1, Double(Settings.videoLongSide) / max(width, height, 1))
         let outSize = (max(2, Int((width * factor).rounded()) / 2 * 2), max(2, Int((height * factor).rounded()) / 2 * 2))
 
-        let config = SCStreamConfiguration()
-        config.width = outSize.0
-        config.height = outSize.1
-        config.scalesToFit = true
-        config.minimumFrameInterval = CMTime(value: 1, timescale: Settings.framesPerSecond)
-        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        config.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
-        config.colorSpaceName = CGColorSpace.sRGB
-        config.showsCursor = true
+        let config = Self.videoConfiguration(size: outSize)
         config.ignoreShadowsSingleWindow = true
         config.capturesAudio = true
         config.excludesCurrentProcessAudio = true
@@ -268,6 +271,19 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         ])
     }
 
+    private static func videoConfiguration(size: (width: Int, height: Int)) -> SCStreamConfiguration {
+        let config = SCStreamConfiguration()
+        config.width = size.width
+        config.height = size.height
+        config.scalesToFit = true
+        config.minimumFrameInterval = CMTime(value: 1, timescale: Settings.framesPerSecond)
+        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        config.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
+        config.colorSpaceName = CGColorSpace.sRGB
+        config.showsCursor = true
+        return config
+    }
+
     private func timer(every seconds: Double, _ action: @escaping @Sendable (Recorder) -> Void) -> DispatchSourceTimer {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + seconds, repeating: seconds)
@@ -276,80 +292,148 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         return timer
     }
 
-    // MARK: "Registra anche lo schermo che presento"
-
-    /// A second stream on the main display, only for keyframes (`source: display`); nothing goes into the video.
-    /// Toggles run one after the other, each against the latest wish.
-    public func setDisplayCapture(_ on: Bool) async {
-        let task: Task<Void, Never> = queue.sync {
-            displayWanted = on
-            let previous = displayChain
-            let task = Task {
-                await previous?.value
-                await applyDisplayCapture()
+    /// Records `window` from now on, in the same video: the meeting's tab was moved into it.
+    public func follow(_ window: SCWindow) {
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let id = window.windowID
+        queue.sync { followed = id }
+        Task {
+            for _ in 0...Settings.captureRetries {
+                guard let stream = queue.sync(execute: { followed == id && !finished ? self.stream : nil }) else { return }
+                do {
+                    try await stream.updateContentFilter(filter)
+                    log.emit("window_followed", ["window": Int(id)])
+                    return
+                } catch {
+                    log.emit(
+                        "warning", ["what": "updateContentFilter", "window": Int(id)].merging(error.logInfo) { a, _ in a })
+                }
+                try? await Task.sleep(for: .seconds(Settings.captureRetrySeconds))
             }
-            displayChain = task
-            return task
         }
-        await task.value
     }
 
-    private func applyDisplayCapture() async {
-        let (wanted, current): (Bool, SCStream?) = queue.sync { (displayWanted && !displayClosed, displayStream) }
-        if !wanted {
-            guard let current else { return }
-            await closeDisplay(current)
-            return
+    // MARK: "Registra anche lo schermo o la finestra che presento"
+
+    /// A second stream on the presented display or window: its frames replace the Meet window's in the video until
+    /// `nil`. Changes run one after the other, each against the latest wish; none is waited for, so a stuck SCK cannot
+    /// hold the polling.
+    public func setPresented(_ source: PresentedSource?) {
+        queue.sync {
+            guard source != displayWanted else { return }
+            displayWanted = source
+            displayRetries = 0
+            changeDisplay()
         }
-        guard current == nil else { return }
+    }
+
+    private func changeDisplay() {
+        let previous = displayChain
+        displayChain = Task {
+            await previous?.value
+            await applyPresented()
+        }
+    }
+
+    /// What is recorded in place of the Meet window, if it may still be: nil from the start of the stop.
+    private var displayToShow: PresentedSource? { displayClosed || finished ? nil : displayWanted }
+
+    private func applyPresented() async {
+        let (wanted, shown, current) = queue.sync { (displayToShow, displaySource, displayStream) }
+        if let current {
+            guard wanted != shown else { return }
+            await closeDisplay(current)
+        }
+        guard let wanted else { return }
         do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else {
-                log.emit("display_capture_error", ["desc": "no display"])
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard let filter = Self.filter(wanted, in: content) else {
+                log.emit("display_capture_error", ["desc": "no \(wanted.kind) \(wanted.id)"])
+                queue.sync { retryDisplay(wanted) }
                 return
             }
-            // The app's own windows (the pill) stay out: SCK ignores `sharingType = .none` for its own process.
-            let own = content.applications.filter { $0.processID == getpid() }
-            let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
-            let scale = Double(filter.pointPixelScale)
-            let width = filter.contentRect.width * scale
-            let height = filter.contentRect.height * scale
-            let factor = min(1, Double(Settings.keyframeLongSide) / max(width, height, 1))
-            let config = SCStreamConfiguration()
-            config.width = max(2, Int((width * factor).rounded()) / 2 * 2)
-            config.height = max(2, Int((height * factor).rounded()) / 2 * 2)
-            config.minimumFrameInterval = CMTime(value: 1, timescale: Settings.displayStreamFramesPerSecond)
-            config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-            config.colorSpaceName = CGColorSpace.sRGB
-            config.showsCursor = false
+            // The size and format of the window's frames, so one writer input takes both.
+            let config = Self.videoConfiguration(size: queue.sync { size })
+            config.ignoreShadowsSingleWindow = true
             let stream = SCStream(filter: filter, configuration: config, delegate: self)
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-            // Known before the first frame can arrive: its frames never reach the video.
-            queue.sync { displayStream = stream }
-            do { try await stream.startCapture() } catch {
-                queue.sync { if displayStream === stream { displayStream = nil } }
-                throw error
+            let starts: Bool = queue.sync {
+                guard displayToShow == wanted else { return false }
+                // Known before the first frame can arrive, so its frames are never taken for the window's.
+                (displayStream, displaySource) = (stream, wanted)
+                return true
             }
-            let keep: Bool = queue.sync { displayWanted && !displayClosed && !finished && displayStream === stream }
-            guard keep else {
+            guard starts else { return }
+            try await stream.startCapture()
+            guard queue.sync(execute: { displayToShow == wanted && displayStream === stream }) else {
                 await closeDisplay(stream)
                 return
             }
-            log.emit("display_capture", ["on": true, "display": Int(display.displayID), "output": [config.width, config.height]])
+            log.emit("display_capture", ["on": true, wanted.kind: wanted.id, "output": [config.width, config.height]])
         } catch {
-            log.emit("display_capture_error", error.logInfo)
+            queue.sync { displayFailed(wanted, error) }
+        }
+    }
+
+    /// On `queue`: the presented stream did not start, or stopped on its own.
+    private func displayFailed(_ source: PresentedSource, _ error: Error) {
+        log.emit("display_capture_error", error.logInfo)
+        if displaySource == source, displayStream != nil { displayEnded() }
+        if Self.isUserStop(error) {
+            if displayWanted == source { displayWanted = nil }
+            onPresentedRefused?()
+        } else {
+            retryDisplay(source)
+        }
+    }
+
+    static func isUserStop(_ error: Error) -> Bool { (error as? SCStreamError)?.code == .userStopped }
+
+    /// On `queue`.
+    private func retryDisplay(_ source: PresentedSource) {
+        guard displayToShow == source, displayRetries < Settings.captureRetries else { return }
+        displayRetries += 1
+        queue.asyncAfter(deadline: .now() + Settings.captureRetrySeconds * Double(displayRetries)) {
+            if self.displayToShow == source, self.displayStream == nil { self.changeDisplay() }
+        }
+    }
+
+    /// The app's own windows (the pill) are never recorded: SCK ignores `sharingType = .none` for its own process.
+    private static func filter(_ source: PresentedSource, in content: SCShareableContent) -> SCContentFilter? {
+        switch source {
+        case .display(let id):
+            let own = content.applications.filter { $0.processID == getpid() }
+            return content.displays.first { $0.displayID == id }
+                .map { SCContentFilter(display: $0, excludingApplications: own, exceptingWindows: []) }
+        case .window(let id):
+            return content.windows.first { $0.windowID == id && $0.owningApplication?.processID != getpid() }
+                .map { SCContentFilter(desktopIndependentWindow: $0) }
         }
     }
 
     private func closeDisplay(_ stream: SCStream) async {
-        queue.sync {
-            if displayStream === stream {
-                displayStream = nil
-                latestDisplay = nil
-            }
-        }
+        queue.sync { if displayStream === stream { displayEnded() } }
         try? await stream.stopCapture()
         log.emit("display_capture", ["on": false])
+    }
+
+    private func displayEnded() {
+        displayStream = nil
+        showWindow()
+    }
+
+    private func showWindow() {
+        latestDisplay = nil
+        source.endDisplay()
+        returnToWindow()
+    }
+
+    /// Back to the Meet window, with its last picture again: a still window sends no new frame. While the writer is busy
+    /// it is tried again at every buffer, sound included.
+    private func returnToWindow() {
+        guard source.owesWindow, !finished, failure == nil, let latestWindow, videoInput.isReadyForMoreMediaData else { return }
+        let now = CMClockGetTime(stream?.synchronizationClock ?? CMClockGetHostTimeClock())
+        if let sample = Self.sample(latestWindow.buffer, at: now) { write(sample, from: .window) }
     }
 
     /// Where a stream's frames go: by identity, and a stream that is neither is dropped.
@@ -378,6 +462,7 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         case .microphone: audio(buffer, 1)
         @unknown default: break
         }
+        returnToWindow()
     }
 
     private static func frameStatus(_ buffer: CMSampleBuffer) -> (SCFrameStatus, [SCStreamFrameInfo: Any])? {
@@ -407,11 +492,18 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             }
         }
         latestWindow = (image, true)
+        write(buffer, from: .window)
+    }
 
+    private func write(_ buffer: CMSampleBuffer, from origin: FramesManifest.Source) {
+        let pts = buffer.presentationTimeStamp
+        guard let start = sessionStart, pts >= start else { return }
+        let seconds = (pts - start).seconds
         guard videoInput.isReadyForMoreMediaData else {
             framesDropped += 1
             return
         }
+        guard source.takes(origin, at: seconds) else { return }
         guard videoInput.append(buffer) else {
             fail(writer.error.map(RecorderError.from) ?? .writerFailed("video append"))
             return
@@ -435,8 +527,29 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     }
 
     private func display(_ buffer: CMSampleBuffer) {
-        guard let (status, _) = Self.frameStatus(buffer), status == .complete, let image = buffer.imageBuffer else { return }
+        // The wish changes at once, the stream closes a moment later.
+        guard let (status, _) = Self.frameStatus(buffer), displaySource == displayToShow else { return }
+        if Self.isPaused(status, displaySource) { return showWindow() }
+        guard status == .complete || status == .started, let image = buffer.imageBuffer else { return }
         latestDisplay = (image, true)
+        var pts = buffer.presentationTimeStamp
+        if let from = displayStream?.synchronizationClock, let to = stream?.synchronizationClock {
+            pts = from.convertTime(pts, to: to)
+        }
+        if let sample = Self.sample(image, at: pts) { write(sample, from: .display) }
+    }
+
+    /// A presented window that is minimized: the video shows Meet until its next picture.
+    static func isPaused(_ status: SCFrameStatus, _ source: PresentedSource?) -> Bool {
+        guard case .window = source else { return false }
+        return status == .suspended || status == .blank
+    }
+
+    static func sample(_ image: CVPixelBuffer, at pts: CMTime) -> CMSampleBuffer? {
+        guard let format = try? CMVideoFormatDescription(imageBuffer: image) else { return nil }
+        return try? CMSampleBuffer(
+            imageBuffer: image, formatDescription: format,
+            sampleTiming: CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: pts, decodeTimeStamp: .invalid))
     }
 
     private func audio(_ buffer: CMSampleBuffer, _ index: Int) {
@@ -522,6 +635,18 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         // Video time now: the last written frame's time plus the wall time since, so a still window keeps counting.
         guard !finished, failure == nil, let last = lastVideoSeconds, let wall = lastFrameWall else { return }
         let seconds = last + Date().timeIntervalSince(wall)
+        // The presented screen first: only one frame is kept for each second.
+        if let latest = latestDisplay, displaySource == displayToShow {
+            if latest.fresh {
+                displayLuma = LumaFrame(pixelBuffer: latest.buffer)
+                latestDisplay?.fresh = false
+            }
+            if let luma = displayLuma, let decision = displayDetector.observe(luma, at: seconds) {
+                keyframes.write(latest.buffer, at: seconds, source: .display, decision: decision)
+            } else if displayDetector.capped {
+                keyframes.markCapped(.display)
+            }
+        }
         if let latest = latestWindow {
             if latest.fresh {
                 windowLuma = LumaFrame(pixelBuffer: latest.buffer)
@@ -531,17 +656,6 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
                 keyframes.write(latest.buffer, at: seconds, source: .window, decision: decision)
             } else if windowDetector.capped {
                 keyframes.markCapped(.window)
-            }
-        }
-        if let latest = latestDisplay {
-            if latest.fresh {
-                displayLuma = LumaFrame(pixelBuffer: latest.buffer)
-                latestDisplay?.fresh = false
-            }
-            if let luma = displayLuma, let decision = displayDetector.observe(luma, at: seconds) {
-                keyframes.write(latest.buffer, at: seconds, source: .display, decision: decision)
-            } else if displayDetector.capped {
-                keyframes.markCapped(.display)
             }
         }
     }
@@ -557,9 +671,7 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
                 self.log.emit("stream_error", error.logInfo)
                 self.fail(RecorderError.from(error))
             case .display:
-                self.displayStream = nil
-                self.latestDisplay = nil
-                self.log.emit("display_capture_error", error.logInfo)
+                if let source = self.displaySource { self.displayFailed(source, error) }
             case .unknown:
                 self.log.emit("stale_stream_error", error.logInfo)
             }
@@ -617,7 +729,7 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     public func stop(reason: String) async -> RecordingResult {
         // A display toggle in flight closes its own stream before the rest is stopped; one stuck in SCK is left behind.
         let chain: Task<Void, Never>? = queue.sync {
-            displayWanted = false
+            displayWanted = nil
             displayClosed = true
             return displayChain
         }
@@ -653,6 +765,7 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         }
         return queue.sync {
             let duration = hadSession ? (lastPTS - sessionStart!).seconds : 0
+            let presented = source.presented(until: duration)
             let bytes = Self.fileSize(folder.video)
             let wall = Date().timeIntervalSince(wallStart)
             var failure = failure
@@ -668,7 +781,8 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             ])
             return RecordingResult(
                 durationS: duration, videoStart: videoStart, bytes: bytes, size: size,
-                hasAudio: tracks.contains { $0.samples > 0 }, failure: failure, levels: levelsFile())
+                hasAudio: tracks.contains { $0.samples > 0 }, failure: failure, levels: levelsFile(),
+                presented: presented)
         }
     }
 

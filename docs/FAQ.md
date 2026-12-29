@@ -76,7 +76,7 @@ The Microphone permission is off, so the `mic` track is recorded empty.
 **Solution:** open **System Settings → Privacy & Security → Microphone** and switch **Meet Recorder** on. The next recording has your voice.
 
 ### The recording stopped in the middle of the call
-The recap says **Recording stopped at HH:MM. The file is playable up to that point.**. The capture stopped on its own while the call went on: the free disk space dropped below 1 GB, the screen capture stream stopped (for example because the Meet tab was dragged into another window), or the video writer failed. Closing the Meet window after leaving the call is a normal end and shows no warning.
+The recap says **Recording stopped at HH:MM. The file is playable up to that point.**. The capture stopped on its own while the call went on: the free disk space dropped below 1 GB, the screen capture stream stopped (for example because the Meet window closed when its only tab was dragged into another one), or the video writer failed. Closing the Meet window after leaving the call is a normal end and shows no warning.
 
 **Solution:** the video is readable up to that time, because it is written in 10-second fragments. If the disk is full, free space; a full disk or a missing permission is not retried until the call ends. For a stopped stream the app starts a new recording in a new folder by itself, up to 3 times in a row.
 
@@ -98,7 +98,7 @@ For 8 seconds the app saw no call: Chrome stopped using the microphone, or no wi
 ### ⌥⌘M, ⌥⌘P or ⌃⌥⌘H does nothing
 The shortcuts exist only while a recording is in progress. If another app already uses the same combination, Meet Recorder cannot take it.
 
-**Solution:** use **Mark** on the pill, and the **Also capture the screen I present** and **Discreet** switches in the popover instead, or free the shortcut in the other app.
+**Solution:** use **Mark** on the pill, and the **Also capture the screen or window I present** and **Discreet** switches in the popover instead, or free the shortcut in the other app.
 
 ### I can't find the pill
 It is off by default (**Panel while recording** in Settings). When it is on, it is shown only while recording in Normal, and you may have closed it with **×** for this call or reduced it to a dot (double-click or **Collapse to a dot**). In Discreet it never appears. The question **Call detected** is not the pill: it always appears.

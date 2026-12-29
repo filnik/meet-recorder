@@ -162,6 +162,8 @@ struct NotificationTextTests {
             #expect(text.title == "Registrazione avviata")
             #expect(text.body == "Orbit Daily · solo la finestra di Meet")
             #expect(MeetNotifications.recordingStartedText(CallHeader(title: nil, code: "abc-defg-hij")).body == "abc-defg-hij · solo la finestra di Meet")
+            #expect(MeetNotifications.recordingStartedText(CallHeader(title: "Orbit Daily", code: nil), presentedScreen: true).body
+                == "Orbit Daily · Meet e ciò che presenti")
         }
     }
 

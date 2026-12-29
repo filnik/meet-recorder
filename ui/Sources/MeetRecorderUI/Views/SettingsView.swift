@@ -121,6 +121,12 @@ public struct SettingsView: View {
                 }
                 .toggleStyle(SmallSwitchStyle())
                 .padding(.horizontal, 12).padding(.vertical, 10)
+                Hairline(color: p.sep).padding(.horizontal, 12)
+                Toggle(isOn: $model.recordsPresentedScreen) {
+                    Text(L10n.text("also_capture_the_screen_i_present"))
+                }
+                .toggleStyle(SmallSwitchStyle())
+                .padding(.horizontal, 12).padding(.vertical, 10)
             }
             section(L10n.text("remembered_meetings"), note: L10n.text("the_recording_prompt_uses_the_mode"), p) {
                 rememberedMeetings(p)
@@ -179,6 +185,7 @@ public struct SettingsView: View {
         .onChange(of: model.recordingStart) { onAction(.settingsChanged) }
         .onChange(of: model.floatingPanel) { onAction(.settingsChanged) }
         .onChange(of: model.autoClose) { onAction(.settingsChanged) }
+        .onChange(of: model.recordsPresentedScreen) { onAction(.settingsChanged) }
         .onChange(of: model.recordingMode) { onAction(.settingsChanged) }
     }
 

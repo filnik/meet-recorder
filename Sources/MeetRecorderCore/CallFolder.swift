@@ -58,11 +58,13 @@ public struct CallMeta: Codable, Sendable, Equatable {
     public var videoDeclined: Bool
     /// The modes the call was recorded in; empty in files written before the modes existed.
     public var modes: [ModeSpan]
+    /// Where `call.mp4` shows the screen or window the user presented instead of Meet; empty in older files.
+    public var presented: [Interval]
 
     public init(
         title: String?, meetCode: String?, start: Date, end: Date? = nil, durationS: Double = 0, video: String?,
         videoState: VideoState = .quarantine, deleteAfter: Date, notVisible: [Interval] = [], interruptedAtS: Double? = nil,
-        videoDeclined: Bool = false, modes: [ModeSpan] = []
+        videoDeclined: Bool = false, modes: [ModeSpan] = [], presented: [Interval] = []
     ) {
         self.title = title
         self.meetCode = meetCode
@@ -76,6 +78,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         self.interruptedAtS = interruptedAtS
         self.videoDeclined = videoDeclined
         self.modes = modes
+        self.presented = presented
     }
 
     enum CodingKeys: String, CodingKey {
@@ -87,7 +90,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         case notVisible = "not_visible"
         case interruptedAtS = "interrupted_at_s"
         case videoDeclined = "video_declined"
-        case modes
+        case modes, presented
     }
 
     public init(from decoder: Decoder) throws {
@@ -106,6 +109,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         // Written by older builds without it.
         videoDeclined = try c.decodeIfPresent(Bool.self, forKey: .videoDeclined) ?? false
         modes = try c.decodeIfPresent([ModeSpan].self, forKey: .modes) ?? []
+        presented = try c.decodeIfPresent([Interval].self, forKey: .presented) ?? []
     }
 
     /// The spans of a timeline of modes (each with when it began), counted from `start`: a mode chosen before the first
@@ -137,6 +141,7 @@ public struct CallMeta: Codable, Sendable, Equatable {
         try c.encode(interruptedAtS, forKey: .interruptedAtS)
         try c.encode(videoDeclined, forKey: .videoDeclined)
         try c.encode(modes, forKey: .modes)
+        try c.encode(presented, forKey: .presented)
     }
 }
 

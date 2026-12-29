@@ -354,4 +354,91 @@ struct CallDetectorTests {
         #expect(run(&detector, inCall(), from: 0, to: 10).map(\.1) == [.start(meet)])
         #expect(!detector.isAsking)
     }
+
+    // MARK: The meeting's window among others
+
+    let home = CallWindow(id: 40, title: "Google Meet", bundle: "com.google.Chrome", matches: true, area: 1728 * 992)
+    let call = CallWindow(
+        id: 41, title: "Meet - Design review/Quarterly goals", bundle: "com.google.Chrome", matches: true,
+        area: 1728 * 992)
+    /// The window of `call` after its Meet tab was moved to `moved`.
+    let left = CallWindow(
+        id: 41, title: "Team handbook", bundle: "com.google.Chrome", matches: false, area: 1728 * 992)
+    let moved = CallWindow(
+        id: 42, title: "Meet - Design review/Quarterly goals 🔊", bundle: "com.google.Chrome", matches: true,
+        area: 1728 * 992)
+
+    @Test func `a meeting is recorded rather than the Meet home page open in another window`() {
+        #expect(CallDetector.pick([home, call]) == call)
+        #expect(CallDetector.pick([call, home]) == call)
+        var hidden = call
+        hidden.onScreen = false
+        #expect(CallDetector.pick([home, hidden]) == hidden)
+        var detector = CallDetector(mode: .ask)
+        #expect(run(&detector, inCall([home, call]), from: 0, to: 4).map(\.1) == [.ask(call)])
+    }
+
+    @Test func `the question moves from the Meet home page to the meeting when it opens in another window`() {
+        var detector = CallDetector(mode: .ask)
+        #expect(run(&detector, inCall([home]), from: 0, to: 4).map(\.1) == [.ask(home)])
+        #expect(run(&detector, inCall([home, call]), from: 6, to: 10).map(\.1) == [.askWithdrawn, .ask(call)])
+        #expect(detector.accept(at: t0.addingTimeInterval(12)) == [.start(call)])
+    }
+
+    @Test func `the recording follows the meeting when its tab is moved into another window`() {
+        var detector = CallDetector(mode: .automatic)
+        #expect(run(&detector, inCall([home, call]), from: 0, to: 6).map(\.1) == [.start(call)])
+        #expect(run(&detector, inCall([home, left, moved]), from: 8, to: 20).map(\.1) == [.moved(moved)])
+        #expect(detector.recordedWindow == 42)
+        #expect(detector.meetVisible)
+        let ended = run(&detector, CallSnapshot(windows: [home, left], chromeInput: false), from: 22, to: 32)
+        #expect(ended.map(\.1) == [.meetHidden, .askEnd])
+    }
+
+    @Test func `a recording started on the Meet home page goes to the meeting`() {
+        var detector = CallDetector(mode: .automatic)
+        #expect(run(&detector, inCall([home]), from: 0, to: 6).map(\.1) == [.start(home)])
+        #expect(run(&detector, inCall([home, call]), from: 8, to: 12).map(\.1) == [.moved(call)])
+    }
+
+    @Test func `the recording follows neither another meeting nor picture in picture`() {
+        var detector = CallDetector(mode: .automatic)
+        _ = run(&detector, inCall([call]), from: 0, to: 6)
+        let other = CallWindow(id: 21, title: "Meet - Budget check", bundle: "com.google.Chrome", matches: true, area: 1728 * 992)
+        let picture = CallWindow(id: 22, title: moved.title, bundle: "com.google.Chrome", matches: true, area: 300 * 523)
+        #expect(run(&detector, inCall([left, other, picture]), from: 8, to: 12).map(\.1) == [.meetHidden])
+        #expect(run(&detector, inCall([left, moved, other]), from: 14, to: 16).map(\.1) == [.moved(moved), .meetVisible])
+    }
+
+    @Test func `the recording follows its meeting when the window it leaves shows another one`() {
+        var detector = CallDetector(mode: .automatic)
+        _ = run(&detector, inCall([call]), from: 0, to: 6)
+        var other = call
+        other.title = "Meet - Budget check"
+        // Chrome lets go of the microphone for a moment while the tab moves.
+        #expect(run(&detector, CallSnapshot(windows: [other, moved], chromeInput: false), from: 8, to: 8).isEmpty)
+        #expect(run(&detector, inCall([other, moved]), from: 10, to: 14).map(\.1) == [.moved(moved)])
+        // Back alone in the first window: the meeting is recorded there again.
+        #expect(run(&detector, inCall([call]), from: 16, to: 18).map(\.1) == [.moved(call)])
+    }
+
+    @Test func `a meeting whose title changes from its code to its name is the same one`() {
+        var detector = CallDetector(mode: .automatic)
+        let code = CallWindow(id: 41, title: "Meet - abc-defg-hij", bundle: "com.google.Chrome", matches: true, area: 1728 * 992)
+        let other = CallWindow(id: 21, title: "Meet - Budget check", bundle: "com.google.Chrome", matches: true, area: 1728 * 992)
+        #expect(run(&detector, inCall([code]), from: 0, to: 6).map(\.1) == [.start(code)])
+        #expect(run(&detector, inCall([call, other]), from: 8, to: 12).isEmpty)
+        // The name is now what the recording follows.
+        #expect(run(&detector, inCall([other, moved]), from: 14, to: 16).map(\.1) == [.moved(moved)])
+    }
+
+    @Test func `a recording started on the Meet home page adopts the meeting its own window opens`() {
+        var detector = CallDetector(mode: .automatic)
+        var page = call
+        page.title = "Google Meet"
+        page.area = 1728 * 992
+        #expect(run(&detector, inCall([page]), from: 0, to: 6).map(\.1) == [.start(page)])
+        let larger = CallWindow(id: 21, title: "Meet - Budget check", bundle: "com.google.Chrome", matches: true, area: 3000 * 1500)
+        #expect(run(&detector, inCall([call, larger]), from: 8, to: 12).isEmpty)
+    }
 }

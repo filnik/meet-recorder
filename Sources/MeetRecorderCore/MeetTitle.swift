@@ -14,6 +14,8 @@ public struct MeetTitle: Sendable, Equatable {
         for suffix in [" - Google Chrome", " – Google Chrome", " — Google Chrome"] {
             if let range = text.range(of: suffix) { text = String(text[..<range.lowerBound]) }
         }
+        // Chrome adds it while the tab plays audio, so it comes and goes within a call.
+        if text.hasSuffix(" 🔊") { text = String(text.dropLast(2)) }
         for prefix in ["Google Meet", "Meet"] {
             for separator in [" - ", " – ", " — ", ": "] where text.hasPrefix(prefix + separator) {
                 text = String(text.dropFirst(prefix.count + separator.count))

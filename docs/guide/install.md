@@ -48,7 +48,7 @@ Setup opens automatically on first launch. Reopen it at the saved step through
 
 ### 1. Screen & System Audio Recording
 
-Allow Screen & System Audio Recording so Meet Recorder can find the Chrome window and record its video and call audio.
+Allow Screen & System Audio Recording so Meet Recorder can find the Chrome window and record its video, the screen or window you present and call audio.
 Recording needs this permission. **Open System Settings** opens the settings pane. If macOS needs a restart
 after you grant access, use **I granted permission** and **Quit and reopen**, then resume setup from Settings.
 

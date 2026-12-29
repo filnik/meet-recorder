@@ -4,6 +4,17 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+
+- While you present your entire screen or a window in Meet, the video now shows it instead of the Meet window. Which one it is comes from the system log of macOS, read from the moment a call is found to the end of the recording; it takes an administrator account, and without it a window stays out and the display is a guess. Each share has one window or screen: in doubt, the video stays on the Meet window until the next share. It is on by default, also for existing installations. Turn it off with **Also capture the screen or window I present** in the popover or in Settings, where the choice is now kept. Until now the switch was off at every launch and only took keyframes of the main display.
+- `meta.json` lists the stretches with the presented screen or window in `presented`. When a keyframe of the Meet window and one of what you present fall in the same second, the second one is kept.
+
+### Fixed
+
+- With Meet's home page open in one Chrome window and the call in another, the app could record the home page. It now takes the window with the meeting.
+- When the Meet tab is moved into another window and the old window stays open, the recording goes on with the new one instead of staying on the old one. A window closes when its only tab is moved: the recording then goes on in a second file, as before.
+- The call name no longer includes the speaker icon Chrome adds to the title while the tab plays audio.
+
 ## 0.1.1 - 2026-12-24
 
 ### Added

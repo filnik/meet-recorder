@@ -38,6 +38,15 @@ struct UserSettingsTests {
         #expect(Settings.quarantineDays(defaults) == 3)
     }
 
+    @Test func `the presented screen is recorded unless it was turned off`() throws {
+        let defaults = try #require(UserDefaults(suiteName: "meet-recorder-tests-\(UUID().uuidString)"))
+        #expect(Settings.recordsPresentedScreen(defaults))
+        defaults.set(false, forKey: Settings.recordsPresentedScreenKey)
+        #expect(!Settings.recordsPresentedScreen(defaults))
+        defaults.set(true, forKey: Settings.recordsPresentedScreenKey)
+        #expect(Settings.recordsPresentedScreen(defaults))
+    }
+
     @Test func `the recording start asks by default and keeps automatic once set`() throws {
         let defaults = try #require(UserDefaults(suiteName: "meet-recorder-tests-\(UUID().uuidString)"))
         #expect(Settings.recordingStart(defaults) == .ask)

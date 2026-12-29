@@ -82,7 +82,7 @@ Join a call in Chrome and choose **Record** when **Call detected** appears. Meet
 
 - **Ask every time** asks before recording. Choose **Automatic** in Settings to start automatically.
 - **Normal** shows the timer and recording alerts. **Discreet** uses compact menu bar marks and suppresses recording alerts and the recording pill. Both modes show the recording prompts when they apply. Choose a default, switch per call or remember a meeting's mode.
-- Record the Meet window to HEVC with separate call and microphone audio tracks. Optionally capture keyframes of the screen you present.
+- Record the Meet window to HEVC with separate call and microphone audio tracks. While you present your entire screen or a window, the video shows it; you can turn this off.
 - Mark moments from the optional recording pill or with <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>.
 - When the call looks over, choose whether to close or keep recording. Afterward, use **Save…** in the recap to keep the MP4. Unsaved recordings stay in quarantine for seven days by default.
 - Choose Claude Code or Codex CLI per project. **Make notes** starts the run. **Open notes** and **Transcript** open the result and the searchable transcript. Resume the session with **Continue in Claude** or **Continue in Codex**.

@@ -48,9 +48,10 @@ struct CallFolderTests {
         let json = try jsonObject(folder.meta)
         let keys: Set<String> = [
             "version", "title", "meet_code", "start", "end", "duration_s", "video", "video_state", "delete_after", "not_visible",
-            "interrupted_at_s", "video_declined", "modes",
+            "interrupted_at_s", "video_declined", "modes", "presented",
         ]
         #expect(Set(json.keys) == keys)
+        #expect((json["presented"] as? [Any])?.isEmpty == true)
         #expect(json["modes"] as? [[String: AnyHashable]] == [["mode": "normal", "start_s": 0]])
         #expect(json["version"] as? Int == 1)
         #expect(json["title"] is NSNull)
@@ -72,6 +73,26 @@ struct CallFolderTests {
         json.removeValue(forKey: "modes")
         try JSONSerialization.data(withJSONObject: json).write(to: folder.meta)
         #expect(try folder.readMeta().modes.isEmpty)
+    }
+
+    @Test func `the presented stretches are written to meta and an old meta without them reads none`() throws {
+        let root = try temporaryDirectory()
+        defer { cleanup(root) }
+        var (folder, meta) = try CallFolder.create(root: root, start: start, title: MeetTitle("Meet - Standup"))
+        meta.presented = [.init(startS: 49.5, endS: 920)]
+        try folder.write(meta)
+        var json = try jsonObject(folder.meta)
+        #expect(json["presented"] as? [[String: Double]] == [["start_s": 49.5, "end_s": 920]])
+        #expect(try folder.readMeta().presented == meta.presented)
+        json.removeValue(forKey: "presented")
+        try JSONSerialization.data(withJSONObject: json).write(to: folder.meta)
+        #expect(try folder.readMeta().presented.isEmpty)
+    }
+
+    @Test func `the speaker that Chrome adds while the tab plays audio is not part of the name`() {
+        #expect(MeetTitle("Meet - Standup 🔊").name == "Standup")
+        #expect(MeetTitle("Meet - Standup 🔊 - Google Chrome").name == "Standup")
+        #expect(MeetTitle("Google Meet 🔊").name == nil)
     }
 
     @Test func `mode spans count from the start and drop repeats and switches undone at once`() {

@@ -132,6 +132,7 @@ public final class AppCoordinator {
         menu.projects = Self.projectOptions(settings.projects, stores: settings.codexStores)
         applyRecordingStart(settings.recordingStart)
         controller.autoClose = settings.autoClose
+        controller.setRecordsDisplay(settings.recordsPresentedScreen)
         applyDefaultMode(settings.recordingMode)
         pickDestination = { [weak self] name, fallback, memory in
             await SaveVideoPanel.run(defaultName: name, fallbackFolder: fallback, memory: memory, above: self?.shell?.popoverWindow)
@@ -200,7 +201,7 @@ public final class AppCoordinator {
 
     public var needsShutdown: Bool {
         controller.status != .idle && controller.status != .waiting || controller.isStarting
-            || runners.values.contains { $0.isRunning } || setupFlow.hasActiveDownload
+            || runners.values.contains { $0.isRunning } || setupFlow.hasActiveDownload || controller.readsCaptureLog
     }
 
     public func popoverWillOpen() {
@@ -284,7 +285,10 @@ public final class AppCoordinator {
             let discreet = controller.mode == .discreet
             if !discreet, let header, let folder = controller.currentFolder {
                 startNotificationID = "start-" + folder.path
-                shell?.post(MeetNotifications.recordingStarted(header, callFolder: folder.path), id: "start-" + folder.path)
+                shell?.post(
+                    MeetNotifications.recordingStarted(
+                        header, presentedScreen: controller.recordsDisplay, callFolder: folder.path),
+                    id: "start-" + folder.path)
             }
             pill.elapsed = 0
             pill.marker = nil
@@ -501,7 +505,9 @@ public final class AppCoordinator {
         case .stopRecording:
             Task { await controller.stop() }
         case .setRecordsPresentedScreen(let on):
-            Task { await controller.setRecordsDisplay(on) }
+            settings.recordsPresentedScreen = on
+            defaults.set(on, forKey: MeetRecorderCore.Settings.recordsPresentedScreenKey)
+            controller.setRecordsDisplay(on)
         case .openCallsFolder:
             try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             NSWorkspace.shared.open(root)
@@ -991,6 +997,7 @@ public final class AppCoordinator {
             recordingStart: MeetRecorderCore.Settings.recordingStart(defaults) == .automatic ? .automatic : .ask,
             floatingPanel: MeetRecorderCore.Settings.floatingPanel(defaults),
             autoClose: MeetRecorderCore.Settings.autoClose(defaults),
+            recordsPresentedScreen: MeetRecorderCore.Settings.recordsPresentedScreen(defaults),
             recordingMode: choice(MeetRecorderCore.Settings.recordingMode(defaults)),
             rememberedMeetings: rememberedRows(MeetingMemory(defaults: defaults)))
         model.automaticallyChecksForUpdates = MeetRecorderCore.Settings.automaticUpdateChecks(defaults)
@@ -1062,9 +1069,11 @@ public final class AppCoordinator {
         defaults.set(settings.recordingStart.rawValue, forKey: MeetRecorderCore.Settings.recordingStartKey)
         defaults.set(settings.floatingPanel, forKey: MeetRecorderCore.Settings.floatingPanelKey)
         defaults.set(settings.autoClose, forKey: MeetRecorderCore.Settings.autoCloseKey)
+        defaults.set(settings.recordsPresentedScreen, forKey: MeetRecorderCore.Settings.recordsPresentedScreenKey)
         defaults.set(settings.recordingMode.rawValue, forKey: MeetRecorderCore.Settings.recordingModeKey)
         applyRecordingStart(settings.recordingStart)
         controller.autoClose = settings.autoClose
+        controller.setRecordsDisplay(settings.recordsPresentedScreen)
         applyDefaultMode(settings.recordingMode)
         updatePill()
         menu.projects = Self.projectOptions(settings.projects, stores: settings.codexStores)

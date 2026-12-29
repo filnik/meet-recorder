@@ -39,8 +39,8 @@ public enum MockData {
         remember: RememberInfo? = RememberInfo(checked: false, label: "abc-defg-hij", isCode: true)
     ) -> RecordingInfo {
         RecordingInfo(
-            header: header, elapsed: elapsed, micDB: -42, callDB: -21, frames: frames, bytes: bytes, mode: mode,
-            remember: remember)
+            header: header, elapsed: elapsed, micDB: -42, callDB: -21, frames: frames, bytes: bytes,
+            recordsPresentedScreen: true, mode: mode, remember: remember)
     }
 
     public static func command(for header: CallHeader, start: Date) -> String {

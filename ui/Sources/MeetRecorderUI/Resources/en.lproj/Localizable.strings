@@ -9,7 +9,7 @@
 "allow_notifications_to_get_an_alert" = "Allow Notifications to get an alert when recording starts.";
 "allow_screen_system_audio_recording_to" = "Allow Screen & System Audio Recording to record calls.";
 "allowed" = "Allowed";
-"also_capture_the_screen_i_present" = "Also capture the screen I present";
+"also_capture_the_screen_i_present" = "Also capture the screen or window I present";
 "answer_the_recording_prompt_from_the" = "Answer the recording prompt from the menu or the panel.";
 "ask_every_time" = "Ask every time";
 "asks_before_recording_when_you_join" = "Asks before recording when you join a call";
@@ -116,6 +116,7 @@
 "mark_this_moment" = "Mark this moment (%@)";
 "marked_at" = "Marked at %@";
 "marker_note" = "Marker note";
+"meet_and_presented_screen" = "Meet and what you present";
 "meet_recorder_call_detected_record" = "Meet Recorder, call detected. Record?";
 "meet_recorder_cant_record_the_screen" = "Meet Recorder can’t record the screen";
 "meet_recorder_needs_screen_system_audio" = "Meet Recorder needs Screen & System Audio Recording to record calls.";
@@ -165,7 +166,6 @@
 "open_claude_in_terminal_and_sign" = "Open Claude in Terminal and sign in.";
 "open_in_iterm" = "Open in iTerm";
 "open_system_settings" = "Open System Settings";
-"orbit_daily_meet_window_only" = "Orbit Daily · Meet window only";
 "other_speakers_in_the_meet_window" = "Other speakers in the Meet window";
 "panel_while_recording" = "Panel while recording";
 "play_video" = "Play video";
@@ -204,7 +204,7 @@
 "recording_starts_when_you_choose_record" = "%@ · recording starts when you choose Record";
 "recording_stopped_the_file_is_playable" = "Recording stopped %@. The file is playable up to that point.";
 "records_automatically_a_few_seconds_after" = "Records automatically a few seconds after a call starts";
-"records_the_meet_window_and_call" = "Records the Meet window and call audio";
+"records_the_meet_window_and_call" = "Records the Meet window, the screen or window you present and call audio";
 "records_your_voice_on_the_you" = "Records your voice on the “You” track";
 "red_dot_and_timer_in_the" = "Red dot and timer in the menu bar";
 "remember_for_this_meeting" = "Remember for this meeting";

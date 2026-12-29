@@ -67,6 +67,8 @@ A change applies from the next call.
 
 **Close after 10 seconds** is on by default. When the call seems over, **Has the call ended?** appears on a floating panel. If nobody answers within 10 seconds, the recording closes. Turn off the setting to wait for **Close now** or **Keep recording**, for up to 30 minutes with no call. See [The end of a call](recording.md#the-end-of-a-call).
 
+**Also capture the screen or window I present** is on by default. While you present your entire screen or a window in Meet, the video shows it instead of the Meet window. It is the same switch as in the popover and applies at once. See [The screen or window you present](recording.md#the-screen-or-window-you-present).
+
 <a id="remembered-meetings"></a>
 
 ## Remembered meetings
@@ -105,7 +107,7 @@ defaults delete dev.neednerd.meetrecorder titlePattern
 
 | What | Where |
 |---|---|
-| Recording start, mode, remembered meetings, save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
+| Recording start, mode, the screen or window you present, remembered meetings, save folder, quarantine days, title pattern, open recaps, last project, notes window position | `defaults` domain `dev.neednerd.meetrecorder` |
 | Notes projects | `~/Library/Application Support/MeetRecorder/projects.json` |
 
 Both survive a rebuild of the app.

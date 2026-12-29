@@ -2,6 +2,10 @@
 
 Recording and transcription happen on your Mac. Meet Recorder stores video, separate audio tracks, keyframes and other call files in `~/Movies/Meet/`. Event logs in `~/Library/Logs/MeetRecorder/` can contain meeting titles and error details. The notes log can contain call excerpts. Saved videos and notes placed into a project live in the folders you choose. See [Files and folders](files.md) for retention and locations.
 
+## The system log
+
+With **Also capture the screen or window I present** on, Meet Recorder reads macOS's system log to know which screen or window Chrome shares. It does so from the moment it finds a call, while **Call detected** is still waiting for your answer, to the end of the recording. If you do not record, it stops when the call ends. It reads only the lines of macOS's capture service, `replayd`. They say which app captures which screen or window, for every app, by number and without titles. The app uses Chrome's and copies none of the text: its own event log keeps only the numbers, how many captures are open and why one was left out. Nothing of this leaves your Mac. Turn the switch off in the popover or in [Settings](settings.md#recording-start) and the log is not read. See [The screen or window you present](recording.md#the-screen-or-window-you-present).
+
 ## When the app uses the network
 
 | When | Destination and data |

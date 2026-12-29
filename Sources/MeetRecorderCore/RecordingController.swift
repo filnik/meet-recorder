@@ -25,8 +25,8 @@ public final class RecordingController {
     public private(set) var levels = LiveLevels.silent
     public private(set) var currentFolder: URL?
     public private(set) var lastFolder: URL?
-    /// "Registra anche lo schermo che presento".
-    public private(set) var recordsDisplay = false
+    /// "Registra anche lo schermo o la finestra che presento": the video shows what the user presents.
+    public private(set) var recordsDisplay = true
     /// The call found in `.ask` mode while it lasts and nobody pressed "Registra".
     public private(set) var question: CallQuestion?
     /// "La call sembra finita" while recording out of call, until an answer, the timeout or the call coming back.
@@ -58,6 +58,13 @@ public final class RecordingController {
     private let log: EventLog
     private let probe: SystemProbe
     private var detector = CallDetector()
+    private var presenting = Presenting()
+    private var presented: PresentedSource?
+    /// The Meet window with its process, whose captures are looked up in the system log.
+    private var meetWindow: (id: CGWindowID, pid: pid_t)?
+    private let captureLog: CaptureLogReader
+    /// In call or while recording, with `recordsDisplay` on; Quit then has a child process to stop.
+    public private(set) var readsCaptureLog = false
     private var recorder: Recorder?
     private var folder: CallFolder?
     private var meta: CallMeta?
@@ -67,6 +74,8 @@ public final class RecordingController {
     private var meters: Task<Void, Never>?
     private var lastSweep: Date?
     private var lastSnapshot: CallSnapshot?
+    /// Readings of the system in a row that failed.
+    private var failedReadings = 0
     private var screenErrorLogged = false
     /// Between the start request and the recorder being up; a stop arriving then waits for it.
     private var starting = false
@@ -87,6 +96,10 @@ public final class RecordingController {
         self.log = log
         self.memory = memory
         probe = SystemProbe(log: log)
+        captureLog = CaptureLogReader(log: log)
+        captureLog.onChange = { [weak self] in
+            Task { @MainActor in self?.updatePresented() }
+        }
     }
 
     public var titlePattern: String {
@@ -156,22 +169,80 @@ public final class RecordingController {
             sweep(now: now)
         }
         guard status != .saving else { return }
-        let snapshot: CallSnapshot
+        let snapshot: CallSnapshot?
         do {
             snapshot = try await probe.snapshot(pattern: titlePattern)
             screenErrorLogged = false
         } catch {
+            snapshot = nil
             if !screenErrorLogged {
                 screenErrorLogged = true
                 log.emit("error", ["where": "SCShareableContent"].merging(error.logInfo) { a, _ in a })
                 notice = L10n.text("screen_permission_missing")
             }
-            return
         }
         guard status != .saving else { return }
-        lastSnapshot = snapshot
-        await process(snapshot)
+        if let snapshot {
+            failedReadings = 0
+            lastSnapshot = snapshot
+            await process(snapshot)
+        } else {
+            failedReadings += 1
+        }
+        followPresenting(snapshot)
     }
+
+    /// `snapshot`: nil when the system could not be read, which counts as a reading without the bar.
+    private func followPresenting(_ snapshot: CallSnapshot?) {
+        let meet = [detector.recordedWindow, CallDetector.pick(snapshot?.meetWindows ?? [])?.id]
+            .compactMap { $0.flatMap { probe.windows[$0] } }.first
+        if let meet, let app = meet.owningApplication { meetWindow = (meet.windowID, app.processID) }
+        let changed = presenting.observe(snapshot)
+        if presenting.share == .screen, presenting.guess == nil {
+            presenting.guess = Presenting.display(among: probe.displays, meet: meet?.frame)
+        }
+        updateCaptureLog()
+        updatePresented(always: changed)
+    }
+
+    /// The system log is read from the start of the call, so that it is already on when a share starts, to the end of the
+    /// recording. `inCall`: in the last reading that did not fail.
+    nonisolated static func readsLog(recordsDisplay: Bool, recording: Bool, inCall: Bool, failedReadings: Int) -> Bool {
+        recordsDisplay && (recording || inCall && failedReadings < Settings.presentingMissedReadings)
+    }
+
+    private func updateCaptureLog() {
+        let on = Self.readsLog(
+            recordsDisplay: recordsDisplay, recording: recorder != nil, inCall: lastSnapshot?.inCall == true,
+            failedReadings: failedReadings)
+        guard on != readsCaptureLog else { return }
+        readsCaptureLog = on
+        captureLog.setOn(on)
+        presenting.logSwitched()
+    }
+
+    /// At each reading of the system, and as soon as the system log says that a capture started or ended. `always`: also
+    /// when the source stays the same.
+    private func updatePresented(always: Bool = false) {
+        guard let meetWindow else { return }
+        let capture = captureLog.capture(of: meetWindow.pid, meet: meetWindow.id)
+        log.emitIfChanged("captured", [
+            "kind": capture.target?.kind ?? "none", "id": capture.target?.id ?? NSNull(), "live": capture.live.count,
+            "why": capture.why?.rawValue ?? NSNull(), "next": capture.next.map { [$0.kind: $0.id] } ?? NSNull(),
+        ])
+        let source = presenting.source(capture, meet: meetWindow.id)
+        guard always || source != presented else { return }
+        presented = source
+        var line: [String: Any] = [
+            "share": presenting.share?.rawValue ?? NSNull(), "display": NSNull(), "window": NSNull(),
+            "displays": probe.displays.count, "recorded": recordsDisplay,
+        ]
+        if let source { line[source.kind] = source.id }
+        log.emit("presenting", line)
+        recorder?.setPresented(sourceToRecord)
+    }
+
+    private var sourceToRecord: PresentedSource? { recordsDisplay ? presented : nil }
 
     /// Only a question is decided again between two readings: a recording starts on a fresh one, and the end question
     /// closes the recording when its countdown is over, not up to a reading later.
@@ -248,6 +319,8 @@ public final class RecordingController {
             hiddenSince = nil
             recorder?.setMeetVisible(true)
             log.emit("meet_visible")
+        case .moved(let window):
+            if let moved = probe.windows[window.id] { recorder?.follow(moved) }
         }
     }
 
@@ -274,6 +347,9 @@ public final class RecordingController {
         let recorder = Recorder(window: scWindow, folder: folder, log: log)
         recorder.onFailure = { [weak self] error in
             Task { @MainActor in await self?.recorderFailed(error) }
+        }
+        recorder.onPresentedRefused = { [weak self] in
+            Task { @MainActor in self?.presentedRefused() }
         }
         starting = true
         stopDuringStart = nil
@@ -308,7 +384,6 @@ public final class RecordingController {
             await finish(reason: "error: \(failure.description)", discard: false)
             return
         }
-        // From here a stop goes straight to finish, also while the display stream below is starting.
         starting = false
         currentFolder = folder.url
         notice = nil
@@ -322,7 +397,14 @@ public final class RecordingController {
                 self.levels = recorder.liveLevels
             }
         }
-        if recordsDisplay { await recorder.setDisplayCapture(true) }
+        // The meeting's tab was moved while the recorder was starting.
+        if let id = detector.recordedWindow, id != window.id, let moved = probe.windows[id] { recorder.follow(moved) }
+        recorder.setPresented(sourceToRecord)
+    }
+
+    private func presentedRefused() {
+        presenting.refuse()
+        updatePresented()
     }
 
     private func recorderFailed(_ error: RecorderError) async {
@@ -446,11 +528,14 @@ public final class RecordingController {
             _ = detector.stopManually()
             await finish(reason: "quit", discard: false)
         }
+        captureLog.close()
     }
 
-    public func setRecordsDisplay(_ on: Bool) async {
+    public func setRecordsDisplay(_ on: Bool) {
+        guard on != recordsDisplay else { return }
         recordsDisplay = on
-        await recorder?.setDisplayCapture(on)
+        updateCaptureLog()
+        updatePresented(always: true)
     }
 
     /// Adds a marker with an optional note to the call being recorded.
@@ -476,6 +561,7 @@ public final class RecordingController {
     private func finish(reason: String, discard: Bool, captureEnded: Bool = false) async {
         guard let recorder, let folder, var meta else { return }
         self.recorder = nil
+        updateCaptureLog()
         endQuestion = nil
         meters?.cancel()
         meters = nil
@@ -495,6 +581,7 @@ public final class RecordingController {
         meta.end = end
         meta.durationS = result.durationS
         meta.modes = CallMeta.spans(modeTimeline, start: start)
+        meta.presented = result.presented
         meta.notVisible = hidden.compactMap { interval in
             let from = max(0, interval.start.timeIntervalSince(start)).rounded(1)
             let to = min(result.durationS, interval.end.timeIntervalSince(start)).rounded(1)

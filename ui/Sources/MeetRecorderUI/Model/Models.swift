@@ -304,6 +304,8 @@ public final class SettingsModel {
     public var floatingPanel: Bool
     /// "Chiudi da sola dopo 10 secondi": the end question closes the recording when nobody answers. On by default.
     public var autoClose: Bool
+    /// "Registra anche lo schermo o la finestra che presento": also the popover's switch. On by default.
+    public var recordsPresentedScreen: Bool
     /// "Modalità": Normale by default.
     public var recordingMode: RecordingModeChoice
     /// "Riunioni ricordate", newest first. The app fills it; changes go through `forgetMeeting` and `setRememberedMode`.
@@ -312,14 +314,15 @@ public final class SettingsModel {
     public init(
         projects: [ProjectSetting], accountChoices: [String?], defaultSaveFolder: String, quarantineDays: Int,
         recordingStart: RecordingStartChoice = .ask, floatingPanel: Bool = false, autoClose: Bool = true,
-        recordingMode: RecordingModeChoice = .normal, rememberedMeetings: [RememberedMeetingRow] = [],
-        selection: UUID? = nil
+        recordsPresentedScreen: Bool = true, recordingMode: RecordingModeChoice = .normal,
+        rememberedMeetings: [RememberedMeetingRow] = [], selection: UUID? = nil
     ) {
         self.recordingMode = recordingMode
         self.rememberedMeetings = rememberedMeetings
         self.recordingStart = recordingStart
         self.floatingPanel = floatingPanel
         self.autoClose = autoClose
+        self.recordsPresentedScreen = recordsPresentedScreen
         self.projects = projects
         self.accountChoices = accountChoices
         self.defaultSaveFolder = defaultSaveFolder

@@ -2,23 +2,45 @@ import Foundation
 
 /// A window as the detector sees it. `matches`: the title matches the Meet pattern.
 public struct CallWindow: Sendable, Equatable {
+    public enum Role: Sendable, Equatable {
+        case page
+        /// Chrome's "meet.google.com is sharing your screen", up for as long as the share is.
+        case sharingBar
+        /// Chrome's "Choose what to share with meet.google.com".
+        case sharingDialog
+    }
+
     public var id: UInt32
     public var title: String
     public var bundle: String
     public var matches: Bool
     public var onScreen: Bool
     public var area: Double
+    public var role: Role
 
-    public init(id: UInt32, title: String, bundle: String, matches: Bool, onScreen: Bool = true, area: Double = 1) {
+    public init(
+        id: UInt32, title: String, bundle: String, matches: Bool, onScreen: Bool = true,
+        area: Double = Settings.smallWindowArea, role: Role = .page
+    ) {
         self.id = id
         self.title = title
         self.bundle = bundle
         self.matches = matches
         self.onScreen = onScreen
         self.area = area
+        self.role = role
     }
 
     public var isChrome: Bool { bundle.hasPrefix(Settings.chromeBundlePrefix) }
+
+    /// Shows a meeting, not Meet's home page.
+    public var isMeeting: Bool {
+        let title = MeetTitle(title)
+        return matches && role == .page && (title.code != nil || title.name?.hasPrefix(Presenting.host) == false)
+    }
+
+    /// Too small to be a browser window: Meet's picture-in-picture.
+    public var isSmall: Bool { area < Settings.smallWindowArea }
 }
 
 /// One look at the system: the candidate windows and whether a Chrome process holds audio input and output.
@@ -33,7 +55,7 @@ public struct CallSnapshot: Sendable, Equatable {
         self.chromeOutput = chromeOutput
     }
 
-    public var meetWindows: [CallWindow] { windows.filter { $0.matches && $0.isChrome } }
+    public var meetWindows: [CallWindow] { windows.filter { $0.matches && $0.isChrome && $0.role == .page } }
     public var inCall: Bool { !meetWindows.isEmpty && chromeInput }
 }
 
@@ -60,6 +82,8 @@ public struct CallDetector: Sendable {
         /// The recorded window stopped showing Meet (another tab, closed): no frames until `meetVisible`.
         case meetHidden
         case meetVisible
+        /// The recorded window no longer shows the meeting and this one does: its tab was moved into another window.
+        case moved(CallWindow)
     }
 
     public enum Phase: Sendable, Equatable {
@@ -98,6 +122,8 @@ public struct CallDetector: Sendable {
     private var outSince: Date?
     /// "Registra" was given for this call: a retry after a failure does not ask again.
     private var consented = false
+    /// The meeting being recorded, nil while its window has shown only Meet's home page.
+    private var meeting: MeetingKey?
 
     public init(
         mode: RecordingStart = .ask, startAfter: TimeInterval = Settings.startAfterSeconds,
@@ -207,7 +233,8 @@ public struct CallDetector: Sendable {
             }
             let candidates = snapshot.meetWindows
             guard !candidates.isEmpty else { return [] }
-            if let same = candidates.first(where: { $0.id == window.id && $0.title == window.title }) {
+            if let same = candidates.first(where: { $0.id == window.id && $0.title == window.title }),
+                same.isMeeting || Self.meeting(in: snapshot) == nil {
                 phase = .asking(window: same, declined: declined)
                 return []
             }
@@ -217,9 +244,24 @@ public struct CallDetector: Sendable {
             outSince = nil
             return [.askWithdrawn, .ask(next)]
 
-        case .recording(let id, _):
+        case .recording(let id, let start):
             var events: [Event] = []
-            let visible = snapshot.windows.contains { $0.id == id && $0.matches }
+            let shown = snapshot.windows.first { $0.id == id && $0.isMeeting }
+            let key = shown.flatMap { MeetingKey(MeetTitle($0.title)) }
+            // With another title the window may still show the recorded meeting, by name instead of by code, unless another
+            // window has that meeting.
+            let changed = shown == nil || meeting != nil && key != meeting
+            if let next = changed ? Self.meeting(in: snapshot, like: meeting) : nil {
+                if inCall {
+                    meeting = MeetingKey(MeetTitle(next.title))
+                    phase = .recording(window: next.id, since: start)
+                    events.append(.moved(next))
+                }
+            } else if shown != nil {
+                meeting = key
+            }
+            let recorded = recordedWindow
+            let visible = snapshot.windows.contains { $0.id == recorded && $0.matches }
             if visible != meetVisible {
                 meetVisible = visible
                 events.append(visible ? .meetVisible : .meetHidden)
@@ -306,6 +348,7 @@ public struct CallDetector: Sendable {
     /// Meet visible is assumed: a window that no longer shows Meet sends `meetHidden` at the next snapshot.
     private mutating func begin(_ window: CallWindow, at now: Date) -> [Event] {
         phase = .recording(window: window.id, since: now)
+        meeting = window.isMeeting ? MeetingKey(MeetTitle(window.title)) : nil
         meetVisible = true
         outSince = nil
         endAskedAt = nil
@@ -323,10 +366,19 @@ public struct CallDetector: Sendable {
         if !failed { consented = false }
     }
 
-    /// Chrome first, then on screen, then the largest.
+    /// Chrome first, then a meeting before Meet's home page and picture-in-picture, then on screen, then the largest.
     static func pick(_ windows: [CallWindow]) -> CallWindow? {
-        windows.max { a, b in
-            (a.isChrome ? 1 : 0, a.onScreen ? 1 : 0, a.area) < (b.isChrome ? 1 : 0, b.onScreen ? 1 : 0, b.area)
+        func rank(_ window: CallWindow) -> (Int, Int, Int, Int, Double) {
+            (window.isChrome ? 1 : 0, window.isMeeting ? 1 : 0, window.isSmall ? 0 : 1, window.onScreen ? 1 : 0, window.area)
         }
+        return windows.max { rank($0) < rank($1) }
+    }
+
+    /// The browser window that shows the meeting `key` (any meeting without one); picture-in-picture does not count.
+    static func meeting(in snapshot: CallSnapshot, like key: MeetingKey? = nil) -> CallWindow? {
+        pick(snapshot.meetWindows.filter { window in
+            guard window.isMeeting, !window.isSmall else { return false }
+            return key == nil || MeetingKey(MeetTitle(window.title)) == key
+        })
     }
 }

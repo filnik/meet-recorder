@@ -17,6 +17,8 @@ public struct AudioProcess: Sendable, Equatable {
 @MainActor
 public final class SystemProbe {
     public private(set) var windows: [UInt32: SCWindow] = [:]
+    /// The displays with their frames, in the coordinates of the windows' frames.
+    public private(set) var displays: [CGDirectDisplayID: CGRect] = [:]
     private let log: EventLog
     /// Chrome windows that matched once: still listed after a tab switch or after leaving, to log their titles.
     private var tracked = Set<UInt32>()
@@ -36,16 +38,18 @@ public final class SystemProbe {
             let title = window.title ?? ""
             let matches = !title.isEmpty && regex.map { title.contains($0) } == true
             let id = UInt32(window.windowID)
+            let role = Presenting.role(title: title, height: window.frame.height)
             if matches { tracked.insert(id) }
-            guard matches || tracked.contains(id) else { continue }
+            guard matches || tracked.contains(id) || role == .sharingBar else { continue }
             found.append(CallWindow(
                 id: id, title: title, bundle: bundle, matches: matches, onScreen: window.isOnScreen,
-                area: Double(window.frame.width * window.frame.height)))
+                area: Double(window.frame.width * window.frame.height), role: role))
             byID[id] = window
         }
         found.sort { $0.id < $1.id }
         tracked.formIntersection(Set(found.map(\.id)))
         windows = byID
+        displays = Dictionary(content.displays.map { ($0.displayID, $0.frame) }, uniquingKeysWith: { a, _ in a })
 
         let processes = Self.audioProcesses()
         let chrome = processes.filter { $0.bundle.hasPrefix(Settings.chromeBundlePrefix) }

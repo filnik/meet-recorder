@@ -19,9 +19,11 @@ Every 2 seconds the app reads the list of Chrome windows and which processes are
 | Out of the call for 8 seconds while recording | The app asks whether to stop, and goes on recording while it asks: see [The end of a call](#the-end-of-a-call). With automatic closing on, recording stops 10 seconds later and the last files are written. |
 | Out of the call for 20 seconds while a question waits | The question goes away. |
 | You switch the Meet tab to another tab, Chrome still holds the microphone | Recording goes on. Keyframes pause while the window does not show Meet, and the gap is noted in `meta.json`. |
+| You move the Meet tab into another window, and the old window stays open | The same recording goes on with the new window, within about 2 seconds. |
+| You present your screen or a window | The video shows what you present until you stop: see [The screen or window you present](#the-screen-or-window-you-present). |
 | You click **Stop recording** | Recording stops. No new recording starts until the call has been over for 20 seconds. |
 | The recorded Meet window closes after the call was seen over, or with no Meet call left | Recording stops as a normal end of the call, without a warning. |
-| The recorded Meet window closes while the call goes on (for example the tab dragged into another window) | **Recording stopped** in the recap, and a new recording starts in a new folder. |
+| The recorded Meet window closes while the call goes on (for example its only tab dragged into another window) | **Recording stopped** in the recap, and a new recording starts in a new folder. |
 | Free disk space drops below 1 GB | Recording stops on its own while the file can still be closed. |
 | The capture fails (the stream stops, the writer fails) | A new recording starts in a new folder, without asking again. After 3 failures in a row, the app waits for the call to end. |
 | The permission is missing or the disk is full | No retry until the call ends. |
@@ -53,7 +55,7 @@ The eye button next to **Record** picks the mode of this recording: an open eye 
 | No answer | Nothing is recorded. The question stays while the call lasts, so a late **Record** still works. |
 | The call ends (20 seconds out of the call) | The question goes away. The next call asks again. |
 
-Before **Record** the app captures neither the screen nor the microphone: it only reads the list of windows and which apps use audio, as it does to notice the call.
+Before **Record** the app captures neither the screen nor the microphone: it only reads the list of windows and which apps use audio, as it does to notice the call, and the system log for [what you present](#the-screen-or-window-you-present), unless that is turned off.
 
 ## The end of a call
 
@@ -75,7 +77,7 @@ With **Close after 10 seconds** off in [Settings](settings.md#recording-start), 
 
 **Stop recording** in the popover, the notification or the pill still stops at once.
 
-Closing the Meet window ends the capture of that window. When the app had already seen the call over, or no Meet call is left, that is a normal end and the recap shows no warning. When the window closes while the call goes on, for example because you dragged the Meet tab into another window, the recap says **Recording stopped** and a new recording starts in a new folder: the capture of a window cannot move to another window.
+Closing the Meet window ends the capture of that window. When the app had already seen the call over, or no Meet call is left, that is a normal end and the recap shows no warning. When the window closes while the call goes on, for example because you dragged its only tab into another window, the recap says **Recording stopped** and a new recording starts in a new folder: the capture ends with its window.
 
 ## Normal and Discreet
 
@@ -126,23 +128,23 @@ Click the icon to open the popover.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/recording-dark.png">
-  <img alt="The popover during a recording: call title and meeting code, elapsed time with the Normal tag, You and Call level meters, frame count and file size, the Discreet switch, the Remember for this meeting checkbox with the meeting code, the switch to record the presented screen, and the Stop button" src="../images/recording-light.png" width="400">
+  <img alt="The popover during a recording: call title and meeting code, elapsed time with the Normal tag, You and Call level meters, frame count and file size, the Discreet switch, the Remember for this meeting checkbox with the meeting code, the switch to record what you present, and the Stop button" src="../images/recording-light.png" width="400">
 </picture>
 
 - The call title from the Meet window, with the meeting code under it. Without a title, only the code.
 - **Recording · 12:48**: recording, with the elapsed time, and the mode tag **Normal** or **Discreet**.
 - **You** and **Call**: live levels of your microphone and of the call.
-- **Meet window only**, with the keyframes saved so far and the video size.
+- **Meet and what you present** (**Meet window only** with the switch below off), with the keyframes saved so far and the video size.
 - **Discreet**, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>H</kbd>: switches the mode of this recording, see [above](#normal-and-discreet).
 - **Remember for this meeting**: see [Remembering a meeting](#remembering-a-meeting).
-- **Also capture the screen I present**, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>: see below.
+- **Also capture the screen or window I present**, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>: see below.
 - **Stop recording**: stop now.
 
 Under the card: **Last 7 days**, then **Open calls folder**, **Settings…** and **Quit**.
 
 ## The notification
 
-When recording starts in Normal, a notification says **Recording started** with the call's name and “Meet window only”. It has two actions:
+When recording starts in Normal, a notification says **Recording started** with the call's name and “Meet and what you present”, or “Meet window only” when that is off. It has two actions:
 
 - **Stop**: stops this recording and keeps it.
 - **Stop and discard**: stops and deletes the whole call folder.
@@ -167,15 +169,25 @@ While recording in Normal, a small floating pill shows the time, the two levels,
 
 Press **Mark** on the pill, or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> from any app, to mark the current moment. With the pill hidden the mark is saved without a note. Otherwise the pill shows **Marked at 12:48** and a field **Note (optional)**; press <kbd>Return</kbd> to save the note. Marks go to `markers.json` and appear as flags on the timeline of the notes window.
 
-## The screen you present
+## The screen or window you present
 
-Turn on **Also capture the screen I present**, or press <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>, to also take keyframes of your main display, without Meet Recorder's own windows. They are saved as still frames next to the Meet ones; nothing from the display goes into the video. Press the shortcut again to stop.
+While you present your entire screen or a window in Meet, the video shows it instead of the Meet window, and keyframes are taken of it too. This is on by default. A display is recorded with everything that appears on it, notifications included; only Meet Recorder's own windows are left out. Of a window only that window is recorded. The audio does not change.
+
+The app knows that you are presenting from the bar Chrome shows, "meet.google.com is sharing your screen", and which display or window it is from the system log, where macOS notes what Chrome captures. It reads the log from the moment it finds the call, while the question is still waiting, to the end of the recording: a share can start at any time, and what started earlier cannot be read later. It reads only the lines of macOS's capture service, `replayd`, and copies none of their text. What you present enters the video within about 2 seconds of the bar's appearance, and leaves it at the latest 4 seconds after the bar goes away. The stretches are listed in `meta.json`. When a keyframe of the Meet window and one of what you present fall in the same second, the second one is kept.
+
+- **A window:** it enters the video only when the system log names it, and each share has one: if you change the window from the menu of macOS during the share, the new one is not recorded until you share again. When there is any doubt, for example because another site in Chrome captures something at the same time, the video stays on the Meet window until the next share. While the window is minimized the video shows Meet.
+- **A tab:** the video stays on the Meet window.
+- **A share that is already on:** a window enters the video only if its share starts while you are in the call with the switch on, also before the recording starts. Turning the switch off and on again leaves the window out until the next share.
+- **If you stop the capture from the menu of macOS:** when you stop Meet Recorder's capture of what you present, the video stays on the Meet window until the next share.
+- **Without the system log:** reading it takes an administrator account, and the wording can change with an update of macOS. A window is then never recorded. For an entire screen the app takes the largest display without the Meet window: if you present the one that also holds it, move the Meet window to the other one before you start. The bar is then recognised with Chrome in English, Italian, Spanish, Catalan, French, Portuguese, German, Dutch and Filipino; in another language the video stays on the Meet window.
+
+To turn it off, use **Also capture the screen or window I present** in the popover or in [Settings](settings.md#recording-start), or press <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd>. The choice takes effect at once and is kept for the next calls.
 
 The three shortcuts (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>H</kbd>) are active only while a recording is in progress. If another app already owns one of them, it does nothing in Meet Recorder.
 
 ## What is recorded
 
-- **Video:** the Meet window only, with the cursor, scaled to at most 1920 pixels on its long side, 10 frames per second, HEVC.
+- **Video:** the Meet window, and the screen or window you present while you present it, with the cursor, 10 frames per second, HEVC. Its size is the Meet window's at the start, at most 1920 pixels on the long side; what you present is scaled to fit it.
 - **Audio:** two mono AAC tracks in the same `call.mp4`: track 1 `call` (what Chrome plays: the other people), track 2 `mic` (you). Meet Recorder's own sounds are left out.
 - The MP4 is written in 10-second fragments, so if the recording is cut short the file is readable up to that point.
 
