@@ -146,6 +146,30 @@ struct CaptureLogTests {
         }
     }
 
+    /// The display is a guess while the log is silent, and the proof takes its place whenever the bar is read.
+    @Test func `a screen share leaves the guess for the display the log names`() {
+        let bar = CallWindow(
+            id: 90, title: "meet.google.com is sharing your screen.", bundle: "com.google.Chrome", matches: true, role: .sharingBar)
+        let lines = (opens(Self.display, 1, pid: chrome) + stops(1) + closes(1) + opens(Self.display, 2, pid: chrome, thread: 2))
+            .split(separator: "\n").map { $0 + "\n" }
+        for reading in 0...lines.count {
+            var log = CaptureLog()
+            var presenting = Presenting()
+            var sources: [PresentedSource?] = []
+            for (index, line) in (lines + [""]).enumerated() {
+                if index == reading {
+                    _ = presenting.observe(CallSnapshot(windows: [bar], chromeInput: true))
+                    presenting.guess = 1
+                }
+                log.read(Data(line.utf8), at: start.addingTimeInterval(Double(index) / 100))
+                sources.append(presenting.source(capture(log), meet: meet))
+            }
+            #expect(sources.last == .display(4), "bar read before line \(reading)")
+            let proven = sources.firstIndex(of: .display(4)) ?? sources.endIndex
+            #expect(!sources[proven...].contains(.display(1)), "bar read before line \(reading)")
+        }
+    }
+
     @Test func `a screenshot by another app changes nothing`() {
         let shot = log(opens(window("0x4d2"), 1, pid: chrome), filter(Self.display, 2), closes(2))
         #expect(capture(shot, after: 60) == Capture(live: [.window(1234)]))

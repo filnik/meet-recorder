@@ -319,19 +319,18 @@ struct PanelPlacementTests {
         window.isReleasedWhenClosed = false
         window.placeUnderMenuBar(icon: icon, screen: screen, visible: visible)
         host.view.layoutSubtreeIfNeeded()
-        let deadline = Date().addingTimeInterval(2)
-        while window.frame.width != 600 && Date() < deadline {
-            try await Task.sleep(for: .milliseconds(5))
+        func waitForWidth(_ width: CGFloat) async throws {
+            let deadline = Date().addingTimeInterval(10)
+            while window.frame.width != width && Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
         }
+        try await waitForWidth(600)
         #expect(window.frame.width == 600)
         #expect(window.frame.maxX == visible.maxX)
         #expect(window.frame.maxY == visible.maxY)
 
         host.rootView = content(width: 720, height: 1000)
         host.view.layoutSubtreeIfNeeded()
-        while window.frame.width != 720 && Date() < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitForWidth(720)
         #expect(window.frame == CGRect(x: 720, y: 0, width: 720, height: 780))
         #expect(!window.isVisible)
     }

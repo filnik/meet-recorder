@@ -511,6 +511,75 @@ struct CoordinatorTests {
         #expect(coordinator.startNotificationID == nil)
     }
 
+    @Test func quittingKeepsWhatWasWrittenSinceTheLastRefresh() async throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = freshDefaults()
+        func launch() -> AppCoordinator {
+            AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+        }
+        let call = try makeCall(root: root, start: Date().addingTimeInterval(-600))
+        let coordinator = launch()
+        coordinator.restoreCalls()
+        coordinator.refresh(now: Date())
+        coordinator.recap(call.url.path)?.question = "Which racks go first?"
+        await coordinator.shutdown()
+
+        let relaunched = launch()
+        relaunched.restoreCalls()
+        #expect(relaunched.recap(call.url.path)?.question == "Which racks go first?")
+    }
+
+    @Test func aCallOlderThanSevenDaysStaysListedAcrossRelaunchesWhileItsQuestionIsNotSent() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = freshDefaults()
+        func launch(_ now: Date) -> AppCoordinator {
+            let coordinator = AppCoordinator(log: quietLog, root: root, defaults: defaults, projectsFile: root.appendingPathComponent("none.json"))
+            coordinator.restoreCalls(now: now)
+            return coordinator
+        }
+        let start = Date()
+        let call = try makeCall(root: root, start: start, title: "Meet - Asked")
+        let other = try makeCall(root: root, start: start.addingTimeInterval(60), title: "Meet - Other")
+        let first = launch(start.addingTimeInterval(6 * 86400))
+        first.recap(call.url.path)?.question = "Which racks go first?"
+        first.saveCalls()
+
+        // Twice: the first relaunch must not forget it for the second one.
+        for days in [8.0, 9] {
+            let later = launch(start.addingTimeInterval(days * 86400))
+            #expect(later.menu.calls.map(\.id) == [call.url.path])
+            #expect(later.recap(call.url.path)?.question == "Which racks go first?")
+            #expect(later.recap(other.url.path) == nil)
+        }
+        let last = launch(start.addingTimeInterval(9 * 86400))
+        last.recap(call.url.path)?.question = ""
+        last.saveCalls()
+        #expect(launch(start.addingTimeInterval(9 * 86400)).menu.calls.isEmpty)
+    }
+
+    @Test func minimizingTheLastCallInOneTabMinimizesItInTheOther() throws {
+        let root = try temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let coordinator = AppCoordinator(log: quietLog, root: root, defaults: freshDefaults(), projectsFile: root.appendingPathComponent("none.json"))
+        let older = try makeCall(root: root, start: Date().addingTimeInterval(-7200), title: "Meet - Older")
+        let last = try makeCall(root: root, start: Date().addingTimeInterval(-3600), title: "Meet - Last")
+        coordinator.callFinished(older.url)
+        coordinator.callFinished(last.url)
+        coordinator.menu.tab = .recordings
+        coordinator.handle(.openCall(older.url.path))
+        coordinator.handle(.minimizeRecap(older.url.path))
+        #expect(coordinator.menu.openRecording == nil)
+        #expect(coordinator.menu.lastCall == LastCall(id: last.url.path, isOpen: true))
+
+        coordinator.handle(.openCall(last.url.path))
+        #expect(coordinator.menu.openRecording == last.url.path)
+        coordinator.handle(.minimizeRecap(last.url.path))
+        #expect(coordinator.menu.openRecording == nil)
+        #expect(coordinator.menu.lastCall == LastCall(id: last.url.path, isOpen: false))
+    }
+
     @Test func aRowStaysAfterTheNotesAreDoneAndTheVideoIsDecidedAndGoesWhenItsFolderIsGone() throws {
         let root = try temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }

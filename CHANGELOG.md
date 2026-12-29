@@ -7,6 +7,16 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 ### Changed
 
 - Installing an update while a recording is in progress asks for confirmation first, because the restart ends the recording. **Keep recording** leaves the update ready: choose **Check for updates…** again to install it.
+- When the app quits during a recording, the menu bar icon shows that it is being saved until the app closes.
+
+### Fixed
+
+- A call that ends because the app quits or updates opens its recap in **Now** after the relaunch, like any other call that ended today. It was only a row in **Recordings**.
+- A question written and not sent is kept across a relaunch also for a call older than 7 days.
+- **Minimize** closes a recap in both tabs.
+- A recording that is starting is no longer listed among the finished calls.
+- Stopping the capture of one share from the menu of macOS could keep the next share out of the video.
+- The guide said that the system log is read to the end of the recording. It is read to the end of the call, also after you stop the recording.
 
 ## 0.1.3 - 2026-12-29
 

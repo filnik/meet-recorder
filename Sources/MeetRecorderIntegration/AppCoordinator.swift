@@ -197,14 +197,17 @@ public final class AppCoordinator {
 
     /// Quit: closes the recording properly and stops the notes runs.
     public func shutdown() async {
-        loop?.cancel()
         setupMonitor?.cancel()
         for runner in runners.values where runner.isRunning { runner.cancel() }
         hotKeys.unregisterAll()
         async let setupShutdown: Void = setupFlow.shutdown()
+        // The refresh goes on meanwhile: closing a long recording takes many seconds, and the menu bar says so.
         await controller.shutdown()
         await setupShutdown
-        // The refresh loop that takes it down at the end of a recording is already cancelled.
+        loop?.cancel()
+        // The call that ended here opens on the Now tab at the next launch, like any other.
+        refresh(now: Date())
+        saveCalls()
         for id in [startNotificationID, askNotificationID].compactMap(\.self) { shell?.removeNotification(id: id) }
         startNotificationID = nil
         askNotificationID = nil
@@ -773,12 +776,11 @@ public final class AppCoordinator {
         recap.seen = true
     }
 
+    /// In both tabs: the last call can be open in each.
     private func minimize(_ id: CallID) {
         recap(id)?.seen = true
-        switch menu.visibleTab {
-        case .now: menu.lastCall?.isOpen = false
-        case .recordings: menu.openRecording = nil
-        }
+        if menu.lastCall?.id == id { menu.lastCall?.isOpen = false }
+        if menu.openRecording == id { menu.openRecording = nil }
     }
 
     /// At launch: the calls, and on the Now tab the last one when it ended today.
@@ -816,7 +818,8 @@ public final class AppCoordinator {
         for recap in kept where runners[recap.id] == nil { restoreRunner(of: recap) }
         var excluding = Set(kept.map(\.id))
         if let current = controller.currentFolder { excluding.insert(current.path) }
-        let found = CallLibrary.recent(root: root, now: now, excluding: excluding).map(makeRecap)
+        let found = CallLibrary.recent(
+            root: root, now: now, excluding: excluding, keeping: Set(memory.questions.keys)).map(makeRecap)
         menu.calls = (kept + found).sorted { $0.start > $1.start }
     }
 

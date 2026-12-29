@@ -138,8 +138,9 @@ In a public build, choose **Check for updates…**, the button with the down arr
 default and you choose when to install an update. The switch is under **Settings… → General**. Local builds
 save your choice for a later public build and do not check for updates themselves: the button is off.
 
-An update restarts the app. If a recording is in progress, Meet Recorder asks first: **Stop and update** saves what
-it has recorded so far, and after the restart you can record the rest of the call in a second video. **Keep
+An update restarts the app. If a recording is in progress, Meet Recorder asks first, when the version you are updating
+from is 0.1.4 or later: **Stop and update** saves what it has recorded so far, and after the restart you can record the
+rest of the call in a second video. Saving a long call can take half a minute, and the menu bar icon shows it. **Keep
 recording** leaves the update ready to install: choose **Check for updates…** again after the call. If you quit the
 app first, the update is installed then and the app opens again.
 

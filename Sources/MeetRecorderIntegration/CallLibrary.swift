@@ -97,8 +97,10 @@ public enum CallLibrary {
     /// How long a call stays in the Recordings tab.
     public static let recentSeconds: TimeInterval = 7 * 86400
 
-    /// The calls that started in the last 7 days, newest first, minus `excluding`.
-    public static func recent(root: URL, now: Date, excluding: Set<String> = []) -> [Call] {
+    /// The calls that started in the last 7 days, and those in `keeping`, newest first, minus `excluding`.
+    public static func recent(
+        root: URL, now: Date, excluding: Set<String> = [], keeping: Set<String> = []
+    ) -> [Call] {
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])) ?? []
         // Ids keep the form of `root` (the listing may resolve /var into /private/var), like the recap rows' ids.
@@ -109,7 +111,7 @@ public enum CallLibrary {
                 return values?.isDirectory == true && values?.isSymbolicLink != true && !excluding.contains(url.path)
             }
             .compactMap(read)
-            .filter { now.timeIntervalSince($0.meta.start) < recentSeconds }
+            .filter { now.timeIntervalSince($0.meta.start) < recentSeconds || keeping.contains($0.folder.path) }
             .sorted { $0.meta.start > $1.meta.start }
     }
 

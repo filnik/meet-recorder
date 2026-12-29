@@ -122,17 +122,19 @@ struct PopoverTabTests {
         let menu = MockData.menu(session: .idle, older: calls)
         let host = NSHostingController(rootView: PopoverView(model: menu, onAction: .ignore))
         host.sizingOptions = [.preferredContentSize]
-        func height() async throws -> CGFloat {
-            for _ in 0..<5 {
+        /// Waits for the layout, on a busy Mac too: the last height read when it never gets there.
+        func height(in expected: ClosedRange<CGFloat>) async throws -> CGFloat {
+            let deadline = Date().addingTimeInterval(10)
+            repeat {
                 host.view.layoutSubtreeIfNeeded()
                 try await Task.sleep(for: .milliseconds(20))
-            }
+            } while !expected.contains(host.preferredContentSize.height) && Date() < deadline
             return host.preferredContentSize.height
         }
-        #expect(try await (100..<300).contains(height()))
+        #expect(try await (100...300).contains(height(in: 100...300)))
         menu.tab = .recordings
-        #expect(try await height() == 760)
+        #expect(try await height(in: 760...760) == 760)
         menu.tab = .now
-        #expect(try await (100..<300).contains(height()))
+        #expect(try await (100...300).contains(height(in: 100...300)))
     }
 }

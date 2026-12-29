@@ -380,7 +380,9 @@ public final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         log.emit("display_capture_error", error.logInfo)
         if displaySource == source, displayStream != nil { displayEnded() }
         if Self.isUserStop(error) {
-            if displayWanted == source { displayWanted = nil }
+            // The stop of a stream no longer wanted says nothing about the share that came after it.
+            guard displayWanted == source else { return }
+            displayWanted = nil
             onPresentedRefused?()
         } else {
             retryDisplay(source)

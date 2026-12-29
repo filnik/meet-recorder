@@ -392,10 +392,12 @@ struct PresentingTests {
         let window = try frame(60, tagged: true)
         let display = try frame(200, tagged: false)
         for tenth in 0..<30 {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            let deadline = Date().addingTimeInterval(10)
+            while !input.isReadyForMoreMediaData, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            try #require(input.isReadyForMoreMediaData, "\(String(describing: writer.error))")
             let shown = (10..<20).contains(tenth) ? display : window
             let sample = try #require(Recorder.sample(shown, at: CMTime(value: Int64(tenth), timescale: 10)))
-            #expect(input.append(sample), "\(String(describing: writer.error))")
+            try #require(input.append(sample), "\(String(describing: writer.error))")
         }
         input.markAsFinished()
         await writer.finishWriting()

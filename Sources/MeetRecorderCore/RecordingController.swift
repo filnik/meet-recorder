@@ -206,7 +206,7 @@ public final class RecordingController {
     }
 
     /// The system log is read from the start of the call, so that it is already on when a share starts, to the end of the
-    /// recording. `inCall`: in the last reading that did not fail.
+    /// call or of the recording, whichever is later. `inCall`: in the last reading that did not fail.
     nonisolated static func readsLog(recordsDisplay: Bool, recording: Bool, inCall: Bool, failedReadings: Int) -> Bool {
         recordsDisplay && (recording || inCall && failedReadings < Settings.presentingMissedReadings)
     }
@@ -351,6 +351,8 @@ public final class RecordingController {
         recorder.onPresentedRefused = { [weak self] in
             Task { @MainActor in self?.presentedRefused() }
         }
+        // Known before the wait, so the list of finished calls leaves it out.
+        currentFolder = folder.url
         starting = true
         stopDuringStart = nil
         defer { starting = false }
@@ -361,6 +363,7 @@ public final class RecordingController {
             let failure = error as? RecorderError ?? RecorderError.from(error)
             log.emit("start_failed", ["folder": folder.url.lastPathComponent, "error": failure.description, "retry": failure.retry])
             try? folder.discard(root: root)
+            currentFolder = nil
             detector.recordingFailed(retry: failure.retry)
             notice = L10n.format("recording_did_not_start", failure.displayDescription)
             lastFailure = (failure, Date())
@@ -385,7 +388,6 @@ public final class RecordingController {
             return
         }
         starting = false
-        currentFolder = folder.url
         notice = nil
         callStarted(title: MeetTitle(window.title), at: start)
         log.emit("mode_chosen", ["mode": mode.rawValue, "source": modeSource.rawValue, "folder": folder.url.lastPathComponent])
