@@ -4,6 +4,8 @@ All notable changes to Meet Recorder are listed here. The format follows [Keep a
 
 ## Unreleased
 
+## 0.1.4 - 2026-12-29
+
 ### Changed
 
 - Installing an update while a recording is in progress asks for confirmation first, because the restart ends the recording. **Keep recording** leaves the update ready: choose **Check for updates…** again to install it.
