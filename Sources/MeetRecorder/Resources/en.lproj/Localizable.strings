@@ -1,1 +1,5 @@
 "settings" = "Settings";
+"update_stops_recording" = "Updating now stops the recording";
+"update_stops_recording_detail" = "Meet Recorder saves what it has recorded so far and restarts. With a long call this can take about half a minute. If the call is still on, you can then record the rest in a second video.";
+"keep_recording" = "Keep recording";
+"stop_and_update" = "Stop and update";

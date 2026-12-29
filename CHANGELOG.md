@@ -2,6 +2,12 @@
 
 All notable changes to Meet Recorder are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- Installing an update while a recording is in progress asks for confirmation first, because the restart ends the recording. **Keep recording** leaves the update ready: choose **Check for updates…** again to install it.
+
 ## 0.1.3 - 2026-12-29
 
 ### Changed

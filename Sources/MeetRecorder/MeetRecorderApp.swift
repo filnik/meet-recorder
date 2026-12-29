@@ -82,12 +82,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if UpdateRestart.needsConfirmation(
+            updatePending: updates.updatePending, recording: coordinator.isRecording,
+            quitEvent: NSAppleEventManager.shared().currentAppleEvent), !confirmsUpdateRestart() {
+            return .terminateCancel
+        }
         guard coordinator.needsShutdown else { return .terminateNow }
         Task {
             await coordinator.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// The recording goes on while the question is open. Return keeps recording.
+    private func confirmsUpdateRestart() -> Bool {
+        closePopover()
+        let alert = NSAlert()
+        alert.messageText = L10n.text("update_stops_recording")
+        alert.informativeText = L10n.text("update_stops_recording_detail")
+        alert.addButton(withTitle: L10n.text("keep_recording"))
+        alert.addButton(withTitle: L10n.text("stop_and_update")).hasDestructiveAction = true
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     // MARK: Status item and popover

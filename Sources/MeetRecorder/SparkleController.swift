@@ -3,21 +3,25 @@ import MeetRecorderUI
 import Sparkle
 
 @MainActor
-final class SparkleController {
+final class SparkleController: NSObject, SPUUpdaterDelegate {
     private let menu: MenuModel
     private let settings: SettingsModel
     private var controller: SPUStandardUpdaterController?
     private var observations: [NSKeyValueObservation] = []
+    /// An update waits for the app to quit. It stays so when the user keeps recording: Sparkle does not call the
+    /// delegate again when it retries.
+    private(set) var updatePending = false
 
     init(menu: MenuModel, settings: SettingsModel) {
         self.menu = menu
         self.settings = settings
+        super.init()
     }
 
     func start() {
         settings.hasUpdater = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
         guard controller == nil, settings.hasUpdater else { return }
-        let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+        let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil)
         self.controller = controller
         let updater = controller.updater
         observations = [\SPUUpdater.canCheckForUpdates, \.automaticallyChecksForUpdates].map { key in
@@ -38,6 +42,10 @@ final class SparkleController {
     func setAutomaticChecks(_ enabled: Bool) {
         controller?.updater.automaticallyChecksForUpdates = enabled
         refresh()
+    }
+
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        updatePending = true
     }
 
     private func refresh() {

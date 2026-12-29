@@ -210,6 +210,10 @@ public final class AppCoordinator {
         askNotificationID = nil
     }
 
+    public var isRecording: Bool {
+        if case .recording = controller.status { true } else { controller.isStarting }
+    }
+
     public var needsShutdown: Bool {
         controller.status != .idle && controller.status != .waiting || controller.isStarting
             || runners.values.contains { $0.isRunning } || setupFlow.hasActiveDownload || controller.readsCaptureLog

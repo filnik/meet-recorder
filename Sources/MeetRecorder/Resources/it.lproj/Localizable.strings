@@ -1,1 +1,5 @@
 "settings" = "Impostazioni";
+"update_stops_recording" = "L’aggiornamento interrompe la registrazione";
+"update_stops_recording_detail" = "Meet Recorder salva quello che ha registrato finora e si riavvia. Con una call lunga può volerci circa mezzo minuto. Se la call è ancora in corso, poi puoi registrare il resto in un secondo video.";
+"keep_recording" = "Continua a registrare";
+"stop_and_update" = "Interrompi e aggiorna";
